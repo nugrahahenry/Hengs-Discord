@@ -1,6 +1,21 @@
 # Hengs Discord Bot - Handoff
 
-Updated: 2026-11-22
+Updated: 2026-12-01
+
+## Hengs Discord v1.98.0 NSFW link guard local checkpoint
+
+- Added a deterministic guard for high-signal adult invite or promotion links. It reads bounded message
+  text and embed metadata only, deletes and warns in Active mode, and never sends content, URLs, or
+  attachments to AI.
+- Auto-kick is explicit opt-in through `ANTI_NSFW_AUTO_KICK=1`; the default remains delete plus warning.
+  Exemptions reuse the existing owner, administrator, reviewer-role, channel, and role allowlists.
+- Focused moderation suite passes 79/79. No cloud deployment has been performed for this Discord checkpoint.
+
+### Next point
+
+1. Keep `ANTI_NSFW_AUTO_KICK=0` for dogfooding and verify the screenshot-shaped invite is deleted once with one warning.
+2. If the false-positive rate is acceptable, set the cloud env explicitly and deploy a separate controlled Discord checkpoint.
+3. Keep image-pixel NSFW classification out of scope until a provider, privacy, and evidence policy is approved.
 
 ## Hengs Discord v1.97.0 persona and evidence gate - deployed and accepted
 

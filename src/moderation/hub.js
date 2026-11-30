@@ -10,6 +10,7 @@ const policy = require('./policy');
 const { createTracker } = require('./tracker');
 const store = require('./store');
 const { enforceIncident } = require('./enforcer');
+const { createContentGuard, readContentGuardPolicy } = require('./content-guard');
 
 const INCIDENT_ID = /^[a-f0-9]{16}$/;
 const DISCORD_ID = /^\d{15,22}$/;
@@ -26,6 +27,7 @@ const FINAL_STATUSES = new Set(['banned', 'monitor', 'partial', 'failed']);
 const MODES = new Set(['active', 'monitor', 'off']);
 
 const tracker = createTracker();
+const contentGuard = createContentGuard();
 const trackedMessages = new Map();
 const incidentFlights = new Map();
 const panelFlights = new Map();
@@ -588,6 +590,12 @@ async function handleMessage(message) {
     const currentPolicy = persistedPolicy(state);
     if (policy.isMessageExempt(message, staticPolicy, currentPolicy).exempt) return false;
     if (!message?.guild || !DISCORD_ID.test(String(message.guildId || message.guild.id || ''))) return false;
+
+    const contentResult = await contentGuard.handleMessage(message, {
+      policy: readContentGuardPolicy(process.env),
+      isExempt: candidate => policy.isMessageExempt(candidate, staticPolicy, currentPolicy).exempt,
+    });
+    if (contentResult.handled) return true;
 
     rememberMessage(message);
     const modLogChannel = await findModLogChannel(message.guild);

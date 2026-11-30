@@ -10,6 +10,20 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 - Published the Henry-approved Carnage Hengs Juara 2 appreciation card to the existing Hall of Fame channel with the five confirmed member mentions.
 - Attached the appreciation visual and the optimized original certificate, then verified both images after publication.
 
+## [1.98.0] - 2026-12-01
+
+### Added
+
+- Added a deterministic NSFW link guard for high-signal adult invite or promotion messages. It checks
+  message text and embed metadata only, deletes a matching message in Active mode, and posts a bounded
+  channel warning without sending content, URLs, or attachments to AI.
+- Added a short in-memory strike window. Auto-kick is explicit opt-in through `ANTI_NSFW_AUTO_KICK=1`;
+  by default the guard deletes and warns, avoiding an irreversible false positive.
+
+### Verification
+
+- Focused moderation suite passes 79/79. Full suite and cloud rollout remain a separate checkpoint.
+
 ## [1.97.0] - 2026-11-22
 
 ### Added
