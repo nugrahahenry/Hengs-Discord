@@ -22,7 +22,9 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ### Verification
 
-- Focused moderation suite passes 79/79. Full suite and cloud rollout remain a separate checkpoint.
+- Focused moderation suite passes 79/79. Cloud QA accepted 1165 tests with 1160 passes and five
+  checkout-only skips. Final audit kept WA v0.57.1 and Canox unchanged, with fresh health,
+  one consumer, zero restarts, clean staging, and rollback available.
 
 ## [1.97.0] - 2026-11-22
 
