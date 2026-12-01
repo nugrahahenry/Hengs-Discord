@@ -1,6 +1,18 @@
 # Hengs Discord Bot - Handoff
 
-Updated: 2026-12-01
+Updated: 2026-12-02
+
+## Hengs Discord v1.98.1 auto-role diagnosis - local, not deployed
+
+- Read-only Discord verification found the live blocker: Manage Roles is available, but the Hengs Bot role is below `👥 Member` and the self-assign roles. Discord therefore rejects every Member-role assignment at the hierarchy boundary.
+- The local fix fetches the bot member when the cache is missing and sends an actionable, deduplicated `bot-logs` note when auto-role fails. It does not bypass Discord hierarchy or mass-edit existing members.
+- Version `1.98.1`; focused onboarding and release metadata QA passes 24/24. Cloud remains on v1.98.0 until the role is moved and Henry explicitly asks for this patch to deploy.
+
+### Next point
+
+1. In Server Settings > Roles, drag `Hengs Bot` above `👥 Member` and the reaction roles, then save.
+2. Rerun `npm run verify:server`; the hierarchy failures must be gone.
+3. Deploy v1.98.1, then test with one fresh join. Existing members are not backfilled automatically.
 
 ## Hengs Discord v1.98.0 NSFW link guard - deployed and accepted
 

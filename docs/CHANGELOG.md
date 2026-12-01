@@ -10,6 +10,18 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 - Published the Henry-approved Carnage Hengs Juara 2 appreciation card to the existing Hall of Fame channel with the five confirmed member mentions.
 - Attached the appreciation visual and the optimized original certificate, then verified both images after publication.
 
+## [1.98.1] - 2026-12-02
+
+### Fixed
+
+- Auto-role now refreshes the bot member when the Discord cache is missing instead of treating an incomplete cache as a silent failure.
+- Failed Member-role assignment now produces a deduplicated `bot-logs` note with the concrete hierarchy or configuration action.
+
+### Verification
+
+- Focused onboarding and release metadata tests pass 24/24.
+- Read-only server verification found the live role hierarchy blocker; this patch is local and not deployed yet.
+
 ## [1.98.0] - 2026-12-01
 
 ### Added

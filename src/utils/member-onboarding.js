@@ -40,7 +40,16 @@ async function assignMemberRole(member, configuredRoleId, logger = console) {
     return { ok: true, role, alreadyAssigned: true };
   }
 
-  const botHighest = member.guild.members.me?.roles?.highest;
+  let botHighest = member.guild.members.me?.roles?.highest;
+  if (!botHighest && member.guild.members.fetchMe) {
+    try {
+      const botMember = await member.guild.members.fetchMe();
+      botHighest = botMember?.roles?.highest;
+    } catch {
+      return { ok: false, role, reason: 'bot_member_unavailable' };
+    }
+  }
+  if (!botHighest) return { ok: false, role, reason: 'bot_member_unavailable' };
   if (botHighest?.comparePositionTo && botHighest.comparePositionTo(role) <= 0) {
     logger.error(`  Gagal kasih role ${role.name}: role Hengs harus berada di atas role tersebut.`);
     return { ok: false, role, reason: 'role_hierarchy' };

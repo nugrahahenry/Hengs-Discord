@@ -48,6 +48,38 @@ test('auto-role works independently and rejects invalid hierarchy', async () => 
   assert.deepEqual(added, ['member-role']);
 });
 
+test('auto-role fetches the bot member when the cache is missing', async () => {
+  const role = { id: 'member-role', name: 'Member' };
+  const added = [];
+  const member = {
+    user: { username: 'new-member' },
+    guild: {
+      roles: { cache: cache([role]) },
+      members: {
+        me: null,
+        async fetchMe() { return { roles: { highest: { comparePositionTo: () => 1 } } }; },
+      },
+    },
+    roles: { cache: new Map(), add: async value => added.push(value.id) },
+  };
+
+  const result = await assignMemberRole(member, null, { log() {}, warn() {}, error() {} });
+  assert.equal(result.ok, true);
+  assert.deepEqual(added, ['member-role']);
+});
+
+test('auto-role fails with an actionable reason when the bot member is unavailable', async () => {
+  const role = { id: 'member-role', name: 'Member' };
+  const member = {
+    user: { username: 'new-member' },
+    guild: { roles: { cache: cache([role]) }, members: { me: null, async fetchMe() { throw new Error('offline'); } } },
+    roles: { cache: new Map(), add: async () => {} },
+  };
+
+  const result = await assignMemberRole(member, null, { log() {}, warn() {}, error() {} });
+  assert.deepEqual(result, { ok: false, role, reason: 'bot_member_unavailable' });
+});
+
 test('onboarding fields give new members a short ordered path', () => {
   const fields = buildOnboardingFields({
     rulesChannel: '<#823456789012345678>',

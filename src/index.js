@@ -386,8 +386,21 @@ client.on(Events.GuildMemberAdd, async (member) => {
   // Auto-role and stats remain operational even when the welcome channel is missing.
   await updateServerStats(member.guild).catch(() => {});
   const role = await assignMemberRole(member, process.env.MEMBER_ROLE_ID);
+  const roleExtra = role.ok
+    ? 'Role Member-nya sudah dikasih.'
+    : role.reason === 'role_hierarchy'
+      ? 'Auto-role tertahan. Naikkan role Hengs Bot di atas role Member di Server Settings > Roles.'
+      : role.reason === 'missing_role'
+        ? 'Auto-role tertahan. Isi MEMBER_ROLE_ID atau buat role bernama Member.'
+        : role.reason === 'bot_member_unavailable'
+          ? 'Auto-role tertahan karena data role bot belum tersedia. Coba lagi setelah bot tersambung stabil.'
+          : 'Auto-role tertahan. Cek izin Manage Roles dan role hierarchy.';
+  if (!role.ok) {
+    await reportFailure(member.guild, { feature: 'Auto-role Member', who: `<@${member.id}>`, extra: roleExtra,
+      reason: role.reason === 'role_hierarchy' ? 'role Hengs berada di atas role bot' : 'assignment gagal' });
+  }
   const reportWelcome = (target, details = {}) => reportFailure(member.guild, { feature: 'Welcome', channel: target,
-    who: `<@${member.id}>`, extra: role.ok ? 'Role Member-nya tetap sudah dikasih.' : null, ...details });
+    who: `<@${member.id}>`, extra: roleExtra, ...details });
 
   const channelId = process.env.WELCOME_CHANNEL_ID;
   if (!channelId) {
