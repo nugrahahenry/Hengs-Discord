@@ -1,6 +1,18 @@
 # Hengs Discord Bot - Handoff
 
-Updated: 2026-12-02
+Updated: 2026-12-06
+
+## Hengs Discord v1.99.0 server stats and Analis Jitu label - local, not deployed
+
+- Stats channels now trigger on member join/leave as before, refresh the member cache when it is incomplete, and have a ten-minute self-heal pass for missed gateway events. Existing correct names are skipped; rename failures emit fixed-code warnings rather than disappearing silently.
+- Liga Tebak now requests `🏅 Analis Jitu`. The shared rotating-role helper separates lookup and display labels without stripping existing role emoji; an existing plain `Analis Jitu` role is renamed when manageable. The label check runs on the next esports service tick and does not change role holders.
+- Focused stats, role, esports, onboarding, and release suites: 62/62. Full suite in the sandbox: 1173 passed, one Windows symlink-permission failure (`EPERM`), and one skipped; the isolated affected state-transfer suite passes 9/9 outside the sandbox. Cloud remains v1.98.0; this work is not deployed.
+- Read-only Discord verification after Henry moved the bot role confirms Hengs Bot is above `👥 Member`. Two unrelated channel permission findings remain: announcements lacks Send Messages, and get-roles lacks Send Messages/Add Reactions. No live permissions were changed.
+
+### Next point
+
+1. Deploy only after Henry explicitly asks. Afterward, confirm a fresh member event updates stats and auto-assigns Member, and the next esports service tick labels the role `🏅 Analis Jitu`.
+2. Treat the announcements and get-roles permission findings separately; do not change permissions without Henry's request.
 
 ## Hengs Discord v1.98.1 auto-role diagnosis - local, not deployed
 

@@ -10,6 +10,19 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 - Published the Henry-approved Carnage Hengs Juara 2 appreciation card to the existing Hall of Fame channel with the five confirmed member mentions.
 - Attached the appreciation visual and the optimized original certificate, then verified both images after publication.
 
+## [1.99.0] - 2026-12-06
+
+### Fixed
+
+- Server stats now refresh an incomplete member cache before counting bots, log bounded failures instead of swallowing channel rename errors, and recheck every ten minutes to self-heal missed gateway events. Unchanged channel names are not rewritten.
+- Liga Tebak now creates or renames its rotating role to `🏅 Analis Jitu`; the shared role helper keeps other rotating roles' labels unchanged.
+
+### Verification
+
+- Focused stats, role, esports, onboarding, and release suites pass 62/62.
+- Full suite in the sandbox: 1173 passed, one Windows symlink-permission failure (`EPERM`), and one skipped. The affected state-transfer suite passes 9/9 when run outside the sandbox. The read-only Discord check confirms the bot is above Member; two unrelated channel-send/reaction permission findings remain, and no permissions were changed.
+- Local checkpoint only. Discord cloud remains on v1.98.0 until a separate deployment request.
+
 ## [1.98.1] - 2026-12-02
 
 ### Fixed

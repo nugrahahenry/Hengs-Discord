@@ -33,11 +33,11 @@ function rig(t, matches, { now = at(8, 0), people = { u1: 'Henry' }, roles = [],
   const store = createEsportsStore({ filePath: path.join(dir, 'state.json'), now: () => clock.now });
   store.savePages({ [PAGE]: { revid: 1, matches } }, clock.now);
   if (guide) store.setGuide(GUILD, 'guide-existing'); // a tick posts the guide only when none is known
-  const sent = []; const edits = []; const reports = []; const lists = []; const drafts = []; const roleLog = []; const rolesMade = [];
+  const sent = []; const edits = []; const reports = []; const lists = []; const drafts = []; const roleLog = []; const rolesMade = []; const roleRenames = [];
   // holders: members carrying the opt-in Nobar role 'r-nobar'.
   const member = id => ({ id, displayName: people[id], user: { bot: false }, roles: { cache: new Set(holders.includes(id) ? ['r-nobar'] : []),
     async add(role) { roleLog.push(['add', id, role.id]); }, async remove(role) { roleLog.push(['remove', id, role.id]); } } });
-  const roleMap = new Map(roles.map(role => [role.id, role]));
+  const roleMap = new Map(roles.map(role => [role.id, { ...role, async setName(name) { this.name = name; roleRenames.push([this.id, name]); } }]));
   const channel = { id: '900000000000000001', guildId: GUILD, name: '📊・hengs-analis', type: ChannelType.GuildText, fail: false,
     async send(payload) {
       if (this.fail) throw Object.assign(new Error('private-provider'), { code: 50013 });
@@ -62,7 +62,7 @@ function rig(t, matches, { now = at(8, 0), people = { u1: 'Henry' }, roles = [],
     now: () => clock.now, logger: { error() {} }, reportFailure: async (g2, details) => { reports.push(details); } });
   service.attach({ guilds: { cache: new Map([[GUILD, guild]]) } });
   const set = list => store.savePages({ [PAGE]: { revid: 1, matches: list } }, clock.now);
-  return { service, store, clock, sent, edits, reports, channel, set, lists, drafts, roleLog, rolesMade, guild, messages };
+  return { service, store, clock, sent, edits, reports, channel, set, lists, drafts, roleLog, rolesMade, roleRenames, guild, messages };
 }
 // Match-day cards only; series cards ('hengs-analis.png') follow a fresh check and are tested in esports-service.test.js,
 // and kickoff reminders (text only, no file) have their own test.
@@ -228,7 +228,7 @@ test('after the grand final the champion gets one appreciation draft and the rot
   assert.match(card, /Juara Liga Tebak: Uno 🏆/); assert.match(card, new RegExp(`hengs-analis:liga:${voteKey(EVENT)}`));
   assert.deepEqual(r.drafts, [[{ recipient: 'Uno', achievement: `Juara Liga Tebak ${EVENT} dengan 5 poin (3 benar dari 3 tebakan)`,
     occasion: EVENT, date: 'Rabu, 4 Nov 2026' }, `liga:${GUILD}:${voteKey(EVENT)}`]]);
-  assert.deepEqual(r.rolesMade.map(o => [o.name, o.color, o.permissions, o.hoist, o.mentionable]), [['Analis Jitu', 0xF1C40F, [], false, false]]);
+  assert.deepEqual(r.rolesMade.map(o => [o.name, o.color, o.permissions, o.hoist, o.mentionable]), [['🏅 Analis Jitu', 0xF1C40F, [], false, false]]);
   assert.deepEqual(r.roleLog, [['remove', 'u9', 'r-new'], ['add', 'u3', 'r-new']]);
   assert.deepEqual(r.store.leagueRole(GUILD), { roleId: 'r-new', holders: ['u3'] });
   assert.deepEqual(r.reports, []);
@@ -244,6 +244,26 @@ test('a role Hengs cannot manage and a champion who left are reported, and nothi
   voteDay(gone); gone.clock.now = at(21); await gone.service.tick(); await gone.service.tick();
   assert.equal(gone.drafts.length, 0); assert.deepEqual(gone.roleLog, []);
   assert.deepEqual(gone.reports.map(x => x.feature), ['Juara Liga Tebak']);
+});
+
+test('the first esports check adds the medal emoji to an existing Analis Jitu role only', async t => {
+  const r = rig(t, [match('a', [ONIC, RRQ], at(15))], { now: at(8), roles: [{ id: 'analyst', name: 'Analis Jitu', editable: true }] });
+  await r.service.tick();
+  assert.deepEqual(r.roleRenames, [['analyst', '🏅 Analis Jitu']]);
+  assert.deepEqual(r.roleLog, []);
+  assert.deepEqual(r.reports, []);
+});
+
+test('role-label check retries after hierarchy is fixed and reports only once', async t => {
+  const r = rig(t, [], { now: at(8), roles: [{ id: 'analyst', name: 'Analis Jitu', editable: false }] });
+  await r.service.tick();
+  assert.deepEqual(r.roleRenames, []);
+  assert.deepEqual(r.reports.map(report => report.feature), ['Role Analis Jitu']);
+  const role = (await r.guild.roles.fetch()).get('analyst');
+  role.editable = true;
+  await r.service.tick();
+  assert.deepEqual(r.roleRenames, [['analyst', '🏅 Analis Jitu']]);
+  assert.deepEqual(r.reports.map(report => report.feature), ['Role Analis Jitu']);
 });
 
 test('Lihat posisiku answers privately with the rank, or how far a member is from the standings', async t => {

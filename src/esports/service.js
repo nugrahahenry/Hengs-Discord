@@ -31,7 +31,7 @@ const MAX_POSTS_PER_TICK = 3;
 const PREP_AT = 7 * 60 + 30; const PREVIEW_AT = 8 * 60; const RECAP_LATEST = 23 * 60 + 30; const WEEK_AT = 19 * 60;
 const BANNER = path.join(__dirname, '../../assets/esports/guide-banner.png');
 const { slugOf: normalize } = require('../guilds/channel-style');
-const { rotateRole } = require('../utils/rotating-role');
+const { ensureRoleLabel, rotateRole } = require('../utils/rotating-role');
 const { NOBAR_ID, reminderDue, reminderText, pingIds, nobarRow, NOBAR_REPLIES } = require('./nobar');
 
 async function defaultBanner() {
@@ -44,6 +44,8 @@ function createEsportsService({ guildAccess, store = createEsportsStore(), liqui
   watch = WATCH, discover = watch === WATCH, loadBanner = defaultBanner, reportFailure = async () => {}, commentator = null,
   draftAppreciation = null, nobarRooms = () => [], onResult = null } = {}) {
   let client = null; let running = false; let timer = null;
+  const roleLabelChecked = new Set();
+  const roleFailureReported = new Set();
   const watchlist = () => (discover ? [...watch, ...store.discovered()] : watch);
   const leagueOf = page => watchlist().find(w => w.title === page)?.league || '';
   const teamNames = all => [...new Set(all.flatMap(m => m.teams.flatMap(t => [t.name, t.ticker])).filter(Boolean))];
@@ -380,13 +382,19 @@ function createEsportsService({ guildAccess, store = createEsportsStore(), liqui
   // Analis Jitu (gold) moves to the newest champions.
   async function rotateLeagueRole(guild, winners) {
     try {
-      store.setLeagueRole(guild.id, await rotateRole({ guild, name: 'Analis Jitu', color: 0xF1C40F,
+      store.setLeagueRole(guild.id, await rotateRole({ guild, name: 'Analis Jitu', displayName: '🏅 Analis Jitu', color: 0xF1C40F,
         reason: 'Hengs Liga Tebak: role juara bergilir', previous: store.leagueRole(guild.id)?.holders || [], winners }));
     } catch {
-      logger.error('[esports] LIGA_ROLE_FAILED');
-      await reportFailure(guild, { feature: 'Role Analis Jitu',
-        reason: 'Hengs butuh izin Manage Roles, dan role Hengs Bot harus ada di atas Analis Jitu (Server Settings > Roles)' });
+      await reportLeagueRoleFailure(guild);
     }
+  }
+
+  async function reportLeagueRoleFailure(guild) {
+    if (roleFailureReported.has(guild.id)) return;
+    roleFailureReported.add(guild.id);
+    logger.error('[esports] LIGA_ROLE_FAILED');
+    await reportFailure(guild, { feature: 'Role Analis Jitu',
+      reason: 'Hengs butuh izin Manage Roles, dan role Hengs Bot harus ada di atas Analis Jitu (Server Settings > Roles)' });
   }
 
   // An Analis question from #tanya-hengs, answered from the cached pages only (no Liquipedia request).
@@ -487,6 +495,17 @@ function createEsportsService({ guildAccess, store = createEsportsStore(), liqui
         .filter(guild => guildAccess?.classify(guild.id)?.kind === 'home')
         .map(guild => [guild, channelFor(guild)]).filter(([, channel]) => channel);
       if (!targets.length) return;
+      for (const [guild] of targets) {
+        if (!guild.roles?.fetch) continue;
+        if (roleLabelChecked.has(guild.id)) continue;
+        try {
+          await ensureRoleLabel({ guild, name: 'Analis Jitu', displayName: '🏅 Analis Jitu',
+            reason: 'Hengs Liga Tebak: pasang emoji role analis' });
+          roleLabelChecked.add(guild.id);
+        } catch {
+          await reportLeagueRoleFailure(guild);
+        }
+      }
       const cached = store.pages();
       const fresh = due(cached);
       const pages = fresh ? await refresh(cached) : cached;

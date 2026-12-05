@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { rotateRole } = require('../src/utils/rotating-role');
+const { ensureRoleLabel, rotateRole } = require('../src/utils/rotating-role');
 
 function rig(roles = []) {
   const made = []; const log = [];
@@ -31,4 +31,32 @@ test('a decorated name is the same role, and a role above Hengs is refused', asy
   const { guild, made } = rig([{ id: 'r1', name: '🏅 Rajin Belajar', editable: false }]);
   await assert.rejects(rotateRole({ guild, name: 'Rajin Belajar', color: 1, reason: 'test', previous: [], winners: [] }), /ROLE_ABOVE_HENGS/);
   assert.equal(made.length, 0);
+});
+
+test('an existing undecorated role is renamed to the requested emoji label', async () => {
+  const role = { id: 'r2', name: 'Analis Jitu', editable: true, async setName(name, reason) {
+    this.name = name; this.renameReason = reason;
+  } };
+  const { guild, made, member } = rig([role]);
+  const result = await rotateRole({ guild, name: 'Analis Jitu', displayName: '🏅 Analis Jitu', color: 0xF1C40F, reason: 'emoji label',
+    previous: [], winners: [member('champion')] });
+  assert.equal(role.name, '🏅 Analis Jitu');
+  assert.equal(role.renameReason, 'emoji label');
+  assert.equal(made.length, 0);
+  assert.deepEqual(result, { roleId: 'r2', holders: ['champion'] });
+});
+
+test('rotation without a display label preserves an existing emoji decoration', async () => {
+  const role = { id: 'r4', name: '🏅 Rajin Belajar', editable: true,
+    async setName(name) { this.name = name; } };
+  const { guild, member } = rig([role]);
+  await rotateRole({ guild, name: 'Rajin Belajar', color: 0x2ECC71, reason: 'test', previous: [], winners: [member('student')] });
+  assert.equal(role.name, '🏅 Rajin Belajar');
+});
+
+test('ensuring a role display label does not change its holders', async () => {
+  const role = { id: 'r3', name: 'Analis Jitu', editable: true, async setName(name) { this.name = name; } };
+  const { guild } = rig([role]);
+  assert.equal(await ensureRoleLabel({ guild, name: 'Analis Jitu', displayName: '🏅 Analis Jitu', reason: 'startup' }), role);
+  assert.equal(role.name, '🏅 Analis Jitu');
 });

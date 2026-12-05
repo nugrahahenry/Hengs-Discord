@@ -24,6 +24,7 @@ const { AttachmentBuilder, escapeMarkdown } = require('discord.js');
 const roleStore = require('./utils/role-store');
 const voiceStore = require('./utils/voice-store');
 const { assignMemberRole, buildWelcomeEmbed, findOnboardingChannel } = require('./utils/member-onboarding');
+const { updateServerStats } = require('./utils/server-stats');
 const { createFailureReporter, findBotChannel, missingPermissions } = require('./utils/failure-report');
 // Failed sends (welcome, leave, boost, news, memes, analyst cards) are reported in bot-logs (bot-settings without one).
 const reportFailure = createFailureReporter();
@@ -187,6 +188,7 @@ const waRecoveryAlerts = createWaRecoveryAlertConsumer({ client, enabled: waReco
 
 let shutdownStarted = false;
 let fatalExitStarted = false;
+let statsRefreshTimer = null;
 
 function gracefulShutdown(signal) {
   if (shutdownStarted || fatalExitStarted) return;
@@ -195,6 +197,7 @@ function gracefulShutdown(signal) {
   runtimeHealth.setConnection('STOPPING');
   waRecoveryAlerts.stop();
   communitySharing?.stop();
+  if (statsRefreshTimer) clearInterval(statsRefreshTimer);
   try { client.destroy(); } catch {}
   process.exit(0);
 }
@@ -206,6 +209,7 @@ function fatalExit(issueCode, error) {
   console.error(`[fatal] ${issueCode}:`, error);
   waRecoveryAlerts.stop();
   communitySharing?.stop();
+  if (statsRefreshTimer) clearInterval(statsRefreshTimer);
   try { client.destroy(); } catch {}
   process.exit(1);
 }
@@ -227,33 +231,6 @@ for (const file of fs.readdirSync(commandsPath).filter(f => f.endsWith('.js'))) 
   if (cmd.data && cmd.execute) {
     client.commands.set(cmd.data.name, cmd);
     console.log(`  📌 Command loaded: /${cmd.data.name}`);
-  }
-}
-
-// ── Server Stats updater ─────────────────────────────────────────────────────
-// Update voice channels yang jadi stat display (member count, bots, dll)
-// Discord rate limit: 2 rename per channel per 10 menit, tidak boleh terlalu sering.
-async function updateServerStats(guild) {
-  try {
-    const memberCount = guild.memberCount;
-    const botCount = guild.members.cache.filter(m => m.user.bot).size;
-    const humanCount = memberCount - botCount;
-    // Prefix harus sama dengan yang di /admin setup
-    const statsMap = {
-      '👥・All Members:': `👥・All Members: ${memberCount}`,
-      '👤・Members:':     `👤・Members: ${humanCount}`,
-      '🤖・Bots:':        `🤖・Bots: ${botCount}`,
-    };
-    for (const ch of guild.channels.cache.values()) {
-      for (const [prefix, newName] of Object.entries(statsMap)) {
-        if (ch.name.startsWith(prefix) && ch.name !== newName) {
-          await ch.setName(newName).catch(() => {});
-          break;
-        }
-      }
-    }
-  } catch (e) {
-    console.error('⚠️ updateServerStats error:', e.message);
   }
 }
 
@@ -311,6 +288,15 @@ client.once(Events.ClientReady, async (c) => {
     if (!guildAccess.isHome(guild.id)) continue;
     await updateServerStats(guild).catch(() => {});
   }
+  // Self-heal missed gateway events without renaming unchanged channels. The 10-minute
+  // cadence stays below Discord's channel-name rate limit and catches manual member changes.
+  statsRefreshTimer = setInterval(async () => {
+    for (const guild of c.guilds.cache.values()) {
+      if (!guildAccess.isHome(guild.id)) continue;
+      await updateServerStats(guild).catch(() => {});
+    }
+  }, 10 * 60 * 1000);
+  statsRefreshTimer.unref?.();
   opsHub.startCanoxInbox(c);
   eventHub.start(c);
   personalAssistant.start(c);
