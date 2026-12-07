@@ -586,16 +586,20 @@ async function handleMessage(message) {
       console.error('[anti-raid] STATE_UNAVAILABLE');
       return true;
     }
-    if (!MODES.has(state.mode) || state.mode === 'off') return false;
     const currentPolicy = persistedPolicy(state);
     if (policy.isMessageExempt(message, staticPolicy, currentPolicy).exempt) return false;
     if (!message?.guild || !DISCORD_ID.test(String(message.guildId || message.guild.id || ''))) return false;
 
+    // The NSFW invite guard is an independent safety boundary. Anti-Raid may be
+    // off or in Monitor mode, but a high-signal adult invite must still be deleted
+    // when ANTI_NSFW_MODE=active.
     const contentResult = await contentGuard.handleMessage(message, {
       policy: readContentGuardPolicy(process.env),
       isExempt: candidate => policy.isMessageExempt(candidate, staticPolicy, currentPolicy).exempt,
     });
     if (contentResult.handled) return true;
+
+    if (!MODES.has(state.mode) || state.mode === 'off') return false;
 
     rememberMessage(message);
     const modLogChannel = await findModLogChannel(message.guild);

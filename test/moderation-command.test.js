@@ -97,6 +97,7 @@ test('Anti-Raid runtime wiring starts recovery and intercepts messages and contr
 
   const readyStart = indexSource.indexOf('client.once(Events.ClientReady');
   const messageStart = indexSource.indexOf('client.on(Events.MessageCreate');
+  const updateStart = indexSource.indexOf('client.on(Events.MessageUpdate');
   const interactionStart = indexSource.indexOf('client.on(Events.InteractionCreate');
   const chatInputGuard = indexSource.indexOf('if (!interaction.isChatInputCommand()) return;', interactionStart);
   const modComponentRoute = indexSource.indexOf("interaction.customId.startsWith('mod:')", interactionStart);
@@ -106,6 +107,8 @@ test('Anti-Raid runtime wiring starts recovery and intercepts messages and contr
   assert.ok(readyStart >= 0);
   assert.ok(indexSource.indexOf('await moderationHub.start(c)', readyStart) > readyStart);
   assert.ok(messageStart > readyStart);
+  assert.ok(updateStart > messageStart);
+  assert.match(indexSource.slice(updateStart, indexSource.indexOf('client.on(Events.MessageDelete', updateStart)), /await moderationHub\.handleMessage\(newMessage\)[\s\S]*await messageAudit\.handleUpdate\(oldMessage, newMessage\)/);
   assert.ok(moderationMessage > messageStart && moderationMessage < mentionGuard);
   assert.match(
     indexSource.slice(messageStart, mentionGuard),

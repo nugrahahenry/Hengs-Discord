@@ -77,6 +77,7 @@ const { createCaster } = require('./caster/service');
 const { createScrimResults } = require('./scrim/service');
 const { createScrimStore } = require('./scrim/store');
 const { createCoachStore } = require('./scrim/coach-store');
+const { createMessageAudit } = require('./message-audit');
 let newsService;
 let communitySharing;
 const { startTypingIndicator } = require('./assistant-ux');
@@ -161,6 +162,11 @@ const caster = createCaster({
 const esportsPages = createEsportsStore();
 const scrimResults = createScrimResults({ store: createScrimStore(), agent, coachStore: createCoachStore(),
   proPages: esportsPages.pages });
+// Edit/delete audit is opt-in per guild, RAM-only, and writes only bounded summaries to bot-logs.
+const messageAudit = createMessageAudit({
+  findLogChannel: guild => findBotChannel(guild, 'log'),
+  logger: console,
+});
 const PUBLIC_COMMANDS = new Set(['hengs', 'setup']);
 
 // ── Client setup ────────────────────────────────────────────────────────────
@@ -550,12 +556,14 @@ client.on(Events.MessageCreate, async (msg) => {
   if (msg.author.bot) return;
   const messageScope = guildAccess.classify(msg.guildId);
   if (messageScope.kind === 'home') {
+    if (await messageAudit.handleCommand(msg)) return;
     try {
       const moderationMatched = await moderationHub.handleMessage(msg);
       if (moderationMatched) return;
     } catch (error) {
       console.error('[moderation] message failed:', { code: error.code || 'MESSAGE_FAILED' });
     }
+    try { messageAudit.observe(msg); } catch { console.error('[message-audit] OBSERVE_FAILED'); }
     try { chatTrends.observe(msg); } catch { console.error('[news] CHAT_TRENDS_FAILED'); }
   }
   if (messageScope.kind !== 'home' && messageScope.kind !== 'public') return;
@@ -1140,10 +1148,26 @@ async function handleReaction(reaction, user, add) {
 client.on(Events.MessageReactionAdd,    (r, u) => handleReaction(r, u, true));
 client.on(Events.MessageReactionRemove, (r, u) => handleReaction(r, u, false));
 
+// Moderation runs before the audit so an edited NSFW invite is removed once and never
+// becomes a second audit record. Normal edits then receive a before/after summary.
+client.on(Events.MessageUpdate, async (oldMessage, newMessage) => {
+  if (newMessage?.author?.bot) return;
+  if (guildAccess.classify(newMessage?.guildId || newMessage?.guild?.id)?.kind !== 'home') return;
+  try {
+    const moderationMatched = await moderationHub.handleMessage(newMessage);
+    if (moderationMatched) return;
+  } catch (error) {
+    console.error('[moderation] edit failed:', { code: error.code || 'EDIT_FAILED' });
+  }
+  try { await messageAudit.handleUpdate(oldMessage, newMessage); }
+  catch { console.error('[message-audit] UPDATE_FAILED'); }
+});
+
 // One deleted Hengs card in hasil-scrim drops its game from the notebook (bulk purges deliberately do not).
-client.on(Events.MessageDelete, (message) => {
+client.on(Events.MessageDelete, async (message) => {
   if (guildAccess.classify(message.guildId)?.kind !== 'home') return;
   try { scrimResults.forget(message); } catch { console.error('[scrim] FORGET_FAILED'); }
+  try { await messageAudit.handleDelete(message); } catch { console.error('[message-audit] DELETE_FAILED'); }
 });
 
 // ── Login ────────────────────────────────────────────────────────────────────

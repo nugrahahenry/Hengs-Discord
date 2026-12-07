@@ -47,6 +47,9 @@ const TEXT_TYPES = [0, 5, 15];
 const VOICE_TYPES = [2, 13];
 const CATEGORY_TYPE = 4;
 const byPosition = (a, b) => (a.position ?? 0) - (b.position ?? 0);
+const CHANNEL_ALIASES = Object.freeze({
+  'ambil-role': ['ambil-role', 'get-roles', 'roles'],
+});
 
 function buildPlan({ inventory = [], packages = [], extras = {}, theme, rename = false } = {}) {
   const chosen = packages.map(key => PACKAGES.find(p => p.key === key) || (() => { throw new Error('SETUP_PACKAGE_UNKNOWN'); })());
@@ -84,7 +87,9 @@ function buildPlan({ inventory = [], packages = [], extras = {}, theme, rename =
     for (const [emoji, label, kind] of defs) {
       const type = kind === 'voice' || kind === 'door' ? 'voice' : 'text';
       const slug = slugOf(label);
-      const existing = channelsIn.filter(c => (type === 'voice' ? VOICE_TYPES : TEXT_TYPES).includes(c.type) && slugOf(c.name) === slug)
+      const aliases = CHANNEL_ALIASES[slug] || [slug];
+      const existing = channelsIn.filter(c => (type === 'voice' ? VOICE_TYPES : TEXT_TYPES).includes(c.type)
+        && aliases.includes(slugOf(c.name)))
         .sort(byPosition)[0];
       channels.push({ key, categoryKey: key, slug, emoji, kind, type, id: existing?.id || null,
         name: existing ? nameOf(existing) : type === 'voice' ? theme.voice(emoji, label) : theme.channel(emoji, label) });
@@ -113,6 +118,7 @@ function buildPlan({ inventory = [], packages = [], extras = {}, theme, rename =
       from: item.name, to: renamed.get(item.id) }));
   return {
     categories, channels, renames, sections: shown, untouchedSections: present.length - shown.length,
+    repairIntegrations: chosen.some(p => p.key === 'admin'),
     counts: { categories: categories.filter(c => !c.id).length, channels: channels.filter(c => !c.id).length,
       reused: channels.filter(c => c.id).length, renames: renames.length },
   };
@@ -128,7 +134,7 @@ const TOPICS = Object.freeze({
 
 // Channels only Hengs posts in, plus the owner channels. An existing one is reused but gets the same @everyone and Hengs
 // overwrites a new one would.
-const HENGS_OWNED = Object.freeze(['analis', 'news', 'memes', 'scrim', 'admin']);
+const HENGS_OWNED = Object.freeze(['read', 'analis', 'news', 'memes', 'scrim', 'admin']);
 
 // Writes the plan: new categories, new channels with permissions by kind, permissions on reused Hengs channels, then
 // the renames. Each write checks the lease first; a failed write is recorded and skipped, never retried; a lost lease
@@ -142,7 +148,7 @@ async function applyPlan(guild, plan, { assertLease = async () => {}, postChatGu
   const reason = { reason: 'Hengs setup: owner confirmed the previewed community setup' };
   const everyone = guild.roles.everyone.id;
   const bot = [P.ViewChannel, P.ReadMessageHistory, P.SendMessages, P.EmbedLinks, P.AttachFiles, P.AddReactions, ...(pin ? [P.PinMessages] : [])];
-  const result = { created: [], renamed: [], tightened: [], failed: [], guides: [] };
+  const result = { created: [], renamed: [], tightened: [], repaired: [], failed: [], guides: [] };
   let teamRole = null;
   // Overwrites by kind as [id, allow, deny]. Voice and chat channels keep the server defaults for members.
   async function rules(kind) {
@@ -203,6 +209,31 @@ async function applyPlan(guild, plan, { assertLease = async () => {}, postChatGu
     result.tightened.push({ id: channel.id, name: channel.name, kind: channel.kind });
     // The analyst guide step checks for its own pinned guide, so a reused channel only gets one when it is missing.
     if (channel.kind === 'analis') await guide(postAnalystGuide, target, channel.name);
+  }
+  // Admin Hengs also repairs the two integration channels that may predate setup.
+  // Only the bot member overwrite is touched; @everyone and other roles remain intact.
+  if (plan.repairIntegrations) {
+    const existingChannels = [...(guild.channels.cache?.values?.() || [])];
+    const configured = id => String(id || '').trim() && existingChannels.find(c => c.id === String(id).trim());
+    const findByName = names => existingChannels.find(c => TEXT_TYPES.includes(c.type)
+      && names.includes(slugOf(c.name)));
+    const integrations = [
+      { channel: configured(process.env.ANNOUNCE_CHANNEL_ID) || findByName(['announcements', 'announcement', 'announce', 'pengumuman']),
+        permissions: [P.ViewChannel, P.ReadMessageHistory, P.SendMessages, P.EmbedLinks, P.AttachFiles] },
+      { channel: configured(process.env.ROLES_CHANNEL_ID) || findByName(['get-roles', 'ambil-role', 'roles']),
+        permissions: [P.ViewChannel, P.ReadMessageHistory, P.SendMessages, P.EmbedLinks, P.AddReactions] },
+    ];
+    const seen = new Set();
+    for (const item of integrations) {
+      if (!item.channel || seen.has(item.channel.id)) continue;
+      seen.add(item.channel.id);
+      const done = await attempt(item.channel.name, async () => {
+        await item.channel.permissionOverwrites.edit(me.id,
+          Object.fromEntries(item.permissions.map(permission => [new PermissionsBitField([permission]).toArray()[0], true])), reason);
+        return item.channel;
+      });
+      if (done) result.repaired.push({ id: item.channel.id, name: item.channel.name });
+    }
   }
   for (const item of plan.renames) {
     const done = await attempt(item.to, async () => (await fetchChannel(item.id)).setName(item.to, reason.reason));

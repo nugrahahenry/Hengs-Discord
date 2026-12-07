@@ -2,6 +2,19 @@
 
 Updated: 2026-12-06
 
+## Hengs Discord v1.100.0 audit, moderation edit guard, and permission repair - local checkpoint
+
+- `h!audit on|off|status` is owner/admin-only per guild. It announces activation, keeps at most 1,000 message snapshots for one hour in RAM, logs before/after edits and deleted text plus attachment name/type/size, deduplicates delete events, and never downloads media or persists content.
+- Discord `MessageUpdate` runs moderation before audit, so an edited high-signal NSFW invite is deleted once and not duplicated in the audit log. NSFW guarding is independent of Anti-Raid mode; auto-kick remains opt-in.
+- `/admin setup` matches legacy `get-roles`/`roles` to `ambil-role`, repairs reused Lobby read-channel bot overwrites, and repairs existing announcements and reaction-role bot permissions when Admin Hengs is selected. Only the bot member overwrite is edited.
+- Focused QA passes; full suite and cloud deployment remain pending this checkpoint.
+
+### Next point
+
+1. Run full QA and inspect the diff/secret boundary.
+2. Commit and push v1.100.0, then deploy one controlled Discord checkpoint.
+3. After deploy, run `h!audit on` in one test group and rerun `/admin setup` with Admin Hengs selected once.
+
 ## Hengs Discord v1.99.0 server stats and Analis Jitu label - local, not deployed
 
 - Stats channels now trigger on member join/leave as before, refresh the member cache when it is incomplete, and have a ten-minute self-heal pass for missed gateway events. Existing correct names are skipped; rename failures emit fixed-code warnings rather than disappearing silently.

@@ -145,6 +145,7 @@ function resultCopy(result, plan) {
     `Dibuat: ${result.created.length - channels.length} kategori, ${channels.length} channel.${channels.length ? ` ${channels.map(c => `<#${c.id}>`).join(' ')}` : ''}`,
     result.renamed.length ? `Ganti nama: ${result.renamed.length}.` : null,
     result.tightened.length ? `Izin dirapikan: ${result.tightened.map(c => `<#${c.id}>`).join(' ')}.` : null,
+    result.repaired?.length ? `Izin integrasi dirapikan: ${result.repaired.map(c => `<#${c.id}>`).join(' ')}.` : null,
     result.failed.length ? `Gagal, tidak dicoba ulang: ${result.failed.map(name => `\`${name}\``).join(', ')}. Cek izin Hengs, lalu buka \`/admin setup\` lagi; yang sudah jadi dipakai ulang.` : null,
     ...result.guides.map(guide => `Panduan <#${guide.id}>: ${guideCopy(guide)}`),
     has(['scrim']) ? 'Hengs Family: tambahkan anggota tim ke role itu lewat Server Settings > Members. Hengs tidak memberi role ke siapa pun.' : null,

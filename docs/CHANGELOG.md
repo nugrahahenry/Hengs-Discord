@@ -5,6 +5,14 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.100.0] - 2026-12-07
+
+### Added
+
+- Owner/admin-only `h!audit on|off|status` with one-hour RAM-only edit/delete snapshots, before/after summaries, attachment metadata, activation warning, and duplicate-delete protection.
+- NSFW invite guarding on edited messages and independently from Anti-Raid mode; auto-kick remains explicit opt-in.
+- Community setup reuse for legacy `#get-roles`, read-channel permission repair, and explicit Admin Hengs integration permission repair.
+
 ### Operations
 
 - Published the Henry-approved Carnage Hengs Juara 2 appreciation card to the existing Hall of Fame channel with the five confirmed member mentions.

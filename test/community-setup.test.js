@@ -85,6 +85,22 @@ test('a text channel never stands in for a voice channel with the same slug', ()
   assert.equal(plan.channels.find(c => c.slug === 'lounge').id, null);
 });
 
+test('lobby reuses legacy get-roles and admin setup repairs integration send permissions', async () => {
+  const legacy = [...inventory,
+    { id: 'welcome', name: 'welcome', type: 0, position: 4 },
+    { id: 'roles', name: 'get-roles', type: 0, position: 5 },
+    { id: 'announce', name: 'announcements', type: 0, position: 6 },
+  ];
+  const lobby = buildPlan({ inventory: legacy, packages: ['lobby'], extras: {}, theme: themeById('plain') });
+  assert.equal(lobby.channels.find(channel => channel.slug === 'ambil-role').id, 'roles');
+  const admin = buildPlan({ inventory: legacy, packages: ['admin'], extras: {}, theme: themeById('plain') });
+  const r = guildRig({ items: legacy });
+  const result = await applyPlan(r.guild, admin, {});
+  assert.deepEqual(result.repaired.map(channel => channel.id), ['announce', 'roles']);
+  assert.ok(r.edits.some(([channel, id, bits]) => channel === 'announce' && id === 'me' && bits.SendMessages));
+  assert.ok(r.edits.some(([channel, id, bits]) => channel === 'roles' && id === 'me' && bits.AddReactions));
+});
+
 const { applyPlan } = require('../src/guilds/community-setup');
 const { ChannelType, PermissionFlagsBits: P } = require('discord.js');
 
