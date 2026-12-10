@@ -5,6 +5,12 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.100.1] - 2026-12-11
+
+### Fixed
+
+- Server stats refresh guild metadata after reconnects and recognize spacing/separator variants of the three stats channels before canonicalizing their names.
+
 ## [1.100.0] - 2026-12-07
 
 ### Added

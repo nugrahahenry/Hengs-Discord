@@ -9,6 +9,15 @@ const STAT_CHANNELS = Object.freeze([
   ['🤖・Bots:', 'botCount'],
 ]);
 
+function statKind(name) {
+  const normalized = String(name || '').normalize('NFKC').toLowerCase()
+    .replace(/[\s·・•|:：_\-]+/g, '');
+  if (normalized.startsWith('👥allmembers')) return 'memberCount';
+  if (normalized.startsWith('👤members')) return 'humanCount';
+  if (normalized.startsWith('🤖bots')) return 'botCount';
+  return null;
+}
+
 function countMembers(guild) {
   const memberCount = Math.max(0, Number(guild?.memberCount) || 0);
   const members = guild?.members?.cache;
@@ -23,6 +32,15 @@ async function updateServerStats(guild, { logger = console, refreshMembers = tru
   if (!guild) return { memberCount: 0, botCount: 0, humanCount: 0, refreshed: false, updated: 0, failed: 0 };
 
   let refreshed = false;
+  // A gateway reconnect can leave the cached Guild member count behind. Fetching
+  // the guild shell is cheap and does not download message or member contents.
+  if (typeof guild.fetch === 'function') {
+    try {
+      const freshGuild = await guild.fetch();
+      if (freshGuild?.memberCount != null) guild.memberCount = freshGuild.memberCount;
+      refreshed = true;
+    } catch { logger.warn?.('[server-stats] GUILD_REFRESH_FAILED'); }
+  }
   const cacheSize = guild.members?.cache?.size;
   const memberCount = Number(guild.memberCount) || 0;
   let membersComplete = Number.isFinite(cacheSize) && cacheSize >= memberCount;
@@ -46,7 +64,7 @@ async function updateServerStats(guild, { logger = console, refreshMembers = tru
   for (const channel of channels) {
     for (const [prefix, key] of STAT_CHANNELS) {
       if (!membersComplete && key !== 'memberCount') continue;
-      if (!String(channel.name || '').startsWith(prefix)) continue;
+      if (statKind(channel.name) !== key) continue;
       const nextName = `${prefix} ${values[key]}`;
       if (channel.name === nextName) break;
       try {

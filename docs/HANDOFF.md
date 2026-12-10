@@ -2,6 +2,11 @@
 
 Updated: 2026-12-06
 
+## Hengs Discord v1.100.1 server stats reconnect fix - local checkpoint
+
+- Stats now refresh the guild shell before counting and accept common separator/spacing variants for All Members, Members, and Bots. Channel names are normalized back to the canonical format with the current count.
+- Focused server-stats and release metadata QA passes. This patch is not deployed yet.
+
 ## Hengs Discord v1.100.0 audit, moderation edit guard, and permission repair - local checkpoint
 
 - `h!audit on|off|status` is owner/admin-only per guild. It announces activation, keeps at most 1,000 message snapshots for one hour in RAM, logs before/after edits and deleted text plus attachment name/type/size, deduplicates delete events, and never downloads media or persists content.

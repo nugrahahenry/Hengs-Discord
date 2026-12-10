@@ -77,3 +77,22 @@ test('an incomplete cache does not publish guessed bot or human totals', async (
   assert.deepEqual(renamed, ['👥・All Members: 3']);
   assert.deepEqual(warnings, ['[server-stats] MEMBER_REFRESH_FAILED', '[server-stats] MEMBER_CACHE_INCOMPLETE']);
 });
+
+test('server stats accept separator and spacing variants after a reconnect', async () => {
+  const channels = [
+    { name: '👥 All Members: 3' },
+    { name: '👤 | Members: 2' },
+    { name: '🤖-Bots: 0' },
+  ];
+  const members = [
+    { id: 'h1', user: { bot: false } },
+    { id: 'h2', user: { bot: false } },
+    { id: 'bot', user: { bot: true } },
+  ];
+  const { guild, renamed } = rig({ memberCount: 3, members, channels });
+  guild.fetch = async () => ({ memberCount: 3 });
+  const result = await updateServerStats(guild);
+  assert.equal(result.refreshed, true);
+  assert.equal(result.updated, 3);
+  assert.deepEqual(renamed, ['👥・All Members: 3', '👤・Members: 2', '🤖・Bots: 1']);
+});
