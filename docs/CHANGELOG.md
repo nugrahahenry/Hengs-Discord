@@ -5,6 +5,13 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.101.0] - 2026-12-15
+
+### Added
+
+- Call Hengs into your own voice chat by direct mention on the home server. Join, leave and reconnect use the same silent, self-deafened voice path. Ordinary members cannot take over another room. Counters, room doors and AFK are excluded.
+- Update the voice library to 0.19.2 with DAVE support. Use Node 22.12 or newer within Node 22.
+
 ## [1.100.2] - 2026-12-15
 
 ### Fixed

@@ -30,7 +30,8 @@ const { createFailureReporter, findBotChannel, missingPermissions } = require('.
 const reportFailure = createFailureReporter();
 const { readHealthSnapshot, onlineNotice, statusReport, handleStatusMessage } = require('./runtime/status-board');
 const { isEditor } = require('./ops/permissions');
-const { joinVoiceChannel, entersState, VoiceConnectionStatus } = require('@discordjs/voice');
+const { voiceIntent } = require('./voice-call');
+const voiceCommand = require('./commands/voice');
 const opsHub = require('./ops/hub');
 const eventHub = require('./events/hub');
 const reportHub = require('./reports/hub');
@@ -332,32 +333,11 @@ client.once(Events.ClientReady, async (c) => {
     if (!channelId) continue;
     const channel = guild.channels.cache.get(channelId);
     if (!channel) { voiceStore.clearVoiceChannel(guild.id); continue; }
-    try {
-      const connection = joinVoiceChannel({
-        channelId: channel.id,
-        guildId: guild.id,
-        adapterCreator: guild.voiceAdapterCreator,
-        selfDeaf: true,
-        selfMute: true,
-      });
-      await entersState(connection, VoiceConnectionStatus.Ready, 15_000);
-      connection.on(VoiceConnectionStatus.Disconnected, async () => {
-        try {
-          await Promise.race([
-            entersState(connection, VoiceConnectionStatus.Signalling, 5_000),
-            entersState(connection, VoiceConnectionStatus.Connecting, 5_000),
-          ]);
-        } catch {
-          connection.destroy();
-          voiceStore.clearVoiceChannel(guild.id); // disconnect beneran → jangan auto-rejoin channel ini lagi
-        }
-      });
-      console.log(`🔊 Auto-rejoined voice: ${channel.name}`);
-      await postBotChannel(guild, 'status', `🔊 **Auto-rejoin voice**. Hengs balik ke **${channel.name}**, siap nemenin lagi! 💪`);
-    } catch (e) {
-      console.error('⚠️ Auto-rejoin voice gagal:', e.message);
-      await postBotChannel(guild, 'log', `⚠️ Gagal auto-rejoin voice **${channel.name}**: \`${e.message}\``);
-    }
+    const result = await voiceCommand.call({ guild, action: 'join', target: channel, restore: true });
+    const joined = guild.members.me?.voice?.channelId === channel.id;
+    await postBotChannel(guild, joined ? 'status' : 'log', joined
+      ? '🎧 Hengs kembali ke VC terakhir dalam mode diam.'
+      : 'Auto-join VC terakhir belum berhasil. ' + result);
   }
 });
 
@@ -583,6 +563,13 @@ client.on(Events.MessageCreate, async (msg) => {
   // elsewhere, so #ngobrol stays a place for people. Public servers keep their own channel policy.
   const place = messageScope.kind === 'home' ? chatPlacement(msg.channel) : 'chat';
   if (place === 'silent') return;
+  const voiceAction = messageScope.kind === 'home' && voiceIntent(msg, client.user.id);
+  if (voiceAction) {
+    const content = await voiceCommand.call({ guild: msg.guild, member: msg.member, action: voiceAction });
+    await msg.reply({ content, allowedMentions: { parse: [], repliedUser: false } })
+      .catch(() => console.warn('[voice] REPLY_FAILED'));
+    return;
+  }
 
   // Pull the mention out before channel policy is applied. Explicit operations such as appreciation should answer
   // even when they were typed in shared bot-commands; ordinary chat there still gets the wave-only behavior.

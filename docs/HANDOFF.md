@@ -2,6 +2,12 @@
 
 Updated: 2026-12-15
 
+## Hengs Discord v1.101.0 - voice calls, combined release candidate
+
+- `feat(voice): Hengs Discord v1.101.0 - call Hengs into your voice room by mention`. Supersedes the release hold below after WA recovery acceptance. Discord API verified Connect and successful synchronization of all three counters, plus the analyst medal. No membership or channel permissions changed. The two integration send permission checks remain separate.
+- Voice commands were already registered in the home guild. Direct mentions in bot-commands, tanya-hengs or the caller's own VC now share the slash-command join/leave path and existing per-guild rejoin preference. No audio capture, media playback, storage expansion or new permissions. Members cannot move Hengs out of another room. Admin moves require destination access. Node 22.23.2 in cloud satisfies the 22.12 minimum for the pinned voice release.
+- Windows verification: 1190/1190 passed. Dependency lock has registry integrity entries. Next: confirm cloud tests, two new heartbeats, isolation, and live counters. Actual voice presence still needs a caller in a regular room.
+
 ## Hengs Discord v1.100.2 - verified locally, cloud blocked
 
 - Checkpoint: `fix(community): Hengs Discord v1.100.2 - reconcile voice counters and isolate message audits`. Supersedes the pending deployment notes below. Full Windows Node 24 suite: 1,186 passed, zero skips or failures. Targeted stats/setup and audit/moderation tests, release policy and whitespace checks pass.

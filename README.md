@@ -2,7 +2,9 @@
 
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.100.2** · Server stats use a fresh member list on startup, joins, leaves and every ten minutes. For the three voice counters, allow **View Channel**, **Connect** and **Manage Channels** for Hengs Bot. Keep Connect denied for everyone else. Run `npm run verify:server` to locate permission gaps. No bot permission is automatically elevated.
+**Hengs Discord v1.101.0** · Node 22.12+ (22.x). Di server utama, masuk VC lalu tulis `@Hengs Bot join vc` di bot-commands, tanya-hengs, atau chat VC kamu. Gunakan `@Hengs Bot keluar vc` kalau sudah selesai. Perintah `/voice join` dan `/voice leave` tetap tersedia di bot-commands. Hengs masuk dengan mic dan pendengaran mati. Anggota hanya bisa memanggil ke VC sendiri. Hanya admin yang bisa memindahkan Hengs dari VC lain.
+
+Server stats use a fresh member list on startup, joins, leaves and every ten minutes. For the three voice counters, allow **View Channel**, **Connect** and **Manage Channels** for Hengs Bot. Keep Connect denied for everyone else. Run `npm run verify:server` to locate permission gaps. No bot permission is automatically elevated.
 
 **Audit pesan** · Owner atau admin bisa menjalankan `h!audit on` di satu channel teks server utama. Peringatan harus berhasil dikirim di sana. Hanya pesan baru di channel itu yang masuk cache sementara (maksimal 1.000 pesan, satu jam sejak diterima). Laporan edit atau hapus dikirim ke `bot-logs` privat, termasuk metadata lampiran tanpa mengunduh file. Pesan laporan di Discord tetap ada sampai dihapus. Cek dengan `h!audit status`. Gunakan `h!audit off` untuk membersihkan cache. Restart juga mematikan audit. Auto-kick tetap nonaktif kecuali diatur dengan `ANTI_NSFW_AUTO_KICK=1`.
 
