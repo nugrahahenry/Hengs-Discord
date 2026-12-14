@@ -108,7 +108,7 @@ test('Anti-Raid runtime wiring starts recovery and intercepts messages and contr
   assert.ok(indexSource.indexOf('await moderationHub.start(c)', readyStart) > readyStart);
   assert.ok(messageStart > readyStart);
   assert.ok(updateStart > messageStart);
-  assert.match(indexSource.slice(updateStart, indexSource.indexOf('client.on(Events.MessageDelete', updateStart)), /await moderationHub\.handleMessage\(newMessage\)[\s\S]*await messageAudit\.handleUpdate\(oldMessage, newMessage\)/);
+  assert.match(indexSource.slice(updateStart, indexSource.indexOf('client.on(Events.MessageDelete', updateStart)), /await moderationHub\.handleMessage\(newMessage, \{ editOnly: true, beforeDelete: messageAudit\.forget \}\)[\s\S]*await messageAudit\.handleUpdate\(oldMessage, newMessage\)/);
   assert.ok(moderationMessage > messageStart && moderationMessage < mentionGuard);
   assert.match(
     indexSource.slice(messageStart, mentionGuard),

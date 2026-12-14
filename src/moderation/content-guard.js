@@ -83,6 +83,7 @@ function isExempt(message, context = {}) {
 function createContentGuard(options = {}) {
   const now = typeof options.now === 'function' ? options.now : () => Date.now();
   const strikes = new Map();
+  const handled = new Map();
 
   function strikeKey(message) {
     return `${String(message?.guildId || message?.guild?.id || '')}:${String(message?.author?.id || '')}`;
@@ -109,7 +110,16 @@ function createContentGuard(options = {}) {
       return { handled: false, matched: true, action: 'monitor', result };
     }
 
-    const count = recordStrike(message);
+    // One invite can arrive as both a create and multiple embed updates.
+    const id = message.id && `${message.guildId}:${message.id}`;
+    const timestamp = now();
+    if (id) {
+      if (timestamp - handled.get(id) < STRIKE_WINDOW_MS) return { handled: true, matched: true, action: 'duplicate', result };
+      handled.set(id, timestamp);
+      if (handled.size > 1000) handled.delete(handled.keys().next().value);
+    }
+    context.beforeDelete?.(message);
+    const count = recordStrike(message, timestamp);
     const shouldKick = Boolean(policy.autoKick && (result.confidence === 'high' || count >= 2));
     let deleted = false;
     try {
@@ -127,7 +137,9 @@ function createContentGuard(options = {}) {
       } catch {}
     }
 
-    const warning = kicked
+    const warning = !deleted
+      ? '🛡️ Ada promosi berisiko yang belum bisa Hengs hapus. Jangan klik tautannya. Minta admin memeriksa pesan dan izin Manage Messages.'
+      : kicked
       ? '🛡️ Hengs menghapus promosi NSFW dan mengeluarkan akun yang mengirim pola spam berisiko tinggi. Kalau ini akunmu, amankan sesi Discord dan hubungi admin.'
       : '🛡️ Hengs menghapus pesan yang terdeteksi sebagai promosi NSFW atau invite mencurigakan. Jangan klik link seperti ini. Kalau akunmu dibajak, amankan sesi Discord dan hubungi admin.';
     let warningMessage = null;

@@ -24,7 +24,7 @@ const { AttachmentBuilder, escapeMarkdown } = require('discord.js');
 const roleStore = require('./utils/role-store');
 const voiceStore = require('./utils/voice-store');
 const { assignMemberRole, buildWelcomeEmbed, findOnboardingChannel } = require('./utils/member-onboarding');
-const { updateServerStats } = require('./utils/server-stats');
+const { refreshServerStats } = require('./utils/server-stats');
 const { createFailureReporter, findBotChannel, missingPermissions } = require('./utils/failure-report');
 // Failed sends (welcome, leave, boost, news, memes, analyst cards) are reported in bot-logs (bot-settings without one).
 const reportFailure = createFailureReporter();
@@ -77,7 +77,7 @@ const { createCaster } = require('./caster/service');
 const { createScrimResults } = require('./scrim/service');
 const { createScrimStore } = require('./scrim/store');
 const { createCoachStore } = require('./scrim/coach-store');
-const { createMessageAudit } = require('./message-audit');
+const { createMessageAudit, privateAuditLog } = require('./message-audit');
 let newsService;
 let communitySharing;
 const { startTypingIndicator } = require('./assistant-ux');
@@ -164,7 +164,7 @@ const scrimResults = createScrimResults({ store: createScrimStore(), agent, coac
   proPages: esportsPages.pages });
 // Edit/delete audit is opt-in per guild, RAM-only, and writes only bounded summaries to bot-logs.
 const messageAudit = createMessageAudit({
-  findLogChannel: guild => findBotChannel(guild, 'log'),
+  findLogChannel: guild => privateAuditLog(guild, findBotChannel(guild, 'log')),
   logger: console,
 });
 const PUBLIC_COMMANDS = new Set(['hengs', 'setup']);
@@ -292,14 +292,14 @@ client.once(Events.ClientReady, async (c) => {
   // Update server stats sekali saat bot nyala
   for (const guild of c.guilds.cache.values()) {
     if (!guildAccess.isHome(guild.id)) continue;
-    await updateServerStats(guild).catch(() => {});
+    void refreshServerStats(guild);
   }
   // Self-heal missed gateway events without renaming unchanged channels. The 10-minute
   // cadence stays below Discord's channel-name rate limit and catches manual member changes.
-  statsRefreshTimer = setInterval(async () => {
+  statsRefreshTimer = setInterval(() => {
     for (const guild of c.guilds.cache.values()) {
       if (!guildAccess.isHome(guild.id)) continue;
-      await updateServerStats(guild).catch(() => {});
+      void refreshServerStats(guild);
     }
   }, 10 * 60 * 1000);
   statsRefreshTimer.unref?.();
@@ -376,7 +376,7 @@ client.on(Events.GuildMemberAdd, async (member) => {
   }
   if (scope.kind !== 'home') return;
   // Auto-role and stats remain operational even when the welcome channel is missing.
-  await updateServerStats(member.guild).catch(() => {});
+  void refreshServerStats(member.guild);
   const role = await assignMemberRole(member, process.env.MEMBER_ROLE_ID);
   const roleExtra = role.ok
     ? 'Role Member-nya sudah dikasih.'
@@ -465,6 +465,7 @@ client.on(Events.GuildMemberRemove, async (member) => {
     return;
   }
   if (scope.kind !== 'home') return;
+  void refreshServerStats(member.guild);
   // Bisa ke channel sendiri (LEAVE_CHANNEL_ID), atau default ke welcome channel
   const channelId = process.env.LEAVE_CHANNEL_ID || process.env.WELCOME_CHANNEL_ID;
   if (!channelId) return;
@@ -493,8 +494,6 @@ client.on(Events.GuildMemberRemove, async (member) => {
       who: escapeMarkdown(String(member.user?.username || 'member')) });
   }
 
-  // Update stats
-  await updateServerStats(member.guild).catch(() => {});
 });
 
 // Boost celebration
@@ -556,14 +555,16 @@ client.on(Events.MessageCreate, async (msg) => {
   if (msg.author.bot) return;
   const messageScope = guildAccess.classify(msg.guildId);
   if (messageScope.kind === 'home') {
-    if (await messageAudit.handleCommand(msg)) return;
     try {
       const moderationMatched = await moderationHub.handleMessage(msg);
       if (moderationMatched) return;
     } catch (error) {
       console.error('[moderation] message failed:', { code: error.code || 'MESSAGE_FAILED' });
     }
-    try { messageAudit.observe(msg); } catch { console.error('[message-audit] OBSERVE_FAILED'); }
+    try {
+      if (await messageAudit.handleCommand(msg)) return;
+      messageAudit.observe(msg);
+    } catch { console.error('[message-audit] OBSERVE_FAILED'); }
     try { chatTrends.observe(msg); } catch { console.error('[news] CHAT_TRENDS_FAILED'); }
   }
   if (messageScope.kind !== 'home' && messageScope.kind !== 'public') return;
@@ -1154,7 +1155,7 @@ client.on(Events.MessageUpdate, async (oldMessage, newMessage) => {
   if (newMessage?.author?.bot) return;
   if (guildAccess.classify(newMessage?.guildId || newMessage?.guild?.id)?.kind !== 'home') return;
   try {
-    const moderationMatched = await moderationHub.handleMessage(newMessage);
+    const moderationMatched = await moderationHub.handleMessage(newMessage, { editOnly: true, beforeDelete: messageAudit.forget });
     if (moderationMatched) return;
   } catch (error) {
     console.error('[moderation] edit failed:', { code: error.code || 'EDIT_FAILED' });

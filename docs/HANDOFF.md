@@ -1,6 +1,14 @@
 # Hengs Discord Bot - Handoff
 
-Updated: 2026-12-06
+Updated: 2026-12-15
+
+## Hengs Discord v1.100.2 - verified locally, cloud blocked
+
+- Checkpoint: `fix(community): Hengs Discord v1.100.2 - reconcile voice counters and isolate message audits`. Supersedes the pending deployment notes below. Full Windows Node 24 suite: 1,186 passed, zero skips or failures. Targeted stats/setup and audit/moderation tests, release policy and whitespace checks pass.
+- Confirmed the Discord API accepts the analyst medal label. No role holders changed. Three numeric voice counters remain stale. The bot has Manage Channels but inherits a Connect denial. Both the name update and bot-specific overwrite were rejected with Discord 50001. Have a server admin allow **Connect only for Hengs Bot** on each of the three counters, preserve the everyone denial, then rerun `npm run verify:server` and check the displayed numbers against a fresh member list. Do not grant Administrator or bulk-assign Member. Announcements and get-roles still need their separate, previewed bot overwrite repair.
+- Join, leave, startup and ten-minute checks now use a single fresh roster for the home server. No member details stored. Refreshes coalesce, never block welcome/auto-role, and never publish a truncated first page as the total. Check the Connect and Manage Channels warning if rename fails.
+- Audit is off by default, server owner or Administrator only, one notified home text channel. No unobserved, expired or evicted content is restored. Require a private bot log sink at activation and while processing. Discord reports outlive the bounded one-hour RAM cache until manually deleted. No auto-kick or audit activation during deployment. Edits do not count as new raid messages.
+- Deployment hold: cloud Discord v1.98.0 remains healthy. The separate WA v0.57.1 service is disconnecting and its restart count is increasing. Do not bypass the shared-host health gate. Obtain approval for WA recovery separately, verify stable services, then build from a clean pushed HEAD and run one controlled Discord release with the previous immutable release as rollback. Recheck counters, role, automated onboarding and audit in a designated test channel.
 
 ## Hengs Discord v1.100.1 server stats reconnect fix - local checkpoint
 

@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { countMembers, updateServerStats } = require('../src/utils/server-stats');
+const { countMembers, updateServerStats, refreshServerStats } = require('../src/utils/server-stats');
 
 function rig({ memberCount = 0, members = [], fetchedMembers = members, channels = [] } = {}) {
   const cache = new Map(members.map(member => [member.id, member]));
@@ -19,10 +19,48 @@ function rig({ memberCount = 0, members = [], fetchedMembers = members, channels
     channels: { cache: new Map(channels.map((channel, index) => [`c${index}`, channel])) },
   };
   for (const channel of channels) {
+    channel.type ??= 2;
     if (!channel.setName) channel.setName = async name => { renamed.push(name); channel.name = name; };
   }
   return { guild, renamed };
 }
+
+function roster(size, bots) {
+  return new Map(Array.from({ length: size }, (_, i) => [i, { id: i, user: { bot: i < bots } }]));
+}
+
+test('reconcile stale counts even when the cached roster looks complete, voice counters only', async () => {
+  const channels = ['👥・All Members: 55', '👤・Members: 54', '🤖・Bots: 1', '👤・Members Club'].map(name => ({ name }));
+  channels.push({ type: 0, name: '👥・All Members: 55' });
+  const { guild, renamed } = rig({ memberCount: 55, members: [...roster(55, 1).values()], channels });
+  guild.members.list = async options => {
+    assert.deepEqual(options, { limit: 1000, cache: false });
+    return roster(84, 7);
+  };
+  await updateServerStats(guild);
+  assert.deepEqual(renamed, ['👥・All Members: 84', '👤・Members: 77', '🤖・Bots: 7']);
+  assert.equal(guild.memberCount, 55);
+  guild.members.list = async () => { throw new Error('offline'); };
+  assert.equal((await updateServerStats(guild, { logger: {} })).failed, 1);
+  assert.equal(renamed.length, 3);
+});
+
+test('a full page cannot become the total, and concurrent events coalesce into a trailing refresh', async () => {
+  const { guild, renamed } = rig({ channels: [{ name: '👥・All Members: 999' }] });
+  let calls = 0;
+  guild.members.list = async () => roster(1000, 7);
+  guild.members.fetch = async () => roster(1000 + ++calls, 7);
+  await Promise.all([refreshServerStats(guild), refreshServerStats(guild), refreshServerStats(guild)]);
+  assert.deepEqual(renamed, ['👥・All Members: 1001', '👥・All Members: 1002']);
+});
+
+test('a locked voice counter reports the right permissions without exposing error text', async () => {
+  const { guild } = rig({ channels: [{ name: '👥・All Members: 55', async setName() { throw { code: 50001 }; } }] });
+  guild.members.list = async () => roster(84, 7);
+  const warnings = [];
+  await updateServerStats(guild, { logger: { warn: code => warnings.push(code) } });
+  assert.deepEqual(warnings, ['[server-stats] CHECK_VOICE_CONNECT_AND_MANAGE_CHANNELS']);
+});
 
 test('server stats use the guild total and refresh an incomplete member cache', async () => {
   const members = [

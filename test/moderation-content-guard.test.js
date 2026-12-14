@@ -58,6 +58,17 @@ test('active guard deletes and warns, while kick stays opt-in', async () => {
   assert.match(target.sent[0].content, /menghapus pesan.*promosi NSFW/i);
 });
 
+test('duplicate embed updates evict the audit snapshot before just one deletion and warning', async () => {
+  const guard = createContentGuard();
+  const events = [];
+  const target = message({ id: 'msg', content: 'discord.gg/abc @everyone', embeds: [{ title: 'Private Videos #NSFW' }],
+    delete: async () => events.push('delete') });
+  const context = { policy: { mode: 'active', autoKick: false }, beforeDelete: () => events.push('forget') };
+  await Promise.all([guard.handleMessage(target, context), guard.handleMessage(target, context)]);
+  assert.deepEqual(events, ['forget', 'delete']);
+  assert.equal(target.sent.length, 1);
+});
+
 test('high-confidence invite kicks only when explicitly enabled', async () => {
   const subject = createContentGuard({ now: () => 1000 });
   const target = message({

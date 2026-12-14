@@ -1,11 +1,14 @@
 'use strict';
 
+const { slugOf } = require('./guilds/channel-style');
+const { PermissionFlagsBits: P, MessageFlags, ChannelType } = require('discord.js');
+
 // RAM-only edit/delete audit for a guild. It is deliberately opt-in, bounded, and
 // announced in the channel where it is enabled. No message content is persisted to
 // disk and attachment bytes are never downloaded.
 const DEFAULT_TTL_MS = 60 * 60 * 1000;
 const DEFAULT_MAX_MESSAGES = 1_000;
-const MAX_CONTENT_LENGTH = 1_200;
+const MAX_CONTENT_LENGTH = 650;
 const MAX_ATTACHMENT_COUNT = 8;
 
 function allowedMentions() { return { parse: [] }; }
@@ -48,7 +51,7 @@ function snapshotOf(message, now) {
 
 function attachmentSummary(attachments) {
   if (!attachments?.length) return 'tidak ada';
-  return attachments.map(item => `${item.name} (${item.type}${item.size == null ? '' : `, ${item.size} byte`})`).join(', ');
+  return attachments.map(item => `${item.name} (${item.type}${item.size == null ? '' : `, ${item.size} byte`})`).join(', ').slice(0, 190);
 }
 
 function changed(before, after) {
@@ -74,8 +77,25 @@ function canManageAudit(message) {
   if (userId && ownerId && userId === ownerId) return true;
   const permissions = message?.member?.permissions;
   return permissions?.has?.('Administrator') === true
-    || permissions?.has?.('ManageGuild') === true
     || permissions?.has?.(8n) === true;
+}
+
+// Never fall back to settings or a broadly readable log channel.
+function privateAuditLog(guild, channel) {
+  const me = guild?.members?.me;
+  const rules = channel?.permissionOverwrites?.cache;
+  if (!me || channel?.type !== ChannelType.GuildText || channel.guildId !== guild.id
+    || !['bot-logs', 'bot-log'].includes(slugOf(channel.name))
+    || !rules?.get(guild.id)?.deny.has(P.ViewChannel)
+    || !channel.permissionsFor(me)?.has([P.ViewChannel, P.SendMessages])) return null;
+  for (const rule of rules.values()) {
+    if (!rule.allow.has(P.ViewChannel, false)) continue;
+    if (rule.type === 1 && [me.id, guild.ownerId].includes(rule.id)) continue;
+    const role = guild.roles?.cache.get(rule.id);
+    if (role?.tags?.botId === me.id || role?.permissions.has(P.Administrator)) continue;
+    return null;
+  }
+  return channel;
 }
 
 function createMessageAudit(options = {}) {
@@ -84,9 +104,8 @@ function createMessageAudit(options = {}) {
   const maxMessages = Math.max(1, Math.min(5_000, Number(options.maxMessages) || DEFAULT_MAX_MESSAGES));
   const findLogChannel = typeof options.findLogChannel === 'function' ? options.findLogChannel : () => null;
   const logger = options.logger || console;
-  const enabled = new Set();
+  const enabled = new Map();
   const messages = new Map();
-  const deleted = new Map();
 
   function guildMessages(guildId) {
     const key = String(guildId || '');
@@ -97,24 +116,24 @@ function createMessageAudit(options = {}) {
 
   function sweep(timestamp = now()) {
     for (const [guildId, store] of messages) {
-      for (const [id, entry] of store) if (timestamp - entry.observedAt > ttlMs) store.delete(id);
+      for (const [id, entry] of store) if (timestamp - entry.observedAt >= ttlMs) store.delete(id);
       if (!store.size) messages.delete(guildId);
     }
-    for (const [key, timestampAt] of deleted) if (timestamp - timestampAt > ttlMs) deleted.delete(key);
   }
+  setInterval(sweep, Math.min(60_000, ttlMs)).unref();
 
   function isEnabled(guildId) { return enabled.has(String(guildId || '')); }
 
   async function send(channel, content) {
     if (!channel || typeof channel.send !== 'function') return false;
-    try { await channel.send({ content, allowedMentions: allowedMentions() }); return true; } catch {
+    try { await channel.send({ content: content.slice(0, 2000), flags: MessageFlags.SuppressEmbeds, allowedMentions: allowedMentions() }); return true; } catch {
       logger.error('[message-audit] AUDIT_SEND_FAILED'); return false;
     }
   }
 
-  async function sendLog(message, content) {
-    const guild = message?.guild;
-    const channel = guild ? await Promise.resolve(findLogChannel(guild)).catch(() => null) : null;
+  function sendLog(message, content) {
+    const channel = findLogChannel(message.guild);
+    if (!channel || channel.id !== enabled.get(message.guildId)?.logId) return false;
     return send(channel, content);
   }
 
@@ -130,21 +149,38 @@ function createMessageAudit(options = {}) {
     const guildId = String(message.guild.id);
     sweep();
     if (action === 'on') {
-      enabled.add(guildId);
-      await send(message.channel, '⚠️ Audit pesan aktif di server ini. Edit dan hapus pesan akan dicatat sementara sampai 1 jam di `bot-logs`. Isi tidak disimpan setelah Hengs restart.');
+      const log = findLogChannel(message.guild);
+      if (!log || message.channelId === log.id || message.channel.type !== ChannelType.GuildText) {
+        await send(message.channel, 'Audit tidak bisa dimulai. Gunakan channel teks biasa dan pastikan bot-logs privat serta bisa ditulisi Hengs.');
+      } else if (enabled.has(guildId)) {
+        await send(message.channel, 'Audit sudah aktif. Cek `h!audit status` atau matikan dulu dengan `h!audit off`.');
+      } else if (await send(message.channel, '⚠️ Audit pesan aktif khusus di channel ini. Isi sebelum dan sesudah edit, pesan yang dihapus, serta info lampiran masuk ke bot-logs privat. Cache pesan baru maksimal 1 jam. Laporan di Discord tetap ada sampai dihapus.')) {
+        enabled.set(guildId, { channelId: message.channelId, logId: log.id });
+      }
     } else if (action === 'off') {
       enabled.delete(guildId); messages.delete(guildId);
       await send(message.channel, '✅ Audit pesan dimatikan. Cache audit sementara sudah dibersihkan.');
     } else if (action === 'status') {
-      await send(message.channel, `📋 Audit pesan **${isEnabled(guildId) ? 'aktif' : 'mati'}**. Cache sementara: ${guildMessages(guildId).size}/${maxMessages}.`);
+      const session = enabled.get(guildId);
+      await send(message.channel, `📋 Audit pesan **${session ? 'aktif di <#' + session.channelId + '>' : 'mati'}**. Cache sementara: ${guildMessages(guildId).size}/${maxMessages}.`);
     } else {
       await send(message.channel, 'Pakai `h!audit on`, `h!audit off`, atau `h!audit status`.');
     }
     return true;
   }
 
+  function inScope(message) {
+    const session = enabled.get(message?.guildId);
+    return Boolean(session && message.channelId === session.channelId
+      && findLogChannel(message.guild)?.id === session.logId);
+  }
+
+  function forget(message) {
+    messages.get(message.guildId)?.delete(message.id);
+  }
+
   function observe(message) {
-    if (!isEnabled(message?.guildId || message?.guild?.id)) return false;
+    if (!inScope(message) || !message.author || message.webhookId || message.system) return false;
     const snapshot = snapshotOf(message, now());
     if (!snapshot) return false;
     sweep(snapshot.observedAt);
@@ -156,48 +192,41 @@ function createMessageAudit(options = {}) {
 
   async function handleUpdate(oldMessage, newMessage) {
     const guildId = newMessage?.guildId || newMessage?.guild?.id || oldMessage?.guildId || oldMessage?.guild?.id;
-    if (!isEnabled(guildId) || newMessage?.author?.bot) return false;
+    if (!inScope(newMessage) || !newMessage.author || newMessage.author.bot || newMessage.partial) return false;
     const timestamp = now();
     sweep(timestamp);
     const store = guildMessages(guildId);
-    const before = store.get(String(newMessage?.id || oldMessage?.id || '')) || snapshotOf(oldMessage, timestamp);
+    const before = store.get(newMessage.id);
     const after = snapshotOf(newMessage, timestamp);
-    if (!before || !after || !changed(before, after)) { if (after) store.set(after.id, after); return false; }
-    await sendLog(newMessage, [
+    if (!before || !after || !changed(before, after)) return false;
+    store.set(after.id, { ...after, observedAt: before.observedAt });
+    return sendLog(newMessage, [
       '✏️ **Pesan diedit**', `Pengirim: **${before.author}**`, `Waktu: ${formatTime(timestamp)} WIB`,
       `Sebelum: ${before.content || '(kosong)'}`, `Sesudah: ${after.content || '(kosong)'}`,
       `Lampiran sebelum: ${attachmentSummary(before.attachments)}`,
       `Lampiran sesudah: ${attachmentSummary(after.attachments)}`,
     ].join('\n'));
-    store.set(after.id, after);
-    return true;
   }
 
   async function handleDelete(message) {
     const guildId = message?.guildId || message?.guild?.id;
-    if (!isEnabled(guildId) || message?.author?.bot) return false;
+    if (!inScope(message) || message?.author?.bot) return false;
     const id = String(message?.id || '');
-    const key = `${String(guildId)}:${id}`;
     const timestamp = now();
     sweep(timestamp);
-    if (deleted.has(key)) return false;
-    deleted.set(key, timestamp);
     const store = guildMessages(guildId);
-    const fallback = (String(message?.content || '').trim() || attachmentRows(message).length)
-      ? snapshotOf(message, timestamp) : null;
-    const before = store.get(id) || fallback;
+    const before = store.get(id);
     store.delete(id);
     if (!before) return false;
-    await sendLog(message, [
+    return sendLog(message, [
       '🗑️ **Pesan dihapus**', `Pengirim: **${before.author}**`, `Waktu: ${formatTime(timestamp)} WIB`,
       `Isi: ${before.content || '(kosong)'}`, `Lampiran: ${attachmentSummary(before.attachments)}`,
     ].join('\n'));
-    return true;
   }
 
   function status(guildId) { return { enabled: isEnabled(guildId), cached: guildMessages(guildId).size, maxMessages, ttlMs }; }
 
-  return { handleCommand, observe, handleUpdate, handleDelete, status, sweep };
+  return { handleCommand, observe, handleUpdate, handleDelete, forget, status, sweep };
 }
 
 module.exports = {
@@ -205,5 +234,6 @@ module.exports = {
   MAX_CONTENT_LENGTH,
   attachmentRows,
   createMessageAudit,
+  privateAuditLog,
   snapshotOf,
 };

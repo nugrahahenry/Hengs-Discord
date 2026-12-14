@@ -93,6 +93,9 @@ test('lobby reuses legacy get-roles and admin setup repairs integration send per
   ];
   const lobby = buildPlan({ inventory: legacy, packages: ['lobby'], extras: {}, theme: themeById('plain') });
   assert.equal(lobby.channels.find(channel => channel.slug === 'ambil-role').id, 'roles');
+  const existing = guildRig({ items: legacy });
+  await applyPlan(existing.guild, lobby, {});
+  assert.deepEqual(existing.edits.map(([channel, id]) => [channel, id]), [['welcome', 'me'], ['roles', 'me']]);
   const admin = buildPlan({ inventory: legacy, packages: ['admin'], extras: {}, theme: themeById('plain') });
   const r = guildRig({ items: legacy });
   const result = await applyPlan(r.guild, admin, {});

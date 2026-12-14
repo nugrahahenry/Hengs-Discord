@@ -572,7 +572,7 @@ async function processMatchedIncident(context) {
   });
 }
 
-async function handleMessage(message) {
+async function handleMessage(message, { editOnly = false, beforeDelete } = {}) {
   let matched = null;
   try {
     const staticPolicy = policy.readStaticPolicy(process.env);
@@ -594,10 +594,13 @@ async function handleMessage(message) {
     // off or in Monitor mode, but a high-signal adult invite must still be deleted
     // when ANTI_NSFW_MODE=active.
     const contentResult = await contentGuard.handleMessage(message, {
+      beforeDelete,
       policy: readContentGuardPolicy(process.env),
       isExempt: candidate => policy.isMessageExempt(candidate, staticPolicy, currentPolicy).exempt,
     });
     if (contentResult.handled) return true;
+    // A change in the embed or text is not another message in the raid window.
+    if (editOnly) return false;
 
     if (!MODES.has(state.mode) || state.mode === 'off') return false;
 

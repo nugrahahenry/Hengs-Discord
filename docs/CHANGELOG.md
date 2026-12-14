@@ -5,6 +5,14 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.100.2] - 2026-12-15
+
+### Fixed
+
+- Reconcile all three voice counters from a single member snapshot even when both cached counts are stale. Coalesce simultaneous updates without blocking onboarding, and diagnose missing Connect in server verification.
+- Keep legacy Lobby audiences intact. Limit edit/delete audit to newly observed messages in the notified channel with a private log, bounded output and no stale fallback.
+- Ignore duplicate invite previews and exclude edits from the anti-raid message count.
+
 ## [1.100.1] - 2026-12-11
 
 ### Fixed

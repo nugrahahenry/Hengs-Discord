@@ -2,10 +2,11 @@
 
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Server verification update (6 Dec 2026):** the fresh read-only check confirms Hengs Bot is above `👥 Member`, resolving the auto-role hierarchy issue. It still reports missing Send Messages on announcements and missing Send Messages/Add Reactions on get-roles. No permission was changed; these channel findings are separate from the Member role hierarchy.
+**Hengs Discord v1.100.2** · Server stats use a fresh member list on startup, joins, leaves and every ten minutes. For the three voice counters, allow **View Channel**, **Connect** and **Manage Channels** for Hengs Bot. Keep Connect denied for everyone else. Run `npm run verify:server` to locate permission gaps. No bot permission is automatically elevated.
 
-**Current checkpoint:** Hengs Discord v1.100.0 (local, not deployed; cloud remains v1.98.0): server stats now refresh the member cache when incomplete, report rename failures with bounded codes, and self-heal every ten minutes without renaming unchanged channels. This checkpoint adds owner/admin-only `h!audit on|off|status`, edit/delete before-after summaries in RAM, edited-message NSFW guarding, and explicit permission repair through `/admin setup`. Auto-kick remains an explicit `ANTI_NSFW_AUTO_KICK=1` opt-in, with the safer default off. Cloud QA and deployment are pending.
-including interrupted scheduled posts, so recovery never automatically resends or pings members. Liga Tebak recaps show each finished
+**Audit pesan** · Owner atau admin bisa menjalankan `h!audit on` di satu channel teks server utama. Peringatan harus berhasil dikirim di sana. Hanya pesan baru di channel itu yang masuk cache sementara (maksimal 1.000 pesan, satu jam sejak diterima). Laporan edit atau hapus dikirim ke `bot-logs` privat, termasuk metadata lampiran tanpa mengunduh file. Pesan laporan di Discord tetap ada sampai dihapus. Cek dengan `h!audit status`. Gunakan `h!audit off` untuk membersihkan cache. Restart juga mematikan audit. Auto-kick tetap nonaktif kecuali diatur dengan `ANTI_NSFW_AUTO_KICK=1`.
+
+Recovery checks interrupted scheduled posts and never automatically resends or pings members. Liga Tebak recaps show each finished
 pick by display name and participants who have not reached three guesses yet. Builds on v1.93.0: welcome and leave
 events add a small one-tap reaction, `👋` for a new member and `🫡` for a member who leaves. The reaction is best-effort,
 so a missing Add Reactions permission never blocks the card or onboarding message. Builds on v1.92.0: the evening before an event's first match day

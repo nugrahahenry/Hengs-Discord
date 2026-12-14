@@ -200,6 +200,8 @@ async function applyPlan(guild, plan, { assertLease = async () => {}, postChatGu
     const target = await attempt(channel.name, async () => {
       const found = await fetchChannel(channel.id);
       for (const [id, allow, deny] of await rules(channel.kind)) {
+        // A legacy Lobby channel may be private. Never widen its audience.
+        if (channel.kind === 'read' && id !== me.id) continue;
         await found.permissionOverwrites.edit(id, Object.fromEntries([...names(allow).map(n => [n, true]),
           ...names(deny).map(n => [n, false])]), reason);
       }

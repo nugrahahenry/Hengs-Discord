@@ -11,6 +11,7 @@ const {
 } = require('discord.js');
 
 const { normalizedRoleName } = require('../src/utils/member-onboarding');
+const { statKind } = require('../src/utils/server-stats');
 
 const ROOT = path.join(__dirname, '..');
 const REACTION_ROLES_FILE = path.join(ROOT, 'data', 'reaction-roles.json');
@@ -124,6 +125,13 @@ async function main() {
   }
 
   const base = rolePermissions(guildId, roles, member);
+  for (const channel of channels.filter(c => c.type === ChannelType.GuildVoice && statKind(c.name))) {
+    checkChannelPermissions('Server stats', channel, base, guildId, member, clientId, [
+      { bit: PermissionFlagsBits.ViewChannel, name: 'View Channel' },
+      { bit: PermissionFlagsBits.Connect, name: 'Connect (khusus Hengs Bot)' },
+      { bit: PermissionFlagsBits.ManageChannels, name: 'Manage Channels' },
+    ]);
+  }
   const guildPermissions = new PermissionsBitField(base);
   for (const permission of [
     { bit: PermissionFlagsBits.ManageRoles, name: 'Manage Roles' },
