@@ -2,11 +2,12 @@
 
 Updated: 2026-12-15
 
-## Hengs Discord v1.101.0 - voice calls, combined release candidate
+## Hengs Discord v1.101.0 - voice calls, combined cloud release accepted
 
 - `feat(voice): Hengs Discord v1.101.0 - call Hengs into your voice room by mention`. Supersedes the release hold below after WA recovery acceptance. Discord API verified Connect and successful synchronization of all three counters, plus the analyst medal. No membership or channel permissions changed. The two integration send permission checks remain separate.
 - Voice commands were already registered in the home guild. Direct mentions in bot-commands, tanya-hengs or the caller's own VC now share the slash-command join/leave path and existing per-guild rejoin preference. No audio capture, media playback, storage expansion or new permissions. Members cannot move Hengs out of another room. Admin moves require destination access. Node 22.23.2 in cloud satisfies the 22.12 minimum for the pinned voice release.
-- Windows verification: 1190/1190 passed. Dependency lock has registry integrity entries. Next: confirm cloud tests, two new heartbeats, isolation, and live counters. Actual voice presence still needs a caller in a regular room.
+- Release `58bc8df0a589d60ee1426a1f42d21197618a0377`. Windows 1190/1190 passed. Cloud 1185 passes, zero failures, five allowlisted checkout-only skips. Linux voice 0.19.2 and DAVE 0.1.12 loaded. Two fresh Discord heartbeats; final audit passed for Discord v1.101.0 and WA v0.57.2, one consumer each, zero restarts. Canox and News unchanged, no staging left, v1.98.0 retained for rollback. Both repositories pushed. No QR, forced role changes, permission changes or audit activation.
+- Next: a member in a regular voice room can mention Hengs in bot-commands, tanya-hengs or their own room chat with `join vc` then `keluar vc`. Six regular rooms had View and Connect at verification. No operator joined an occupied room. Voice gateway presence still needs a caller. Checkpoint: `docs(release): Hengs Discord v1.101.0 - record combined cloud acceptance`.
 
 ## Hengs Discord v1.100.2 - verified locally, cloud blocked
 
