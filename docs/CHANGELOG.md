@@ -5,6 +5,11 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.102.0] - 2026-12-15
+
+- Hengs Discord now recognizes direct VC requests with short context in mentions and replies.
+- Ambiguous requests get guidance instead of changing connections. Duplicate deliveries are suppressed. No audio capture or additional AI call.
+
 ## [1.101.0] - 2026-12-15
 
 ### Added

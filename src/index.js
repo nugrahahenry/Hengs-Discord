@@ -30,7 +30,7 @@ const { createFailureReporter, findBotChannel, missingPermissions } = require('.
 const reportFailure = createFailureReporter();
 const { readHealthSnapshot, onlineNotice, statusReport, handleStatusMessage } = require('./runtime/status-board');
 const { isEditor } = require('./ops/permissions');
-const { voiceIntent } = require('./voice-call');
+const { createVoiceResponder } = require('./voice-call');
 const voiceCommand = require('./commands/voice');
 const opsHub = require('./ops/hub');
 const eventHub = require('./events/hub');
@@ -511,6 +511,7 @@ client.on(Events.GuildMemberUpdate, async (oldMember, newMember) => {
 const HOME_CHAT_DAILY_LIMIT = 40;
 const classifyIntent = createIntentClassifier({ complete: agent.completeIntent });
 const homeChatQuota = createCoachQuota({ limit: HOME_CHAT_DAILY_LIMIT });
+const respondToVoice = createVoiceResponder(voiceCommand.call);
 const chatActions = createChatActions({ sharing: communitySharing, scrim: scrimResults, guildAccess });
 
 // One home LLM message: the daily cap (owner exempt), then the intent classifier. Null means the cap answered already.
@@ -558,18 +559,13 @@ client.on(Events.MessageCreate, async (msg) => {
     } catch { console.error('[status] STATUS_REPLY_FAILED'); return; }
   }
   // @everyone, @here and role pings are not a question to Hengs; a reply to Hengs still is.
-  if (!msg.mentions.has(client.user, { ignoreEveryone: true, ignoreRoles: true })) return;
+  if (!msg.mentions.has(client.user, { ignoreEveryone: true, ignoreRoles: true })
+      && msg.mentions.repliedUser?.id !== client.user.id) return;
   // Home server: Hengs chats in tanya-hengs (or bot-commands) and bot-settings, coaches in hasil-scrim, and only waves
   // elsewhere, so #ngobrol stays a place for people. Public servers keep their own channel policy.
   const place = messageScope.kind === 'home' ? chatPlacement(msg.channel) : 'chat';
   if (place === 'silent') return;
-  const voiceAction = messageScope.kind === 'home' && voiceIntent(msg, client.user.id);
-  if (voiceAction) {
-    const content = await voiceCommand.call({ guild: msg.guild, member: msg.member, action: voiceAction });
-    await msg.reply({ content, allowedMentions: { parse: [], repliedUser: false } })
-      .catch(() => console.warn('[voice] REPLY_FAILED'));
-    return;
-  }
+  if (messageScope.kind === 'home' && await respondToVoice(msg, client.user.id)) return;
 
   // Pull the mention out before channel policy is applied. Explicit operations such as appreciation should answer
   // even when they were typed in shared bot-commands; ordinary chat there still gets the wave-only behavior.

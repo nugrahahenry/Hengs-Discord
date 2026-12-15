@@ -2,6 +2,13 @@
 
 Updated: 2026-12-15
 
+## Hengs Discord v1.102.0 - contextual requests, stage 1
+
+- Checkpoint: `feat(voice): Hengs Discord v1.102.0 - interpret contextual voice requests in mentions and replies`.
+- Local only. Home server mentions and replies in permitted channels can include a short context before or after the VC request. The recognizer consumes all clauses, declines negation, and clarifies ambiguous requests. It never accepts a later unaddressed turn. Existing controller still checks VC membership, permissions, mute and deafen. Deduplicate up to 256 delivery IDs for five minutes in RAM. No AI routing, audio, DB, or API expansion.
+- Offline verification: 1233/1233 on Windows, including 20/20 positive cases (baseline 3/20), 20/20 non-actions, simulated concurrent duplicate delivery, actor changes, bot replies, denial and state checks. These are fixed regression fixtures, not general language accuracy. No live messages or voice connection. Latest accepted cloud release remains v1.101.0.
+- Next: review separate conversational draft continuity before stage 2. Deployment and live verification require a separate request.
+
 ## Hengs Discord v1.101.0 - voice calls, combined cloud release accepted
 
 - `feat(voice): Hengs Discord v1.101.0 - call Hengs into your voice room by mention`. Supersedes the release hold below after WA recovery acceptance. Discord API verified Connect and successful synchronization of all three counters, plus the analyst medal. No membership or channel permissions changed. The two integration send permission checks remain separate.
