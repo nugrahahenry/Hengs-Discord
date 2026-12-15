@@ -2,6 +2,14 @@
 
 Updated: 2026-12-16
 
+## Hengs Discord v1.105.0 - text integration
+
+- Checkpoint: `feat(assistant): Hengs Discord v1.105.0 - clarify voice requests and guide appreciation edits`.
+- Existing voice commands still use the controller. Only on a miss in home bot-commands or tanya-hengs with a compatible VC, a local suggestion can ask for an explicit join or leave. No yes-to-join state. No audio, training, model network calls or permissions added.
+- Addressed editors in the three existing home chat channels can start the empty card flow on an informal request before the wave fallback. An exact reply can redirect the question to a field without writing the instruction into it, extending the TTL, or publishing. Server, editor, channel, prompt and duplicate checks remain local.
+- 1248/1248 offline tests, including duplicate delivery, declined VC access, field corrections and stale replies. Synthetic classifier comparison unchanged at 53/56 (three abstentions, no wrong direction). This count is not a live conversation success rate.
+- No deployment, last accepted cloud v1.101.0. Next: joint staging only after Henry requests it. Verify channel permissions, client reply metadata and VC state with the bot muted. Previous code v1.104.0 disables the integration without data migration.
+
 ## Hengs Discord v1.104.0 - offline intent comparison, stage 3
 
 - Checkpoint: `feat(assistant): Hengs Discord v1.104.0 - evaluate voice and appreciation intents in offline shadow mode`.

@@ -4,6 +4,7 @@ const { ChannelType, PermissionFlagsBits: P } = require('discord.js');
 const { slugOf } = require('./guilds/channel-style');
 const { statKind } = require('./utils/server-stats');
 const { doorType } = require('./voice-rooms/rules');
+const { suggest } = require('./semantic/suggest');
 
 // A request may have some context, but every clause must be accounted for.
 // Never search for an executable substring inside an arbitrary statement.
@@ -17,7 +18,27 @@ const BACKGROUND = [
 ];
 const REQUEST = /^(?:(?:tolong|coba|yuk|silakan|silahkan|sekarang|sini|mohon|hengs) ){0,3}(?:(keluar|kluar|leave|cabut) (?:dari )?|(?:join|masuk|gabung|(?:temenin|temani)(?: (?:gw|gue|gua|aku|saya|kita))?) (?:(?:ke|di) )?)(?:vc|voice|voice channel)(?: (?:gw|gue|gua|aku|kita|saya))?$/;
 
-function voiceDecision(msg, botId) {
+function voiceQuestion(msg, text, address) {
+  if (!msg.id || !msg.author?.id || !msg.guildId || msg.guildId !== process.env.DISCORD_GUILD_ID
+      || msg.channel.type !== ChannelType.GuildText || !/\b(?:vc|voice|(?:ruang|obrolan|koneksi) suara)\b/.test(text)
+      || /\b(?:pengumuman|event|berita|catat|rekam|rekaman|video|voice note)\b/.test(text)) return null;
+  const own = msg.member?.voice?.channel;
+  const me = msg.guild.members?.me;
+  if (!own || !me?.voice || own.guildId !== msg.guildId || own.type !== ChannelType.GuildVoice
+      || statKind(own.name) || doorType(own.name) || own.id === msg.guild.afkChannelId) return null;
+  const connected = me.voice.channelId;
+  if (connected && connected !== own.id) return null;
+  const canConnect = !own.full && [msg.member, me].every(member =>
+    own.permissionsFor(member)?.has([P.ViewChannel, P.Connect]));
+  const hint = suggest({ text, home: true, guild: msg.guildId, address,
+    roomKind: slugOf(msg.channel.name), inVoice: true, canConnect, connection: connected ? 'same' : 'empty' });
+  if (hint === 'voice_join') return { reply: 'Mau aku nemenin di VC kamu? Balas dengan "join vc" ya. Mic dan pendengaranku tetap mati.' };
+  if (hint === 'voice_leave') return { reply: 'Mau aku keluar dari VC sekarang? Balas dengan "keluar vc" ya.' };
+  if (hint === 'clarify' || hint === 'uncertain') return { reply: 'Aku belum ngubah apa pun. Maksudmu "join vc" atau "keluar vc"?' };
+  return null;
+}
+
+function voiceDecision(msg, botId, allowQuestion = false) {
   if (!botId || !msg.guild || msg.author?.bot || msg.mentions?.everyone) return null;
   const here = msg.channel;
   if (!(here?.type === ChannelType.GuildText && ['bot-commands', 'tanya-hengs'].includes(slugOf(here.name)))
@@ -26,8 +47,10 @@ function voiceDecision(msg, botId) {
   const mention = raw.match(/^<@!?(\d+)>[,\s]+/);
   if (mention ? mention[1] !== botId : msg.mentions?.repliedUser?.id !== botId) return null;
   const text = raw.slice(mention?.[0].length || 0).toLowerCase().replace(/\s+/g, ' ').trim();
-  if (!/\b(?:vc|voice)\b/.test(text) || text.length > 320 || /[<>@]/.test(text)) return null;
-  if (!/\b(?:join|masuk|gabung|temenin|temani|keluar|kluar|leave|cabut)\b/.test(text)) return null;
+  if (text.length > 320 || /[<>@]/.test(text)) return null;
+  if (!/\b(?:vc|voice)\b/.test(text) || !/\b(?:join|masuk|gabung|temenin|temani|keluar|kluar|leave|cabut)\b/.test(text)) {
+    return allowQuestion ? voiceQuestion(msg, text, mention ? 'mention' : 'reply') : null;
+  }
   if (/\b(?:jangan|jgn|gausah|batal)\b/.test(text)) return { reply: 'Oke, aku nggak mengubah apa pun di VC.' };
   const clarify = { reply: 'Belum ada yang berubah. Mau aku masuk atau keluar? Balas dengan "join vc" atau "keluar vc".' };
   const parts = text.replace(/[!.]+$/, '').split(/\s*[,!.]+\s*| (?:jadi|makanya) | (?=(?:silakan|silahkan|tolong|mohon) )/);
@@ -50,12 +73,12 @@ function voiceIntent(msg, botId) {
 function createVoiceResponder(call) {
   const handled = new Map();
   return async (msg, botId) => {
-    const request = voiceDecision(msg, botId);
+    if (msg.id && Date.now() - handled.get(msg.id) < 300_000) return true;
+    const request = voiceDecision(msg, botId, true);
     if (!request) return false;
     // Discord snowflakes identify deliveries. Claim before awaiting the VC or reply.
     if (msg.id) {
       const now = Date.now();
-      if (handled.has(msg.id) && now - handled.get(msg.id) < 300_000) return true;
       handled.set(msg.id, now);
       if (handled.size > 256) handled.delete(handled.keys().next().value);
     }

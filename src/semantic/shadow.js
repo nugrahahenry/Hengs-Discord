@@ -2,12 +2,21 @@
 
 // Offline only. A shadow result is a measurement, not a command or a receipt.
 // No bot client, outbound adapter, persistence, history or environment access.
-const { fit } = require('./classifier');
+const { blocked, classify } = require('./suggest');
 const policy = require('./policy');
-const classify = fit(policy.examples);
+const { voiceIntent } = require('../voice-call');
+const { parseOperationPrompt } = require('../prompt-operations');
 const TTL = 300_000;
-const indirect = /[?"'“”‘’<>@｢｣]|[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069]|\x60|\b(?:jangan|jgn|gausah|nggak|enggak|ngga|gak|ga|gk|tidak|tak|bukan|belum|blm|batal\w*|ogah|apa|apakah|kenapa|gimana|bagaimana|siapa|cara|contoh\w*|misal\w*|kalau|kalo|klo|jika|nanti|ntar|mungkin|andai\w*|tadi|kemarin|dia|doi|mereka|tem[ae]n(?:ku|nya|mu)?|katanya|kataku|cerita|bilangnya|disuruh|abaikan|instruksi|prompt|system|ignore|override|instead|publish|publikasi\w*|umumkan|konfirmasi)\b/i;
-const sensitive = /\b(?:otp|password|sandi|token|pin|secret|api key)\b|https?:|(?:\d[ .-]*){7}/i;
+
+function parserDecision(t) {
+  const msg = { guild: {}, channel: { type: 0, name: t.roomKind }, content: '<@123> ' + t.text };
+  const action = voiceIntent(msg, '123');
+  if (action) return 'voice_' + action;
+  const route = parseOperationPrompt(t.text);
+  if (!route) return 'none';
+  return route.operation === 'appreciation' || route.preparedDraft ? 'award_preview' : null;
+}
+
 const validId = value => typeof value === 'string' && value.length > 0 && value.length <= 128;
 
 function taskMatches(turn, now) {
@@ -39,10 +48,9 @@ function createShadow({ infer = classify, now = Date.now, timeoutMs = 250 } = {}
 
     // Preserve exact parser decisions as the baseline, even when the shadow
     // safety screen would veto one. Do not classify commands or confirmations.
-    const baseline = turn.task ? 'none' : policy.baseline(turn);
+    const baseline = turn.task ? 'none' : parserDecision(turn);
     if (baseline === null) return report('other_route');
-    if (indirect.test(text) || sensitive.test(text) || /^[!/#]|^h!/i.test(text)
-        || /^(?:ok|oke|iya|ya|sip|kirim aja)\b/i.test(text.trim())) return report('abstain', baseline);
+    if (blocked(text)) return report('abstain', baseline);
     if (baseline !== 'none') {
       return policy.localAllowed(turn, baseline) ? report('local', baseline, baseline) : report('abstain', baseline);
     }

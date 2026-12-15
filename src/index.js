@@ -588,10 +588,14 @@ client.on(Events.MessageCreate, async (msg) => {
   }
   if (messageScope.kind === 'home' && await require('./ops/appreciation-chat').handle(msg, client.user.id)) return;
   let promptRoute = null;
-  if (place === 'wave') {
-    const candidate = resolvePrompt({ prompt: text, scopeKind: messageScope.kind, actor: msg, guild: msg.guild, privateReply: false });
-    if (!isDirectOperationRoute(candidate)) { await msg.react('👋').catch(() => {}); return; }
-    promptRoute = candidate;
+  if (messageScope.kind === 'home' && (place === 'wave' || place === 'chat')) {
+    promptRoute = resolvePrompt({ prompt: text, scopeKind: messageScope.kind, actor: msg, guild: msg.guild, privateReply: false });
+    if (!promptRoute.handled && promptRoute.kind === 'chat'
+        && await require('./ops/appreciation-chat').offer(msg, client.user.id)) return;
+    if (place === 'wave' && !isDirectOperationRoute(promptRoute)) {
+      await msg.react('👋').catch(() => {});
+      return;
+    }
   }
   if (messageScope.kind === 'public' && !isPublicChannelAllowed(messageScope.config, msg.channelId)) {
     await msg.reply({

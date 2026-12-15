@@ -2,7 +2,9 @@
 
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.104.0** · Jalankan `npm run semantic:eval` untuk membandingkan aturan VC dan apresiasi dengan usulan model lokal dari contoh sintetis. Untuk mencoba satu kalimat buatan, jalankan `npm run semantic:eval -- --probe`, ketik kalimat tanpa mention dan tekan Enter. Gunakan `--same-vc` sebagai pengganti `--probe` untuk simulasi saat Hengs sudah di VC. Hasil `suggestion` hanya perkiraan. Tidak ada audio, koneksi Discord, pembuatan draf, atau publikasi.
+**Hengs Discord v1.105.0** · Untuk permintaan yang belum pasti seperti `@Hengs Bot sini merapat ke voice bareng kita`, Hengs bisa tanya dulu. Balas `join vc` atau `keluar vc` untuk menjalankan perintah. Di server utama, editor juga bisa bilang `@Hengs Bot bantu abadikan kemenangan squad kita`, lalu reply pertanyaan kartu dengan `revisi daftar pemain` atau `ralat nama tim jadi Orion`. Tiap giliran tetap perlu mention atau reply. Tebakan lokal tidak pernah menyambungkan VC atau menerbitkan kartu.
+
+Jalankan `npm run semantic:eval` untuk membandingkan aturan VC dan apresiasi dengan usulan model lokal dari contoh sintetis. Untuk mencoba satu kalimat buatan, jalankan `npm run semantic:eval -- --probe`, ketik kalimat tanpa mention dan tekan Enter. Gunakan `--same-vc` sebagai pengganti `--probe` untuk simulasi saat Hengs sudah di VC. Hasil `suggestion` hanya perkiraan. Tidak ada audio, koneksi Discord, pembuatan draf, atau publikasi.
 
 Di bot-commands, tanya-hengs atau bot-settings server utama, editor bisa mulai dengan `@Hengs Bot bikinin kartu apresiasi`. Reply pertanyaan terbaru atau mention lagi dengan detail seperti `ganti nama tim jadi Hengs Family`. Balas `batal` untuk berhenti. Sesi berlaku lima menit sejak mulai. Tombol membuat draf privat, bukan langsung mengumumkan.
 

@@ -5,6 +5,11 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.105.0] - 2026-12-16
+
+- Hengs Discord can ask a local follow-up for informal voice requests in supported home text channels. Only a new explicit command can connect or disconnect. Microphone and incoming audio remain disabled.
+- Home editors can start an empty appreciation question from informal prompts before the wave fallback and redirect the latest question to a different field without losing details or extending the session. No automatic publication or new permissions.
+
 ## [1.104.0] - 2026-12-16
 
 - Hengs Discord adds an offline comparison of the voice and appreciation parsers with a local example-based classifier. Run `npm run semantic:eval` for separate synthetic test sets and latency, or use `-- --probe` for one sentence. Results are labels only. No Discord listener, live model traffic, audio, permissions or publishing behavior changed.

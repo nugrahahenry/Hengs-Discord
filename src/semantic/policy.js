@@ -1,8 +1,5 @@
 'use strict';
 
-const { voiceIntent } = require('../voice-call');
-const { parseOperationPrompt } = require('../prompt-operations');
-
 const examples = {
   voice_join: [
     'merapat ke voice', 'sini nimbrung di ruang suara', 'ikut nongkrong di vc',
@@ -47,15 +44,6 @@ function admitted(t) {
     && ['bot-commands', 'tanya-hengs', 'bot-settings'].includes(t.roomKind);
 }
 
-function baseline(t) {
-  const msg = { guild: {}, channel: { type: 0, name: t.roomKind }, content: '<@123> ' + t.text };
-  const action = voiceIntent(msg, '123');
-  if (action) return 'voice_' + action;
-  const route = parseOperationPrompt(t.text);
-  if (!route) return 'none';
-  return route.operation === 'appreciation' || route.preparedDraft ? 'award_preview' : null;
-}
-
 function candidates(t) {
   const { text } = t;
   if (/\b(?:besok|lusa|andai|jam|setelah|habis itu|berencana|rencana|pesan|kirim)\b/i.test(text)) return [];
@@ -84,4 +72,4 @@ function localAllowed(t, intent) {
   return candidates(t)?.includes(intent) && supports(t, intent);
 }
 
-module.exports = { examples, admitted, baseline, candidates, supports, localAllowed };
+module.exports = { examples, admitted, candidates, supports, localAllowed };
