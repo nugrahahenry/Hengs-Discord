@@ -718,10 +718,10 @@ async function handleModal(interaction) {
   return true;
 }
 
-function canUseAppreciationForm(interaction, action) {
+function canUseAppreciationForm(interaction, action, key) {
   const requester = interaction.user?.id;
   return /^\d{15,22}$/.test(requester || '')
-    && interaction.customId === `ops:${action}:${requester}`
+    && interaction.customId === `ops:${action}:${requester}${key ? ':' + key : ''}`
     && Boolean(process.env.DISCORD_GUILD_ID)
     && interaction.guildId === process.env.DISCORD_GUILD_ID
     && isEditor(interaction);
@@ -764,8 +764,13 @@ async function handleAppreciationEdit(interaction) {
 }
 
 async function handleAppreciationForm(interaction) {
-  if (!canUseAppreciationForm(interaction, 'appreciationform')) {
+  const key = interaction.customId.split(':')[3];
+  if (!canUseAppreciationForm(interaction, 'appreciationform', key)) {
     await interaction.reply({ content: 'Form ini khusus peminta yang punya akses editor di server utama.', ephemeral: true });
+    return true;
+  }
+  if (key && (!pending.scoped(key) || !pending.matches(key, interaction))) {
+    await interaction.reply({ content: 'Form ini sudah kedaluwarsa atau diganti. Buka pertanyaan terbaru ya.', ephemeral: true });
     return true;
   }
   let draft;
@@ -776,6 +781,7 @@ async function handleAppreciationForm(interaction) {
     await interaction.reply({ content: 'Isi nama dan pencapaian tanpa mention atau link. Pemain maksimal 8, tiap nama termasuk nickname maksimal 60 karakter. Buka form lagi untuk memperbaiki.', ephemeral: true });
     return true;
   }
+  if (key) pending.forget(key);
   await interaction.deferReply({ ephemeral: true });
   try {
     const result = await createDraftPanel(interaction.guild, {
@@ -802,12 +808,12 @@ async function handleAppreciationAsk(interaction, action, requester, key) {
     await interaction.reply({ content: 'Tombol ini khusus peminta yang punya akses editor di server utama.', ephemeral: true });
     return true;
   }
-  const data = pending.recall(key, requester);
-  if (action === 'appreciationfill') {
-    await interaction.showModal(appreciationModal(requester, { data: data || {} }));
+  const data = pending.matches(key, interaction) && pending.recall(key, requester);
+  if (data && action === 'appreciationfill') {
+    await interaction.showModal(appreciationModal(requester, { data, key: pending.scoped(key) ? key : undefined }));
     return true;
   }
-  if (!data) {
+  if (!data?.recipient || !data.achievement) {
     await interaction.reply({ content: 'Sesi ini udah kedaluwarsa. Tulis lagi permintaan apresiasinya ya.', ephemeral: true });
     return true;
   }

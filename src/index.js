@@ -559,6 +559,13 @@ client.on(Events.MessageCreate, async (msg) => {
     } catch { console.error('[status] STATUS_REPLY_FAILED'); return; }
   }
   // @everyone, @here and role pings are not a question to Hengs; a reply to Hengs still is.
+  // A reply with ping disabled may still reference our exact active question.
+  if (messageScope.kind === 'home' && !msg.mentions.repliedUser && msg.reference?.messageId
+      && !msg.mentions.users?.has(client.user.id) && msg.content.length <= MAX_PROMPT_LENGTH
+      && require('./ops/appreciation-chat').answersQuestion(msg)) {
+    await require('./ops/appreciation-chat').handle(msg, client.user.id);
+    return;
+  }
   if (!msg.mentions.has(client.user, { ignoreEveryone: true, ignoreRoles: true })
       && msg.mentions.repliedUser?.id !== client.user.id) return;
   // Home server: Hengs chats in tanya-hengs (or bot-commands) and bot-settings, coaches in hasil-scrim, and only waves
@@ -579,6 +586,7 @@ client.on(Events.MessageCreate, async (msg) => {
     await msg.reply({ content: `Prompt terlalu panjang. Batasnya ${MAX_PROMPT_LENGTH} karakter supaya Hengs tetap fokus.`, allowedMentions: { parse: [] } });
     return;
   }
+  if (messageScope.kind === 'home' && await require('./ops/appreciation-chat').handle(msg, client.user.id)) return;
   let promptRoute = null;
   if (place === 'wave') {
     const candidate = resolvePrompt({ prompt: text, scopeKind: messageScope.kind, actor: msg, guild: msg.guild, privateReply: false });
@@ -621,6 +629,7 @@ client.on(Events.MessageCreate, async (msg) => {
     privateReply: false,
   });
   if (promptRoute.handled) {
+    if (messageScope.kind === 'home' && await require('./ops/appreciation-chat').handle(msg, client.user.id, promptRoute)) return;
     if (promptRoute.kind === 'operation_status') {
       await msg.reply({
         content: formatOperationStatus({ opsHub, eventHub }),
@@ -776,6 +785,7 @@ client.on(Events.MessageCreate, async (msg) => {
     const reply = await agent.chat(text, conversationKey, {
       kind: messageScope.kind,
       visibility: 'shared',
+      channelId: msg.channelId,
       ...(msg.channel?.name ? { channelName: msg.channel.name } : {}),
       replyStyle: messageScope.config?.settings?.replyStyle || 'balanced',
       language: messageScope.config?.settings?.language || 'auto',

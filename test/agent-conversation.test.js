@@ -48,6 +48,26 @@ function fixture() {
   };
 }
 
+test('shared context follows the member and room, without resetting the member cooldown', async () => {
+  const { calls, tick, agent } = fixture();
+  const a = { channelId: '423456789012345678' };
+  const b = { channelId: '523456789012345678' };
+  await agent.chat('proyek satu cuy', KEY, a);
+  await agent.chat('jangan lolos cooldown', KEY, b);
+  assert.equal(calls.length, 1);
+  tick();
+  await agent.chat('proyek dua', KEY, b);
+  assert.deepEqual([...turns(calls[1])], ['proyek dua']);
+  tick();
+  await agent.chat('lanjut', KEY, a);
+  assert.ok(turns(calls[2]).includes('proyek satu cuy'));
+  assert.match(calls[2].messages[0].content, /seperti teman/);
+  agent.clearHistory(KEY);
+  await agent.chat('saya mau lanjut', KEY, a);
+  assert.deepEqual([...turns(calls[3])], ['saya mau lanjut']);
+  assert.match(calls[3].messages[0].content, /tanpa slang/);
+});
+
 function turns(call) {
   return call.messages.filter(message => message.role !== 'system').map(message => message.content);
 }

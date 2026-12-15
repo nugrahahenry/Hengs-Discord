@@ -516,6 +516,132 @@ test('repeating the same appreciation returns the active panel instead of creati
   t.after(() => store.finalizeDraft(first.draft.id, 'discarded', OWNER));
 });
 
+test('20 directed appreciation decisions and 20 counterexamples in a shared room', async t => {
+  withEnv(t, { OWNER_ID: OWNER, DISCORD_GUILD_ID: HOME });
+  const chat = require('../src/ops/appreciation-chat');
+  const pending = require('../src/ops/appreciation-pending');
+  const scope = { guildId: HOME, channelId: 'thread', requesterId: OWNER };
+  const bot = '623456789012345678';
+  let n = 0;
+  const turn = (content, extra = {}, route) => chat.handle({
+    ...scope, author: { id: OWNER }, id: 'sample-' + ++n, content,
+    channel: { isThread: () => true, parent: { name: 'tanya-hengs' } }, mentions: { users: new Set([bot]) },
+    reply: async () => ({ id: 'prompt-' + n }), ...extra,
+  }, bot, route);
+  const start = parseOperationPrompt('bikin kartu apresiasi');
+  await turn('bikin kartu apresiasi', {}, start);
+  const reply = () => ({ reference: { messageId: pending.current(scope).scope.promptId }, mentions: { users: new Set() } });
+  const positives = [
+    ['Hengs Family', 'recipient', 'Hengs Family', true],
+    ['Juara 1 MLBB', 'achievement', 'Juara 1 MLBB', true],
+    ['Cup 2026', 'occasion', 'Cup 2026', true],
+    ['17 Oktober 2026', 'date', '17 Oktober 2026', true],
+    ['A, B', 'players', 'A; B', true],
+    ['ganti nama tim jadi Alpha', 'recipient', 'Alpha'],
+    ['ubah penerima ke Beta', 'recipient', 'Beta'],
+    ['eh, nama timnya Orion', 'recipient', 'Orion'],
+    ['TIM: Gamma', 'recipient', 'Gamma'],
+    ['nama turnamen jadi Delta', 'occasion', 'Delta'],
+    ['event Cup A', 'occasion', 'Cup A'],
+    ['momen Cup B', 'occasion', 'Cup B'],
+    ['turnamennya Cup C', 'occasion', 'Cup C'],
+    ['tanggal 1 Mei 2026', 'date', '1 Mei 2026'],
+    ['tgl: 2 Mei 2026', 'date', '2 Mei 2026'],
+    ['pemain A (AAA)\nB (BBB)', 'players', 'A (AAA); B (BBB)'],
+    ['koreksi roster jadi C, D', 'players', 'C; D'],
+    ['anggota E', 'players', 'E'],
+    ['juara 2', 'achievement', 'juara 2'],
+    ['prestasi MVP', 'achievement', 'MVP'],
+  ];
+  for (const [text, key, value, quoted] of positives) {
+    const before = pending.current(scope).data;
+    assert.equal(await turn(text, quoted ? reply() : {}), true, text);
+    assert.deepEqual(pending.current(scope).data, { ...before, [key]: value }, text);
+  }
+  const saved = pending.current(scope);
+  for (const [text, extra] of [
+    ['nama tim Alpha', { mentions: { users: new Set() } }], ['tanggal kemarin', { channelId: 'unrelated' }],
+    ['pemain F', { author: { id: OTHER } }], ['pemain Tetangga', { guildId: 'other' }],
+    ['pemain F', { channel: { name: 'hall-of-fame' } }], ['nama tim F', { channel: { name: 'hasil-scrim' } }],
+    ['pemain F', { reference: { messageId: 'prompt-1' } }], ['tanggal X', { author: { id: OWNER, bot: true } }],
+    ['jangan ganti tim'], ['kalau tim ganti'], ['contoh pemain F'], ['"nama tim F"'], ['nama tim siapa?'],
+    ['pemain @everyone'], ['pemain <@123456789012345678>'], ['nama tim https://example.com'], ['pemain A,B,C,D,E,F,G,H,I'],
+    ['ganti nama tim jadi bukan itu'], ['keluar vc'], ['publikasikan sekarang'],
+  ]) {
+    await turn(text, extra);
+    assert.equal(pending.current(scope).key, saved.key, text);
+  }
+  pending.clear(HOME, OWNER);
+  assert.equal(await turn('pemain F'), false);
+});
+
+test('multi-turn chat requires addressing, exact room, latest prompt and editor, never publishes', async t => {
+  const role = '423456789012345678';
+  withEnv(t, { OWNER_ID: OWNER, DISCORD_GUILD_ID: HOME, OPS_EDITOR_ROLE_IDS: role });
+  const chat = require('../src/ops/appreciation-chat');
+  const pending = require('../src/ops/appreciation-pending');
+  const botId = '523456789012345678';
+  const scope = { guildId: HOME, requesterId: OWNER, channelId: 'room' };
+  const replies = [];
+  let id = 0;
+  const turn = (content, overrides = {}, route = null, now = Date.now()) => chat.handle({
+    ...scope, author: { id: OWNER }, channel: { name: 'bot-commands' }, id: String(++id),
+    member: { roles: [role] }, content, mentions: { users: new Set([botId]) },
+    reply: async payload => { replies.push(payload); return { id: 'q' + id }; }, ...overrides,
+  }, botId, route, now);
+  const start = parseOperationPrompt('bikinin kartu apresiasi');
+  assert.equal(await turn('bikinin kartu apresiasi', {}, start), true);
+  const answer = { reference: { messageId: 'q1' }, mentions: { repliedUser: { id: botId } } };
+  assert.equal(await turn('Hengs', { mentions: { users: new Set() } }), false);
+  assert.equal(await turn('Hengs Family'), false);
+  assert.equal(await turn('Hengs Family', { ...answer, author: { id: OTHER } }), false);
+  const calls = [];
+  const voice = require('../src/voice-call').createVoiceResponder(async ({ action, member }) => {
+    calls.push([member.id, action]);
+    return 'VC fixture';
+  });
+  await voice({ guild: {}, channel: { type: 0, name: 'bot-commands' }, content: '<@' + botId + '> join vc',
+    id: 'voice-b', author: { id: OTHER }, member: { id: OTHER }, reply: async () => {} }, botId);
+  assert.deepEqual(calls, [[OTHER, 'join']]);
+  assert.equal(await turn('Hengs Family', { ...answer, channelId: 'other' }), false);
+  assert.equal(await turn('Hengs Family', answer), true);
+  assert.equal(await turn('juara 1', answer), false);
+  const old = pending.current(scope);
+  assert.equal(old.data.recipient, 'Hengs Family');
+  assert.equal(await turn('juara 2 MLBB'), true);
+  assert.equal(await turn('turnamen C1NDY Season 003'), true);
+  assert.equal(await turn('tanggal 14 November 2026'), true);
+  assert.equal(await turn('pemain Celo, Sam'), true);
+  assert.equal(await turn('eh ganti nama tim jadi Carnage Hengs'), true);
+  const current = pending.current(scope);
+  assert.deepEqual(current.data, { recipient: 'Carnage Hengs', achievement: 'juara 2 MLBB',
+    occasion: 'C1NDY Season 003', date: '14 November 2026', players: 'Celo; Sam' });
+  assert.equal(current.expires, old.expires);
+  assert.equal(pending.recall(old.key, OWNER), null);
+  assert.equal(replies.at(-1).components[0].toJSON().components.length, 2);
+  assert.deepEqual(replies.at(-1).allowedMentions, { parse: [], repliedUser: false });
+  assert.equal(await turn('pemain <@123456789012345678>'), true);
+  assert.equal(pending.current(scope).key, current.key);
+  const { interaction, sent } = fixture();
+  interaction.channelId = 'room';
+  interaction.customId = 'ops:appreciationfill:' + OWNER + ':' + current.key;
+  await handleButton(interaction);
+  interaction.customId = interaction.modal.toJSON().custom_id;
+  assert.ok(interaction.customId.endsWith(current.key));
+  await turn('batal');
+  await handleModal(interaction);
+  assert.match(interaction.replyPayload.content, /kedaluwarsa/);
+  assert.equal(sent.length, 0);
+  assert.equal(pending.current(scope), undefined);
+  assert.equal(await turn('bikinin kartu apresiasi', { id: '1' }, start), true);
+  assert.equal(pending.current(scope), undefined);
+  await turn('bikinin kartu apresiasi', { author: { id: OTHER } }, start);
+  assert.equal(await turn('nama tim Alpha', { author: { id: OTHER }, member: { roles: [] } }), false);
+  assert.equal(pending.current({ ...scope, requesterId: OTHER }), undefined);
+  await turn('bikinin kartu apresiasi', {}, start, 100);
+  assert.equal(await turn('nama tim Alpha', {}, null, 100 + pending.TTL), false);
+});
+
 test('Lengkapi opens the form with what Hengs already has; Bikin sekarang drafts once; both stay with the requester', async t => {
   withEnv(t, { OWNER_ID: OWNER, DISCORD_GUILD_ID: HOME, BOT_SETTINGS_CHANNEL_ID: 'settings' });
   const pending = require('../src/ops/appreciation-pending');

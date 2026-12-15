@@ -262,7 +262,7 @@ test('/hengs ask shares public admission and sends mention-safe output', async (
     { chat: {
       prompt: 'Explain queues',
       key: `${GUILD}:${USER}`,
-      context: { kind: 'public', visibility: 'shared', replyStyle: 'technical', language: 'en' },
+      context: { kind: 'public', visibility: 'shared', channelId: CHANNEL, replyStyle: 'technical', language: 'en' },
     } },
   ]);
   const feedback = value.editPayload.components[0].toJSON().components;

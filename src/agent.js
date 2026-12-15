@@ -180,6 +180,16 @@ function buildConversationKey(guildId, userId) {
   return `${guild}:${user}`;
 }
 
+function turnStyle(text, history = []) {
+  const prior = history.slice(-4).reverse().find(entry => entry.role === 'user')?.content;
+  for (const line of [text, prior].filter(Boolean)) {
+    if (/\b(?:darurat|berduka|meninggal|sakit|serius|urgent|sedih|takut)\b/i.test(line)) return 'Tanggapi dengan tenang dan empati. Tanpa candaan.';
+    if (/\b(?:saya|anda|mohon|bapak|ibu)\b/i.test(line)) return 'Gunakan bahasa sopan, tanpa slang.';
+    if (/\b(?:gw|gue|gua|lu|lo|cuy|wkwk+|bro)\b/i.test(line)) return 'Balas singkat seperti teman. Jangan memaksakan slang atau lelucon.';
+  }
+  return '';
+}
+
 function buildSystemPrompt({ kind = 'home', replyStyle = 'balanced', language = 'auto', channelName } = {}) {
   const persona = `- PERSONA KONTEKS: ${personaForChannel(channelName, kind)}`;
   if (kind !== 'public') return `${SYSTEM_PROMPT}\n${persona}`;
@@ -196,14 +206,13 @@ function buildSystemPrompt({ kind = 'home', replyStyle = 'balanced', language = 
 }
 
 function ensureConversation(conversationKey) {
-  if (!/^\d{17,20}:\d{17,20}$/.test(String(conversationKey || ''))) {
+  if (!/^\d{17,20}:\d{17,20}(?::\d{17,20})?$/.test(String(conversationKey || ''))) {
     throw new Error('CONVERSATION_KEY_INVALID');
   }
   if (!histories.has(conversationKey)) {
     if (histories.size >= MAX_USERS) {
       const oldest = histories.keys().next().value;
       histories.delete(oldest);
-      lastChatAt.delete(oldest);
     }
     histories.set(conversationKey, { shared: [], private: [], coach: [], generation: 0, serial: ++nextConversationId,
       updatedAt: { shared: Date.now(), private: Date.now(), coach: Date.now() } });
@@ -244,9 +253,14 @@ async function chat(userMessage, conversationKey, context = {}) {
   if (now - (lastChatAt.get(conversationKey) || 0) < CHAT_COOLDOWN_MS) {
     return 'Sabar bentar ya 😅 jangan spam, coba lagi beberapa detik lagi.';
   }
+  lastChatAt.delete(conversationKey);
   lastChatAt.set(conversationKey, now);
+  if (lastChatAt.size > MAX_USERS) lastChatAt.delete(lastChatAt.keys().next().value);
 
-  const conversation = ensureConversation(conversationKey);
+  // Rate limits stay per member. Only the public transcript is scoped to the actual room/thread.
+  const room = visibility !== 'private' && context.channelId;
+  const historyKey = room ? conversationKey + ':' + room : conversationKey;
+  const conversation = ensureConversation(historyKey);
   freshSurface(conversation, visibility);
   // Stateless turns (/scrim tanya with private stats) neither read nor leave any history.
   const stateless = context?.stateless === true;
@@ -256,7 +270,8 @@ async function chat(userMessage, conversationKey, context = {}) {
   // user-turn baru masuk ke 'messages' tapi BELUM di-commit ke history agar kalau
   // semua model gagal, history nggak ketambahan user-turn yatim (bikin context rusak).
   const pendingUser = { role: 'user', content: cleanText(userMessage, 1800) };
-  const base = buildSystemPrompt(context);
+  const style = context.kind === 'public' && context.replyStyle !== 'balanced' ? '' : turnStyle(pendingUser.content, history);
+  const base = [buildSystemPrompt(context), style].filter(Boolean).join('\n');
   // Coach mode adds its rules after the normal persona and safety rules. Its data card goes in as a user message right
   // before the question (never into history), so notes written by members carry no system authority.
   const system = typeof context?.system === 'string' && context.system ? `${base}\n\n${context.system}` : base;
@@ -278,7 +293,7 @@ async function chat(userMessage, conversationKey, context = {}) {
   const params = { messages, max_tokens: maxTokens, temperature };
   const commit = (reply) => {
     if (stateless) return true;
-    if (histories.get(conversationKey) !== conversation || conversation.generation !== generation
+    if (histories.get(historyKey) !== conversation || conversation.generation !== generation
         || Date.now() < now || Date.now() - now >= HISTORY_TTL_MS) return false;
     appendExchange(history, pendingUser.content, reply, visibility);
     conversation.updatedAt[visibility] = Date.now();
@@ -340,6 +355,7 @@ async function chat(userMessage, conversationKey, context = {}) {
 
 // Reset history user tertentu
 function clearHistory(conversationKey) {
+  for (const key of histories.keys()) if (key.startsWith(conversationKey + ':')) histories.delete(key);
   const conversation = histories.get(conversationKey);
   if (conversation) {
     conversation.generation += 1;

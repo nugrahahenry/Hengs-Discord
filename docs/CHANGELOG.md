@@ -5,6 +5,11 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.103.0] - 2026-12-15
+
+- Hengs Discord lets editors complete appreciation details by answering the latest question or mentioning the bot with a named correction in approved home channels. Five-minute drafts are scoped to the editor and room. New revisions invalidate previous controls. Publication still requires owner approval.
+- Keep shared conversation history separate per room and member while retaining member-wide cooldowns. Adapt tone to recent turns without saving a profile.
+
 ## [1.102.0] - 2026-12-15
 
 - Hengs Discord now recognizes direct VC requests with short context in mentions and replies.

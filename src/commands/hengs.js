@@ -169,6 +169,7 @@ async function execute(interaction, {
   if (!agent) throw new Error('HENGS_DEPENDENCY_MISSING');
 
   if (subcommand === 'reset') {
+    require('../ops/appreciation-pending').clear(interaction.guildId, interaction.user.id);
     newsService?.clear(interaction);
     communitySharing?.clear(interaction);
     const conversationKey = agent.buildConversationKey(interaction.guildId, interaction.user.id);
@@ -448,7 +449,10 @@ async function execute(interaction, {
         language: resolveLanguage(scope.config),
       }
       : { kind: 'home', visibility: 'private', ...(interaction.channel?.name ? { channelName: interaction.channel.name } : {}) };
-    if (scope.kind === 'public') context.visibility = 'shared';
+    if (scope.kind === 'public') {
+      context.visibility = 'shared';
+      context.channelId = interaction.channelId;
+    }
     const evidence = memory ? await memory.session.prepare(prompt) : null;
     if (evidence?.stale) {
       await interaction.editReply({ content: MEMORY_STALE, allowedMentions: { parse: [] } });

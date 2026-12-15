@@ -2,7 +2,9 @@
 
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.102.0** · Node 22.12+ (22.x). Di server utama, masuk VC lalu tulis `@Hengs Bot join vc` di bot-commands, tanya-hengs, atau chat VC kamu. Gunakan `@Hengs Bot tugas gw udah kelar, silahkan keluar vc` kalau sudah selesai. Mention Hengs atau balas langsung pesannya setiap kali memanggil. Kalau maksudnya belum jelas, gunakan `/voice join` atau `/voice leave` di bot-commands. Hengs masuk dengan mic dan pendengaran mati. Anggota hanya bisa memanggil ke VC sendiri. Hanya admin yang bisa memindahkan Hengs dari VC lain.
+**Hengs Discord v1.103.0** · Di bot-commands, tanya-hengs atau bot-settings server utama, editor bisa mulai dengan `@Hengs Bot bikinin kartu apresiasi`. Reply pertanyaan terbaru atau mention lagi dengan detail seperti `ganti nama tim jadi Hengs Family`. Balas `batal` untuk berhenti. Sesi berlaku lima menit sejak mulai. Tombol membuat draf privat, bukan langsung mengumumkan.
+
+Node 22.12+ (22.x). Di server utama, masuk VC lalu tulis `@Hengs Bot join vc` di bot-commands, tanya-hengs, atau chat VC kamu. Gunakan `@Hengs Bot tugas gw udah kelar, silahkan keluar vc` kalau sudah selesai. Mention Hengs atau balas langsung pesannya setiap kali memanggil. Kalau maksudnya belum jelas, gunakan `/voice join` atau `/voice leave` di bot-commands. Hengs masuk dengan mic dan pendengaran mati. Anggota hanya bisa memanggil ke VC sendiri. Hanya admin yang bisa memindahkan Hengs dari VC lain.
 
 Server stats use a fresh member list on startup, joins, leaves and every ten minutes. For the three voice counters, allow **View Channel**, **Connect** and **Manage Channels** for Hengs Bot. Keep Connect denied for everyone else. Run `npm run verify:server` to locate permission gaps. No bot permission is automatically elevated.
 

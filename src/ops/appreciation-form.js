@@ -17,8 +17,11 @@ function appreciationFormRow(requesterId) {
 }
 
 // Asked when a competition result comes without its tournament, date or players: fill them in, or draft as it is.
-function appreciationAskRow(requesterId, key) {
+function appreciationAskRow(requesterId, key, canCreate = true) {
   if (!/^\d{15,22}$/.test(requesterId || '') || !/^[a-f0-9]{8}$/.test(key || '')) return [];
+  if (!canCreate) return [new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('ops:appreciationfill:' + requesterId + ':' + key)
+      .setLabel('Isi kartu apresiasi').setStyle(ButtonStyle.Primary))];
   return [new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId(`ops:appreciationfill:${requesterId}:${key}`).setLabel('Lengkapi detail').setStyle(ButtonStyle.Primary),
     new ButtonBuilder().setCustomId(`ops:appreciationnow:${requesterId}:${key}`).setLabel('Bikin sekarang').setStyle(ButtonStyle.Secondary))];
@@ -30,7 +33,7 @@ function appreciationRows(route, requesterId) {
   return route?.kind === 'operation_questions' && route.operation === 'appreciation' ? appreciationFormRow(requesterId) : [];
 }
 
-function appreciationModal(requesterId, { data = {}, draft } = {}) {
+function appreciationModal(requesterId, { data = {}, draft, key } = {}) {
   const fields = [
     ['recipient', 'Nama pemain atau tim, tanpa awalan wajib', 80, true, 'Hengs Family, tidak perlu ditambah Tim'],
     ['achievement', 'Pencapaiannya apa?', 220, true, 'Juara 1 turnamen MLBB'],
@@ -40,7 +43,7 @@ function appreciationModal(requesterId, { data = {}, draft } = {}) {
   ];
   return new ModalBuilder().setCustomId(draft
     ? `ops:appreciationedit:${requesterId}:${draft.id}:${appreciationRevision(draft)}`
-    : `ops:appreciationform:${requesterId}`)
+    : `ops:appreciationform:${requesterId}${key ? ':' + key : ''}`)
     .setTitle(draft ? 'Edit kartu apresiasi' : 'Bikin kartu apresiasi')
     .addComponents(fields.map(([id, label, max, required, placeholder]) => new ActionRowBuilder()
       .addComponents(new TextInputBuilder().setCustomId(id).setLabel(label)

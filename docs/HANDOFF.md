@@ -2,6 +2,14 @@
 
 Updated: 2026-12-15
 
+## Hengs Discord v1.103.0 - contextual follow-ups, stage 2
+
+- Checkpoint: `feat(assistant): Hengs Discord v1.103.0 - continue scoped appreciation drafts and isolate shared chat`.
+- Editors in home bot-commands, tanya-hengs or bot-settings can reply to the current appreciation question, or mention Hengs with a field change. Five minutes total in RAM, scoped to editor, guild and room or thread. Revisions invalidate old buttons and modals. Only explicit draft controls go to private review. Publishing still requires owner approval. Slash private prompts do not seed chat drafts.
+- Shared conversation history now uses member and channel, cooldowns remain per member. Tone cues are limited to the same conversation. No new provider, live messages, audio access or data store.
+- Offline Windows suite: 1236/1236, including 20 expected draft decisions and 20 counterexamples, VC interruption by another member, cancellation, permission loss, expiry and stale controls. These fixed cases do not estimate general language accuracy.
+- No deployment. Last accepted cloud version v1.101.0. Next: joint rollout only on request, or stage 3 offline interpretation in shadow mode. Revert to v1.102.0 to disable stage 2 independently.
+
 ## Hengs Discord v1.102.0 - contextual requests, stage 1
 
 - Checkpoint: `feat(voice): Hengs Discord v1.102.0 - interpret contextual voice requests in mentions and replies`.
