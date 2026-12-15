@@ -1,6 +1,6 @@
 {
   "name": "discord-bot-henzzz",
-  "version": "1.103.0",
+  "version": "1.104.0",
   "type": "commonjs",
   "scripts": {
     "start": "node src/index.js",
@@ -8,6 +8,7 @@
     "deploy": "node src/deploy-commands.js",
     "invite:public": "node src/create-public-invite.js",
     "test": "node --test",
+    "semantic:eval": "node scripts/semantic-eval.js",
     "verify:server": "node --use-system-ca scripts/verify-server.js"
   },
   "dependencies": {

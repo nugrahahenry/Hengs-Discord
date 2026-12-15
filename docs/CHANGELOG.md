@@ -5,6 +5,10 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.104.0] - 2026-12-16
+
+- Hengs Discord adds an offline comparison of the voice and appreciation parsers with a local example-based classifier. Run `npm run semantic:eval` for separate synthetic test sets and latency, or use `-- --probe` for one sentence. Results are labels only. No Discord listener, live model traffic, audio, permissions or publishing behavior changed.
+
 ## [1.103.0] - 2026-12-15
 
 - Hengs Discord lets editors complete appreciation details by answering the latest question or mentioning the bot with a named correction in approved home channels. Five-minute drafts are scoped to the editor and room. New revisions invalidate previous controls. Publication still requires owner approval.

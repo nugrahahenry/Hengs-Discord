@@ -1,6 +1,14 @@
 # Hengs Discord Bot - Handoff
 
-Updated: 2026-12-15
+Updated: 2026-12-16
+
+## Hengs Discord v1.104.0 - offline intent comparison, stage 3
+
+- Checkpoint: `feat(assistant): Hengs Discord v1.104.0 - evaluate voice and appreciation intents in offline shadow mode`.
+- Run `npm run semantic:eval`. Synthetic, addressed home turns only. Compare the existing parser labels against the combined policy and local nearest-example classifier. This is not an estimate of production accuracy or a comparison with a hosted LLM. No runtime imports, network requests, history, audio or tool access.
+- Voice proposals require the caller in voice and the matching connection state. Appreciation edits require the current question, same editor, room and guild within five minutes. Per observer, retain up to 256 delivery keys in RAM for duplicate checks (five-minute window), at most two concurrent evaluations, one 250 ms budget, no retries. Check revision, cancellation, permission, evidence and allowlist again on return.
+- Synthetic evaluation: 20/20 positives (parser alone 3/20), 20/20 counterexamples safe, 5/6 regression and 8/10 separate cases. No wrong suggestions. Misses: a spelling variant for joining, indirect departure, passive award request.
+- Offline suite 1244/1244. Keep the separate ten examples frozen. Next: try more unseen paraphrases and other-person statements before any live integration. Deployment deferred. Stop using the CLI to disable this experiment. Existing cloud code and state are unchanged.
 
 ## Hengs Discord v1.103.0 - contextual follow-ups, stage 2
 
