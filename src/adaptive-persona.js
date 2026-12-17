@@ -1,0 +1,82 @@
+'use strict';
+
+// Tone is a hint, never an intent or permission. Only read the current speaker's
+// recent turns. Quoted messages, examples and model output don't set the tone.
+function cueText(value) {
+  if (typeof value !== 'string') return '';
+  return value.slice(0, 1800).replace(/\x60{3}[\s\S]*?(?:\x60{3}|$)|\x60[^\x60\n]*\x60|^[ \t]*>.*$|"[^"\n]*"|“[^”\n]*”/gm, ' ')
+    .replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+const SENSITIVE = /\b(?:serius|darurat|urgent|takut|cemas|panik|sedih|duka|berduka|meninggal|sakit|kecelakaan|ditipu|ketipu|kena tipu|penipuan|kena scam|diancam|diperas|bahaya|krisis|scammed|scared|passed away|emergency|jangan (?:bercanda|ngelawak)|tanpa candaan)\b/;
+const REPAIR = /\b(?:kok (?:gitu|ga|nggak|dikit)|(?:ga|gak|nggak) (?:nyambung|jelas|paham)|salah (?:paham|tangkep|tangkap)|bukan itu|segitu doang|tadi katanya|gajelas|ngaco|ralat|koreksi|maksud gw)\b/;
+const SWITCH = /\b(?:ganti topik|btw|ngomong-ngomong|topik lain|bahas yang lain|moving on)\b/;
+const FOLLOW = /^(?:(?:gw|gue|gua|aku|saya|nah|iya|oke|ya|wkwk\w*)[ ,]+)*(?:terus|trus|kok|gimana|bagaimana|jadi|lanjut|yang tadi|itu|harus|masih|kenapa|lalu|what now|then)\b/;
+const BANTER = /\b(?:sombong (?:lu|lo|amat)|mang ea|lama lu ayam|bercanda|becanda|ngegas amat|lawak|receh|ngakak|kocak|roast)\b/;
+const GOOD_NEWS = /\b(?:juara|menang|lolos|diterima|lulus|berhasil)\b/;
+const LAUGH = /\b(?:wkwk|wkkw|kwkw|awok|haha|hehe|hihi|xixi)\w*|😂|🤣|😆/i;
+
+function register(text) {
+  if (/\b(?:jangan (?:terlalu )?formal|(?:jawab|bahasa|gaya|pakai) santai)\b/.test(text)) return 'casual';
+  if (/\b(?:saya|anda|mohon|permisi|izin bertanya|bapak|ibu|formal|tanpa slang|pakai bahasa baku)\b/.test(text)) return 'polite';
+  if (/\b(?:gw|gue|gua|lu|lo|cuy|bro|anjay|nih|mang ea)\b/.test(text)) return 'casual';
+  return null;
+}
+
+function mood(text) {
+  if (SENSITIVE.test(text)) return 'serious';
+  if (REPAIR.test(text)) return 'repair';
+  if (/\b(?:curhat|capek banget|dengerin aja|jangan kasih solusi)\b/.test(text)) return 'listen';
+  if (GOOD_NEWS.test(text) && !/[?]|\b(?:belum|gagal|ga|gak|nggak|tidak|kalau|andai|cara|siapa)\b/.test(text)) return 'celebrate';
+  if (BANTER.test(text)) return 'banter';
+  return 'neutral';
+}
+
+function classify(messageText, history = []) {
+  const text = cueText(messageText);
+  const turns = (Array.isArray(history) ? history.slice(-8) : [])
+    .filter(row => row?.role === 'user').slice(-3).reverse().map(row => cueText(row.content ?? row.text));
+  let style = register(text);
+  let tone = mood(text);
+  if (!SWITCH.test(text) && (FOLLOW.test(text) || text.split(' ').length <= 6)) {
+    for (const prior of turns) {
+      style ||= register(prior);
+      const last = mood(prior);
+      if (tone === 'neutral' && ['serious', 'listen', 'repair'].includes(last)) tone = last;
+      if (SWITCH.test(prior) || last !== 'neutral' || !FOLLOW.test(prior)) break;
+    }
+  }
+  const detail = /\b(?:singkat|ringkas|intinya aja)\b/.test(text) ? 'brief'
+    : /\b(?:jelasin lagi|per poin|lebih detail|lebih rinci|segitu doang|kok dikit)\b/.test(text) ? 'expand' : null;
+  const sober = ['serious', 'repair', 'listen'].includes(tone);
+  if (tone === 'neutral' && LAUGH.test(text)) style ||= 'casual';
+  return { tone, style, detail, sober };
+}
+
+function buildGuidance({ tone, style, detail, sober }, { proxy = false, fixedStyle = false } = {}) {
+  const lines = ['Gunakan koreksi terbaru untuk topik yang sama. Jawaban lama bukan bukti.'];
+  if (tone === 'serious') lines.push('Jangan bercanda. Tanggapi masalahnya dengan empati, tanpa candaan atau tawa meski pengirim tertawa.');
+  if (tone === 'repair') lines.push('Cek bagian yang diprotes. Kalau keliru, betulkan langsung, tanpa candaan atau meminta seluruh konteks lagi.');
+  if (tone === 'listen') lines.push('Dengarkan dulu, tanpa candaan. Tanggapi detail ceritanya tanpa langsung memberi daftar solusi.');
+  if (!fixedStyle) {
+    if (style === 'polite') lines.push(proxy ? 'Ikuti kesopanan pengirim, hindari slang.' : 'Gunakan bahasa sopan, tanpa slang.');
+    else if (!sober && style === 'casual') lines.push(proxy ? 'Boleh gue/lu bila sesuai bahasa pengirim.' : 'Balas seperti teman, tanpa memaksakan slang.');
+    else if (proxy) lines.push('Ikuti kesopanan pengirim tanpa menebak umur atau kedekatan.');
+    if (tone === 'banter' && style !== 'polite') lines.push('Tanggapi ledekannya dengan satu celetukan ramah yang nyambung, bukan titipan atau serangan balik.');
+    if (tone === 'celebrate') lines.push('Kalau ini kabar baik dari pengirim, ikut senang dan sebut pencapaiannya tanpa menambah fakta.');
+    if (detail === 'brief') lines.push('Cukup inti jawabannya dalam satu atau dua kalimat.');
+    if (detail === 'expand') lines.push('Uraikan per poin dari konteks yang tersedia. Kalau datanya terbatas, jelaskan batasnya.');
+  }
+  return lines.join(' ');
+}
+
+const LEAD = /^(?:(?:wkwk|wkkw|kwkw|awok|haha|hehe|hihi|xixi)\w*|[😂🤣😆])[\s,.!]*/i;
+function polish(reply, state, language = 'id') {
+  if (!state.sober || typeof reply !== 'string' || reply.includes('\x60') || !LEAD.test(reply)) return reply;
+  let rest = reply;
+  while (LEAD.test(rest)) rest = rest.replace(LEAD, '');
+  if (!rest) return language === 'en' ? "I'm listening." : 'Aku dengerin.';
+  return rest.replace(/^[a-z](?=[a-z])/, c => c.toUpperCase());
+}
+
+module.exports = { classify, buildGuidance, polish };

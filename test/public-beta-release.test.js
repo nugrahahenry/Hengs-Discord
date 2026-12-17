@@ -130,7 +130,7 @@ test('chat drops a "maaf" opener that introduces not knowing, and keeps condolen
     'Aku belum tahu, cek patch notes ya.', 'Hai! Maaf, aku belum tahu.']) assert.equal(dropSorryOpener(kept), kept);
   // Every model reply goes through it before the coach guard and before it is stored.
   const source = fs.readFileSync(path.join(ROOT, 'src', 'agent.js'), 'utf8');
-  assert.match(source, /const finish = reply => guard\(dropSorryOpener\(reply\)\);/);
+  assert.match(source, /adaptivePersona\.polish\(dropSorryOpener\(reply\)/);
 });
 
 test('AI module can load during secretless immutable release acceptance', () => {

@@ -11,6 +11,7 @@ const LIMITS = Object.freeze({
 const STOP_WORDS = new Set(('aku saya gw gue kamu yang itu ini tadi dong deh kok apa kenapa '
   + 'gimana bagaimana tolong coba jelaskan jelasin dengan buat untuk dan atau dari ke di '
   + 'lagi sama tentang bahas bilang pesan jawaban sudah belum masih').split(' '));
+const CORRECTION = /^(?:eh\b|ralat\b|koreksi\b|revisi\b|maksud(?:ku|nya)\b|bukan\b|ganti\b|yang benar\b)/i;
 
 function cleanText(value, limit = ENTRY_LIMIT) {
   return typeof value === 'string' ? value.slice(0, limit * 4)
@@ -56,9 +57,21 @@ function selectHistory(history, message, visibility) {
   const ranked = pairs.slice(0, recentStart).map((pair, index) => ({ index,
     score: [...keywords(pair.map(entry => entry.content).join(' '))].filter(word => wanted.has(word)).length,
   })).filter(entry => entry.score > 0).sort((a, b) => b.score - a.score || b.index - a.index);
+  function withCorrections(index) {
+    const indices = [index];
+    for (let next = index + 1; next < pairs.length && next < index + 3; next += 1) {
+      const userText = pairs[next][0]?.content || '';
+      if (!CORRECTION.test(userText)) break;
+      indices.push(next);
+    }
+    return indices;
+  }
   for (const { index } of ranked) {
     if (selected.size * 2 >= limits.requestEntries) break;
-    selected.add(index);
+    for (const pairIndex of withCorrections(index)) {
+      if (selected.size * 2 >= limits.requestEntries) break;
+      selected.add(pairIndex);
+    }
   }
   let remaining = limits.requestChars;
   const output = [];

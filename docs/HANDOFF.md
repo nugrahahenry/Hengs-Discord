@@ -1,6 +1,14 @@
 # Hengs Discord Bot - Handoff
 
-Updated: 2026-12-16
+Updated: 2026-12-17
+
+## Hengs Discord v1.106.0 - adaptive persona
+
+- Checkpoint: `feat(assistant): Hengs Discord v1.106.0 - adapt conversational tone and recall corrections`.
+- `src/adaptive-persona.js` is a bounded deterministic cue layer. Serious or repair turns override older banter, short follow-ups inherit only a clear recent tone, and generated sensitive replies lose a forced laugh opener.
+- Discord history keeps a following `revisi`, `ralat`, or `bukan` exchange with the relevant older pair. It remains per guild, user, room, and visibility with the existing caps.
+- Offline focused tests and full suite passed. No provider, permission, audio, deployment, or new persistent data.
+- Next: dogfood one serious correction, one short follow-up, and one casual exchange in both clients before joint deployment.
 
 ## Hengs Discord v1.105.0 - text integration
 

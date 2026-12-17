@@ -18,6 +18,7 @@ require('dotenv').config();
 const OpenAI = require('openai');
 const { HISTORY_TTL_MS, cleanText, appendExchange, selectHistory, featureReceipt } = require('./conversation-context');
 const { createNewsCompletion, createMemeCompletion, createMemeJudge, createVisionReview } = require('./news/completion');
+const adaptivePersona = require('./adaptive-persona');
 
 // ── Lapis 1 & 2: Groq (primary) ─────────────────────────────────────────────
 const groq = process.env.GROQ_API_KEY
@@ -180,15 +181,6 @@ function buildConversationKey(guildId, userId) {
   return `${guild}:${user}`;
 }
 
-function turnStyle(text, history = []) {
-  const prior = history.slice(-4).reverse().find(entry => entry.role === 'user')?.content;
-  for (const line of [text, prior].filter(Boolean)) {
-    if (/\b(?:darurat|berduka|meninggal|sakit|serius|urgent|sedih|takut)\b/i.test(line)) return 'Tanggapi dengan tenang dan empati. Tanpa candaan.';
-    if (/\b(?:saya|anda|mohon|bapak|ibu)\b/i.test(line)) return 'Gunakan bahasa sopan, tanpa slang.';
-    if (/\b(?:gw|gue|gua|lu|lo|cuy|wkwk+|bro)\b/i.test(line)) return 'Balas singkat seperti teman. Jangan memaksakan slang atau lelucon.';
-  }
-  return '';
-}
 
 function buildSystemPrompt({ kind = 'home', replyStyle = 'balanced', language = 'auto', channelName } = {}) {
   const persona = `- PERSONA KONTEKS: ${personaForChannel(channelName, kind)}`;
@@ -270,8 +262,9 @@ async function chat(userMessage, conversationKey, context = {}) {
   // user-turn baru masuk ke 'messages' tapi BELUM di-commit ke history agar kalau
   // semua model gagal, history nggak ketambahan user-turn yatim (bikin context rusak).
   const pendingUser = { role: 'user', content: cleanText(userMessage, 1800) };
-  const style = context.kind === 'public' && context.replyStyle !== 'balanced' ? '' : turnStyle(pendingUser.content, history);
-  const base = [buildSystemPrompt(context), style].filter(Boolean).join('\n');
+  const cues = adaptivePersona.classify(pendingUser.content, history);
+  const fixedStyle = visibility === 'coach' || (context.kind === 'public' && (context.replyStyle ?? 'balanced') !== 'balanced');
+  const base = [buildSystemPrompt(context), adaptivePersona.buildGuidance(cues, { fixedStyle })].join('\n');
   // Coach mode adds its rules after the normal persona and safety rules. Its data card goes in as a user message right
   // before the question (never into history), so notes written by members carry no system authority.
   const system = typeof context?.system === 'string' && context.system ? `${base}\n\n${context.system}` : base;
@@ -281,7 +274,7 @@ async function chat(userMessage, conversationKey, context = {}) {
     ...selectHistory(history, pendingUser.content, visibility), ...data, pendingUser];
   // A guard (coach mode) rewrites a real model reply before it is stored or returned; fixed replies below skip it.
   const guard = typeof context?.guard === 'function' ? context.guard : reply => reply;
-  const finish = reply => guard(dropSorryOpener(reply));
+  const finish = reply => guard(adaptivePersona.polish(dropSorryOpener(reply), cues, context.language));
   // gpt-oss memakai sebagian budget untuk reasoning internal. 400 token bisa habis
   // sebelum jawaban terlihat, jadi sisakan ruang yang cukup untuk balasan Discord.
   // Coach mode asks for a lower temperature so the model keeps to its rules.

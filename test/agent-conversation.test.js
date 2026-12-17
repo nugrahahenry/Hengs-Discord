@@ -29,6 +29,7 @@ function fixture() {
       if (name === 'dotenv') return { config() {} };
       if (name === 'openai') return FakeOpenAI;
       if (name === './conversation-context') return require('../src/conversation-context');
+      if (name === './adaptive-persona') return require('../src/adaptive-persona');
       if (name === './news/completion') return require('../src/news/completion');
       throw new Error('UNEXPECTED_TEST_DEPENDENCY');
     },

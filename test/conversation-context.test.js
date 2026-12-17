@@ -30,3 +30,12 @@ test('context cleaning preserves code formatting, rejects invalid surfaces and r
   assert.deepEqual(history, []);
   assert.deepEqual(selectHistory(history, 'private', 'toString'), []);
 });
+
+test('relevant exchange keeps a short correction that follows it', () => {
+  const history = [];
+  appendExchange(history, 'bahas proyek Nebula', 'Nebula siap.', 'private');
+  appendExchange(history, 'btw topik lain', 'siap.', 'private');
+  appendExchange(history, 'revisi proyeknya Orion', 'Orion siap.', 'private');
+  const selected = selectHistory(history, 'lanjut proyek Orion', 'private');
+  assert.match(selected.map(entry => entry.content).join(' '), /revisi proyeknya Orion/);
+});

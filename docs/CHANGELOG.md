@@ -5,6 +5,12 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.106.0] - 2026-12-17
+
+- Hengs Discord menambahkan persona adaptif lokal untuk membaca nada, koreksi, dan follow-up pendek tanpa menyalin isi chat lain.
+- Balasan sensitif dibersihkan dari pembuka tawa paksa, sementara blok kode dan aksi tetap utuh.
+- Riwayat relevan mempertahankan koreksi singkat yang mengikuti topik lama. Tidak ada provider, permission, atau deployment baru.
+
 ## [1.105.0] - 2026-12-16
 
 - Hengs Discord can ask a local follow-up for informal voice requests in supported home text channels. Only a new explicit command can connect or disconnect. Microphone and incoming audio remain disabled.
