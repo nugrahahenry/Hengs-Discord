@@ -18,6 +18,7 @@ const FILE = '623456789012345678';
 const BOT = '723456789012345678';
 process.env.OWNER_ID = OWNER;
 process.env.DISCORD_GUILD_ID = HOME;
+process.env.BOT_SETTINGS_CHANNEL_ID = CHANNEL;
 const bytes = createCanvas(40, 30).toBuffer('image/png');
 let downloading = async () => bytes;
 // Offline dependency seam: never reach Discord, DNS or a real provider in this suite.

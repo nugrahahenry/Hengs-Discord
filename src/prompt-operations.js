@@ -93,7 +93,7 @@ function buildOperationQuestions(kind = 'operation') {
       '• Setelah draft jadi, klik **Sertifikat** di preview untuk memilih satu PNG atau JPG, maksimal 8 MB.',
       `• ${TAG_TIP}`,
       '',
-      'Setelah dikirim, preview masuk ke `bot-settings` dengan status **Menunggu persetujuan owner**. Belum diumumkan dan belum masuk Hall of Fame.',
+      'Setelah dikirim, preview masuk ke ruang review prestasi dengan status **Menunggu persetujuan owner**. Belum diumumkan dan belum masuk Hall of Fame.',
     ].join('\n');
   }
   if (kind === 'project') {
@@ -174,7 +174,7 @@ function parseOperationPrompt(value) {
   const prompt = normalizePrompt(value);
   if (!prompt || prompt.length > MAX_PROMPT_LENGTH) return null;
   // An appreciation for a past tournament must not become a future event/reminder.
-  if (/\b(?:apresiasi|achievement|hall\s+of\s+fame)\b/i.test(prompt)) {
+  if (/\b(?:apresiasi|achievement|prestasi|pencapaian|sertifikat|certificate|hall\s+of\s+fame)\b/i.test(prompt)) {
     const appreciation = parseAppreciationPrompt(prompt);
     if (appreciation) return appreciation;
   }

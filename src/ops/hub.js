@@ -22,6 +22,9 @@ const { appreciationModal, appreciationRevision } = require('./appreciation-form
 const { renderAppreciationCard } = require('../utils/appreciation-card');
 const certificate = require('./appreciation-certificate');
 const { inspectPublishHistory } = require('./publish-recovery');
+const { handleRequest } = require('./achievement-request');
+const { galleryChannel, validTarget } = require('./achievement-gallery');
+const { slugOf } = require('../guilds/channel-style');
 
 const DATA_DIR = process.env.OPS_DATA_DIR
   ? path.resolve(process.env.OPS_DATA_DIR)
@@ -65,6 +68,19 @@ function findSettingsChannel(guild) {
 
 function findAnnouncementsChannel(guild) {
   return findTextChannel(guild, ['ANNOUNCE_CHANNEL_ID'], []);
+}
+
+// Resolve from the configured Ops category, never a similar name elsewhere.
+// Legacy installations may retain a private, configured bot-settings channel.
+function findAchievementReview(guild) {
+  if (!guild?.id || guild.id !== process.env.DISCORD_GUILD_ID) return null;
+  const settings = guild.channels.cache.get(process.env.BOT_SETTINGS_CHANNEL_ID);
+  if (!settings || settings.guildId !== guild.id) return null;
+  const rooms = [...guild.channels.cache.values()].filter(c => c.type === 0 && slugOf(c.name) === 'achievement-review');
+  if (rooms.length > 1) return null;
+  const room = rooms[0] || settings;
+  if (rooms.length && (!settings.parentId || room.parentId !== settings.parentId)) return null;
+  return certificate.privateChannel(room, guild) ? room : null;
 }
 
 function draftEmbed(draft) {
@@ -163,11 +179,14 @@ async function draftPayload(draft, { publicView = false, edit = false, renderCar
           ? `[Lihat gambar asli](https://discord.com/channels/${ref.guildId}/${ref.channelId}/${ref.messageId})\nIkut terkirim saat Publish. Keaslian belum diverifikasi oleh Hengs.`
           : 'Lampiran tidak valid. Lepas atau unggah ulang sebelum Publish.';
       embed.addFields({ name: 'Sertifikat (opsional)', value },
-        { name: 'Tujuan publikasi', value: 'Channel pengumuman. Belum otomatis ke Hall of Fame.' });
+        { name: 'Tujuan publikasi', value: draft.status === 'pending'
+          ? 'Pilih satu tujuan. 🏆 Hengs Hall of Fame untuk tim Hengs. 🌟 Member Achievements untuk prestasi anggota lain. Jadwal hanya untuk pengumuman.'
+          : draft.publication ? 'Terkirim ke <#' + draft.publication.channelId + '>.'
+            : draft.publishTarget ? 'Galeri <#' + draft.publishTarget.channelId + '>.' : 'Galeri hanya bisa dipilih saat draf menunggu review.' });
     }
     embed.setTitle(`${publicView ? '🏆 Apresiasi untuk' : '📋 Draft apresiasi'} ${escapeMarkdown(appreciation.recipient)}`.slice(0, 256));
     try {
-      const image = await renderCard(appreciation);
+      const image = await renderCard(appreciation, { gallery: draft.publishTarget?.kind });
       if (!Buffer.isBuffer(image) || image.length === 0) throw new Error('APPRECIATION_RENDER_EMPTY');
       embed.setImage('attachment://appreciation.png');
       payload.files = [{ attachment: image, name: 'appreciation.png', description: 'Kartu apresiasi. Seluruh detail tersedia pada teks pesan.' }];
@@ -192,7 +211,9 @@ async function publicationPayload(guild, draft, options) {
     await validateMembers(guild, ids);
     payload.content = `Apresiasi buat ${ids.map(id => `<@${id}>`).join(' ')}! 🏆`;
     payload.allowedMentions = { parse: [], users: ids, repliedUser: false };
-    payload.nonce = BigInt(`0x${require('node:crypto').createHash('sha256').update(`appreciation:${draft.id}`).digest('hex').slice(0, 16)}`).toString();
+  }
+  if (ids.length || draft.publishTarget) {
+    payload.nonce = BigInt('0x' + require('node:crypto').createHash('sha256').update('appreciation:' + draft.id).digest('hex').slice(0, 15)).toString();
     payload.enforceNonce = true;
   }
   return payload;
@@ -220,7 +241,7 @@ function approvalRow(draft) {
       new ActionRowBuilder().addComponents(
         new ButtonBuilder()
           .setCustomId(`ops:publishnow:${draft.id}`)
-          .setLabel('Publish Now')
+          .setLabel(readAppreciationDraft(draft) ? 'Kirim ke pengumuman' : 'Publish Now')
           .setStyle(ButtonStyle.Success),
         new ButtonBuilder()
           .setCustomId(`ops:schedule:${draft.id}`)
@@ -236,6 +257,11 @@ function approvalRow(draft) {
         new ButtonBuilder().setCustomId(`ops:certificate:${draft.id}`).setLabel(draft.appreciationCertificate ? 'Ganti sertifikat' : 'Sertifikat').setStyle(ButtonStyle.Secondary),
         ...(draft.appreciationCertificate ? [new ButtonBuilder().setCustomId(`ops:certclear:${draft.id}:${appreciationRevision(draft)}`)
           .setLabel('Lepas sertifikat').setStyle(ButtonStyle.Secondary)] : []),
+      ), new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId('ops:gallery:hengs:' + draft.id + ':' + appreciationRevision(draft))
+          .setLabel('🏆 Kirim ke Hengs Hall of Fame').setStyle(ButtonStyle.Success),
+        new ButtonBuilder().setCustomId('ops:gallery:members:' + draft.id + ':' + appreciationRevision(draft))
+          .setLabel('🌟 Kirim ke Member Achievements').setStyle(ButtonStyle.Success),
       )] : []),
     ];
   }
@@ -267,6 +293,7 @@ async function editStoredPanel(guild, draft) {
   const message = await channel.messages.fetch(latest.panel.messageId).catch(() => null);
   if (!message) return false;
   const payload = await draftPayload(latest, { edit: true });
+  if (readAppreciationDraft(latest) && findAchievementReview(guild)?.id !== channel.id) return false;
   const current = store.getDraft(latest.id);
   if (!current || current.status !== latest.status || appreciationRevision(current) !== appreciationRevision(latest)) return false;
   await message.edit(payload);
@@ -274,9 +301,12 @@ async function editStoredPanel(guild, draft) {
 }
 
 async function postDraftPanel(guild, draft) {
-  const channel = findSettingsChannel(guild);
+  const appreciation = readAppreciationDraft(draft);
+  const channel = appreciation ? findAchievementReview(guild) : findSettingsChannel(guild);
   if (!channel) throw new Error('Channel bot-settings tidak ditemukan. Isi BOT_SETTINGS_CHANNEL_ID atau cek nama channel.');
-  const message = await channel.send(await draftPayload(draft));
+  const payload = await draftPayload(draft);
+  if (appreciation && findAchievementReview(guild) !== channel) throw new Error('REVIEW_UNAVAILABLE');
+  const message = await channel.send(payload);
   try {
     const saved = store.setPanel(draft.id, { channelId: channel.id, messageId: message.id });
     if (!saved) throw new Error('Draft hilang sebelum panel selesai disimpan.');
@@ -288,7 +318,7 @@ async function postDraftPanel(guild, draft) {
 }
 
 async function createDraftPanel(guild, input) {
-  if (!findSettingsChannel(guild)) {
+  if (!(readAppreciationDraft(input) ? findAchievementReview(guild) : findSettingsChannel(guild))) {
     throw new Error('Channel bot-settings tidak ditemukan. Isi BOT_SETTINGS_CHANNEL_ID atau cek nama channel.');
   }
   // A repeated natural-language request must point at the existing pending card instead of creating a confusing
@@ -314,8 +344,12 @@ async function createDraftPanel(guild, input) {
   }
 }
 
-async function handlePublish(interaction, draftId) {
-  const channel = findAnnouncementsChannel(interaction.guild);
+async function handlePublish(interaction, draftId, gallery, revision) {
+  const channel = gallery ? galleryChannel(interaction.guild, gallery) : findAnnouncementsChannel(interaction.guild);
+  if (gallery && !channel) {
+    await interaction.reply({ content: 'Galeri tidak ditemukan, ganda, atau izinnya berubah. Tidak ada kiriman.', ephemeral: true });
+    return;
+  }
   if (!channel) {
     await interaction.reply({ content: '❌ Channel announcements tidak ditemukan. Isi ANNOUNCE_CHANNEL_ID dulu.', ephemeral: true });
     return;
@@ -323,7 +357,8 @@ async function handlePublish(interaction, draftId) {
 
   // Lock dilakukan sinkron sebelum await pertama. Klik kedua tidak bisa melewati ini.
   const claimed = store.claimPublish(draftId, interaction.user.id, {
-    allowScheduled: true,
+    allowScheduled: !gallery,
+    ...(gallery ? { target: { version: 1, kind: gallery, channelId: channel.id }, revision } : {}),
   });
   if (!claimed) {
     await interaction.reply({ content: 'ℹ️ Draft ini sudah diproses atau sedang dipublikasikan.', ephemeral: true });
@@ -339,10 +374,11 @@ async function handlePublish(interaction, draftId) {
 
   let publicMessage = null;
   let finalized = null;
-  let mentionSendStarted = false;
+  let uncertainSend = false;
   try {
     const payload = await publicationPayload(interaction.guild, claimed);
-    mentionSendStarted = Boolean(payload.allowedMentions.users?.length);
+    if (gallery && !galleryChannel(interaction.guild, gallery, channel.id)) throw new Error('GALLERY_CHANGED');
+    uncertainSend = Boolean(gallery || payload.allowedMentions.users?.length);
     publicMessage = await channel.send(payload);
     finalized = store.finalizeDraft(claimed.id, 'published', interaction.user.id, {
       channelId: channel.id,
@@ -352,16 +388,16 @@ async function handlePublish(interaction, draftId) {
     await interaction.message.edit({ ...(await draftPayload(finalized, { edit: true })), components: [] });
     await interaction.followUp({ content: `✅ **${finalized.title}** sudah dikirim ke ${channel}.`, ephemeral: true });
   } catch (error) {
-    console.error('❌ Ops publish error:', error.message);
-    if (!publicMessage && mentionSendStarted) {
+    console.error('[ops] PUBLISH_FAILED');
+    if (!publicMessage && uncertainSend) {
       console.warn('[ops] APPRECIATION_SEND_UNCERTAIN');
-      await interaction.followUp({ content: 'Hasil kiriman bertag belum pasti. Jangan Publish ulang; pengelola perlu memeriksa pesan tujuan agar anggota tidak terkena notifikasi ganda.', ephemeral: true });
+      await interaction.followUp({ content: 'Hasil kiriman belum pasti. Jangan Publish ulang. Periksa pesan tujuan agar anggota tidak terkena notifikasi ganda.', ephemeral: true });
     } else if (!publicMessage) {
       const released = store.releasePublish(claimed.id);
       if (released) {
         await interaction.message.edit(await draftPayload(released, { edit: true })).catch(() => {});
       }
-      await interaction.followUp({ content: `❌ Gagal publish: ${error.message}`, ephemeral: true });
+      await interaction.followUp({ content: 'Publikasi gagal. Cek tujuan, tag dan lampiran di panel review.', ephemeral: true });
     } else if (!finalized) {
       // Jangan release: pengumuman sudah ada di Discord. Recovery startup akan
       // mencocokkan Draft ID dan menuntaskan state tanpa mengirim ulang.
@@ -516,10 +552,29 @@ async function handleAiRevision(interaction, draftId, kind, agent) {
 
 async function handleButton(interaction, { agent } = {}) {
   if (!interaction.isButton?.() || !interaction.customId.startsWith('ops:')) return false;
+  if (interaction.customId.startsWith('ops:award')) {
+    await handleRequest(interaction, { findAchievementReview, createDraftPanel });
+    return true;
+  }
   if (/^ops:(certificate|certclear):/.test(interaction.customId)) {
-    return certificate.handleCertificate(interaction, { findSettingsChannel, editStoredPanel });
+    return certificate.handleCertificate(interaction, { findSettingsChannel: findAchievementReview, editStoredPanel });
   }
   if (interaction.customId.startsWith('ops:tags:')) return handleTagPicker(interaction);
+  if (interaction.customId.startsWith('ops:gallery:')) {
+    const match = /^ops:gallery:(hengs|members):([a-f0-9]{12}|[a-f0-9]{16}):([a-f0-9]{16})$/.exec(interaction.customId);
+    const draft = match && store.getDraft(match[2]);
+    if (!draft || !isOwner(interaction.user?.id) || !process.env.DISCORD_GUILD_ID
+      || interaction.guildId !== process.env.DISCORD_GUILD_ID || interaction.guild?.id !== interaction.guildId
+      || !draft.panel || draft.panel.messageId !== interaction.message?.id || draft.panel.channelId !== interaction.channelId
+      || interaction.message.author?.id !== interaction.guild.client.user.id
+      || findAchievementReview(interaction.guild)?.id !== interaction.channelId
+      || draft.status !== 'pending' || !readAppreciationDraft(draft) || appreciationRevision(draft) !== match[3]) {
+      await interaction.reply({ content: 'Hanya owner bisa menerbitkan dari panel terbaru di server utama.', ephemeral: true });
+      return true;
+    }
+    await handlePublish(interaction, draft.id, match[1], match[3]);
+    return true;
+  }
 
   if (interaction.customId.startsWith('ops:appreciationnew:')) {
     if (!canUseAppreciationForm(interaction, 'appreciationnew')) {
@@ -637,8 +692,12 @@ async function handleTagSelection(interaction) {
 
 async function handleModal(interaction) {
   if (!interaction.isModalSubmit?.() || !interaction.customId.startsWith('ops:')) return false;
+  if (interaction.customId.startsWith('ops:award')) {
+    await handleRequest(interaction, { findAchievementReview, createDraftPanel });
+    return true;
+  }
   if (interaction.customId.startsWith('ops:certupload:')) {
-    return certificate.handleCertificate(interaction, { findSettingsChannel, editStoredPanel });
+    return certificate.handleCertificate(interaction, { findSettingsChannel: findAchievementReview, editStoredPanel });
   }
   if (interaction.customId.startsWith('ops:appreciationform:')) return handleAppreciationForm(interaction);
   if (interaction.customId.startsWith('ops:appreciationedit:')) return handleAppreciationEdit(interaction);
@@ -763,6 +822,14 @@ async function handleAppreciationEdit(interaction) {
   return true;
 }
 
+function reviewNotice(result) {
+  if (result.duplicate || !result.created) return 'Draf sudah ada di ruang review. Aku tidak membuat duplikat.';
+  return ['Posternya siap dicek di <#' + result.draft.panel.channelId + '>. **Menunggu persetujuan owner**.',
+    '• Pakai Edit untuk koreksi atau Sertifikat untuk melampirkan gambar.',
+    '• ' + TAG_TIP,
+    '• Owner memilih satu galeri atau pengumuman. Belum ada yang diterbitkan.'].join('\n');
+}
+
 async function handleAppreciationForm(interaction) {
   const key = interaction.customId.split(':')[3];
   if (!canUseAppreciationForm(interaction, 'appreciationform', key)) {
@@ -788,15 +855,10 @@ async function handleAppreciationForm(interaction) {
       ...draft, kind: 'announcement', source: 'discord', createdBy: interaction.user.id,
       externalId: `appreciation:${interaction.id}`,
     });
-    await interaction.editReply({
-      content: result.duplicate
-        ? 'ℹ️ Draft apresiasi ini sudah ada di `bot-settings` dan masih berstatus **Menunggu persetujuan owner**. Aku tidak membuat duplikat.'
-        : result.created ? `Posternya siap dicek di \`bot-settings\`. Statusnya **Menunggu persetujuan owner**.\n• Pakai Edit kalau ada detail yang perlu diganti.\n• Klik Sertifikat untuk melampirkan PNG atau JPG.\n• ${TAG_TIP}\n• Publish mengirim ke pengumuman, bukan otomatis ke Hall of Fame.`
-          : 'Draft dari form ini sudah dibuat. Cek `bot-settings` ya.', allowedMentions: { parse: [] },
-    });
+    await interaction.editReply({ content: reviewNotice(result), allowedMentions: { parse: [] } });
   } catch {
     console.warn('[ops] APPRECIATION_DRAFT_FAILED');
-    await interaction.editReply({ content: 'Draft belum bisa dibuat. Pastikan channel privat `bot-settings` tersedia, lalu coba lagi.', allowedMentions: { parse: [] } });
+    await interaction.editReply({ content: 'Draft belum bisa dibuat. Pastikan ruang review privat tersedia, lalu coba lagi.', allowedMentions: { parse: [] } });
   }
   return true;
 }
@@ -824,13 +886,10 @@ async function handleAppreciationAsk(interaction, action, requester, key) {
       ...buildAppreciationDraft(data), kind: 'announcement', source: 'discord', createdBy: requester,
       externalId: `appreciation-now:${key}`,
     });
-    await interaction.editReply({ content: result.duplicate
-      ? 'ℹ️ Draft apresiasi ini sudah ada di `bot-settings` dan masih berstatus **Menunggu persetujuan owner**. Aku tidak membuat duplikat.'
-      : result.created ? `Posternya siap dicek di \`bot-settings\`. Statusnya **Menunggu persetujuan owner**.\n• Klik Sertifikat kalau ingin menambahkan gambar aslinya.\n• ${TAG_TIP}\n• Publish mengirim ke pengumuman, bukan otomatis ke Hall of Fame.`
-        : 'Draft ini sudah dibuat. Cek `bot-settings` ya.', allowedMentions: { parse: [] } });
+    await interaction.editReply({ content: reviewNotice(result), allowedMentions: { parse: [] } });
   } catch {
     console.warn('[ops] APPRECIATION_DRAFT_FAILED');
-    await interaction.editReply({ content: 'Draft belum bisa dibuat. Pastikan channel privat `bot-settings` tersedia, lalu coba lagi.', allowedMentions: { parse: [] } });
+    await interaction.editReply({ content: 'Draft belum bisa dibuat. Pastikan ruang review privat tersedia, lalu coba lagi.', allowedMentions: { parse: [] } });
   }
   return true;
 }
@@ -924,19 +983,15 @@ async function recoverPublishingDrafts(client) {
     console.error('⚠ Ops recovery ditunda: guild tidak dapat diakses.');
     return;
   }
-  const channel = findAnnouncementsChannel(guild);
-  if (!channel?.messages?.fetch) {
-    console.error('⚠ Ops recovery ditunda: channel announcements tidak dapat dibaca.');
-    return;
-  }
-
-  const permissions = channel.permissionsFor(client.user);
-  if (!permissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory])) {
-    console.warn('[ops] PUBLISH_RECOVERY_HISTORY_UNAVAILABLE');
-    return;
-  }
-
   for (const draft of publishing) {
+    const target = draft.publishTarget;
+    const channel = Object.hasOwn(draft, 'publishTarget')
+      ? validTarget(target) && readAppreciationDraft(draft) && galleryChannel(guild, target.kind, target.channelId)
+      : findAnnouncementsChannel(guild);
+    if (!channel?.messages?.fetch || !channel.permissionsFor?.(client.user)?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory])) {
+      console.warn('[ops] PUBLISH_RECOVERY_HISTORY_UNAVAILABLE');
+      continue;
+    }
     const evidence = await inspectPublishHistory(channel, draft, client.user.id);
     if (evidence.status === 'review') {
       console.warn('[ops] PUBLISH_RECOVERY_REVIEW_REQUIRED');
@@ -1084,6 +1139,7 @@ module.exports = {
   handleTagSelection,
   createDraftPanel,
   findSettingsChannel,
+  findAchievementReview,
   findAnnouncementsChannel,
   getStatus: store.getStatus,
   getAuditHistory: store.getAuditHistory,

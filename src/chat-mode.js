@@ -3,7 +3,7 @@
 // Hengs chat mode (home server). Where Hengs talks, and how a casual message maps to a feature. The classifier only
 // names an intent; fixed guides answer it, so chat never posts news, memes or analyst content and never shows team
 // data outside hasil-scrim.
-const { botCommands } = require('./community-help');
+const { botCommands, isGalleryName } = require('./community-help');
 const { RESULT_CHOICES } = require('./scrim/service');
 
 const INTENTS = Object.freeze(['chat', 'help', 'news', 'memes', 'analis', 'scrim', 'kirim', 'lapor', 'caster', 'event',
@@ -16,7 +16,7 @@ const isChatChannelName = name => ['tanya-hengs', 'bot-commands', 'bot-settings'
 
 // A direct operation request should not disappear behind the friendly wave when a member posts it in the shared
 // bot channel. Casual chat still stays in the dedicated Hengs channel.
-const WAVE_OPERATION_KINDS = new Set(['operation_status', 'operation_questions', 'appreciation_missing', 'ops_draft', 'project_draft', 'event_draft']);
+const WAVE_OPERATION_KINDS = new Set(['operation_status', 'operation_questions', 'appreciation_missing', 'achievement_request', 'achievement_guide', 'ops_draft', 'project_draft', 'event_draft']);
 const isDirectOperationRoute = route => Boolean(route?.handled && WAVE_OPERATION_KINDS.has(route.kind));
 
 const hasTanyaHengs = guild => [...(guild?.channels?.cache?.values?.() || [])].some(c => c?.type === 0 && named(c.name, 'tanya-hengs'));
@@ -25,7 +25,7 @@ const hasTanyaHengs = guild => [...(guild?.channels?.cache?.values?.() || [])].s
 function chatPlacement(channel) {
   const base = channel?.isThread?.() ? channel.parent : channel;
   const name = base?.name;
-  if (named(name, 'hall-of-fame')) return 'silent';
+  if (isGalleryName(name)) return 'silent';
   if (named(name, 'hasil-scrim')) return 'coach';
   if (named(name, 'tanya-hengs') || named(name, 'bot-settings')) return 'chat';
   // bot-commands is shared with other bots (music and the like): Hengs chats there only until its own tanya-hengs exists.

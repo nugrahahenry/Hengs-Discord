@@ -29,22 +29,26 @@ function appreciationAskRow(requesterId, key, canCreate = true) {
 
 // Components under a prompt reply: the ask buttons when details are missing, the form button for a bare request.
 function appreciationRows(route, requesterId) {
+  if (route?.kind === 'achievement_request' && /^\d{17,20}$/.test(requesterId || '')) {
+    return [new ActionRowBuilder().addComponents(new ButtonBuilder()
+      .setCustomId('ops:awardopen:' + requesterId).setLabel('Ajukan prestasi').setStyle(ButtonStyle.Primary))];
+  }
   if (route?.kind === 'appreciation_missing') return appreciationAskRow(requesterId, pending.remember(requesterId, route.data));
   return route?.kind === 'operation_questions' && route.operation === 'appreciation' ? appreciationFormRow(requesterId) : [];
 }
 
-function appreciationModal(requesterId, { data = {}, draft, key } = {}) {
+function appreciationModal(requesterId, { data = {}, draft, key, proposal = false } = {}) {
   const fields = [
-    ['recipient', 'Nama pemain atau tim, tanpa awalan wajib', 80, true, 'Hengs Family, tidak perlu ditambah Tim'],
-    ['achievement', 'Pencapaiannya apa?', 220, true, 'Juara 1 turnamen MLBB'],
-    ['occasion', 'Turnamen atau acara (opsional)', 100, false, 'Kosongkan kalau belum ada nama acara'],
+    ['recipient', 'Nama pemain atau tim', 80, true, 'Hengs Family, tidak perlu ditambah Tim'],
+    ['achievement', 'Juara berapa atau apa pencapaiannya?', 220, true, 'Juara 1 turnamen MLBB'],
+    ['occasion', 'Nama turnamen atau acara (opsional)', 100, false, 'Campus Cup Season 3'],
     ['date', 'Tanggal pencapaian (opsional)', 48, false, '17 Oktober 2026'],
-    ['players', 'Pemain (opsional, maksimal 8)', 480, false, 'Satu nama per baris, misalnya Raka (Sky). Nickname opsional.'],
+    ['players', 'Pemain dan nama game (opsional, maks. 8)', 480, false, 'Satu per baris, misalnya Raka (Sky). Tag Discord dipilih pengelola saat review.'],
   ];
-  return new ModalBuilder().setCustomId(draft
+  return new ModalBuilder().setCustomId(proposal ? 'ops:awardpreview:' + requesterId : draft
     ? `ops:appreciationedit:${requesterId}:${draft.id}:${appreciationRevision(draft)}`
     : `ops:appreciationform:${requesterId}${key ? ':' + key : ''}`)
-    .setTitle(draft ? 'Edit kartu apresiasi' : 'Bikin kartu apresiasi')
+    .setTitle(proposal ? 'Ajukan prestasi' : draft ? 'Edit kartu apresiasi' : 'Bikin kartu apresiasi')
     .addComponents(fields.map(([id, label, max, required, placeholder]) => new ActionRowBuilder()
       .addComponents(new TextInputBuilder().setCustomId(id).setLabel(label)
         .setStyle(id === 'players' ? TextInputStyle.Paragraph : TextInputStyle.Short)

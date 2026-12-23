@@ -163,7 +163,7 @@ async function execute(interaction, {
   }
 
   if (scope.kind === 'home' && subcommand === 'ask' && isHallGallery(interaction.channel)) {
-    await replyPrivate(interaction, `Hall of Fame khusus galeri. Yuk lanjutkan prompt di ${botCommands(interaction.guild)}; tidak ada tindakan yang dijalankan di sini.`);
+    await replyPrivate(interaction, `Channel ini khusus galeri. Yuk lanjut di ${botCommands(interaction.guild)} karena tidak ada tindakan yang dijalankan di sini.`);
     return;
   }
   if (!agent) throw new Error('HENGS_DEPENDENCY_MISSING');
@@ -321,10 +321,10 @@ async function execute(interaction, {
             createdBy: interaction.user.id,
             externalId: `${promptRoute.kind === 'project_draft' ? 'prompt-project' : 'prompt-ops'}:${interaction.id}`,
           });
-          const settingsChannel = opsHub.findSettingsChannel(interaction.guild);
+          const settingsChannel = promptRoute.preparedDraft ? opsHub.findAchievementReview?.(interaction.guild) : opsHub.findSettingsChannel(interaction.guild);
           await interaction.editReply({
             content: result.duplicate
-              ? 'ℹ️ Draft apresiasi ini sudah ada di `bot-settings` dan masih berstatus **Menunggu persetujuan owner**. Aku tidak membuat duplikat.'
+              ? 'ℹ️ Draft apresiasi ini sudah ada di ruang review dan masih berstatus **Menunggu persetujuan owner**. Aku tidak membuat duplikat.'
               : result.created
               ? (promptRoute.kind === 'project_draft'
                 ? `🧭 Rencana tugas **${result.draft.title}** sudah masuk ke ${settingsChannel || '`bot-settings`'}. Review dulu, lalu owner menentukan langkah berikutnya.`

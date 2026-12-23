@@ -640,6 +640,14 @@ function applyFocusAction({ route, state } = {}) {
 }
 
 function resolvePrompt({ prompt, scopeKind, actor, guild, privateReply = false, personalPending = false, communityDraft = null } = {}) {
+  if (scopeKind === 'home') {
+    const intent = require('./ops/appreciation').appreciationIntent(prompt);
+    if (intent === 'guide') return { handled: true, kind: 'achievement_guide', content: require('./community-help').hallGuide(guild) };
+    if (intent === 'start' && !isEditor({ user: actor?.user || actor?.author, member: actor?.member })) {
+      return { handled: true, kind: 'achievement_request',
+        content: '🏅 Klik **Ajukan prestasi** untuk mengisi formulir privat. Cek pratinjau dulu, lalu kirim ke pengelola. Nama game dan tag opsional. Hanya owner yang bisa menerbitkan.' };
+    }
+  }
   if (parseShare(prompt)) return { handled: true, kind: 'community_share_private', content: SHARE_GUIDE };
   if (isNewsIntent(prompt)) return { handled: true, kind: 'news_private', content: 'Hengs News punya preview dan jadwal harian. Pengelola server dapat mengaturnya lewat `/hengs ask`, misalnya `atur berita teknologi AI ke #hengs-news`. Belum ada berita yang dikirim dari pesan ini.' };
   const result = classifyPrompt(prompt);

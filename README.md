@@ -2,7 +2,9 @@
 
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.106.0. Adaptive persona membedakan obrolan santai, serius, dan koreksi singkat tanpa membawa candaan lama ke topik sensitif.** · Untuk permintaan yang belum pasti seperti `@Hengs Bot sini merapat ke voice bareng kita`, Hengs bisa tanya dulu. Balas `join vc` atau `keluar vc` untuk menjalankan perintah. Di server utama, editor juga bisa bilang `@Hengs Bot bantu abadikan kemenangan squad kita`, lalu reply pertanyaan kartu dengan `revisi daftar pemain` atau `ralat nama tim jadi Orion`. Tiap giliran tetap perlu mention atau reply. Tebakan lokal tidak pernah menyambungkan VC atau menerbitkan kartu.
+**Hengs Discord v1.107.0** · Di server utama, coba `@Hengs Bot pengen upload achievement` di `tanya-hengs`. Isi formulir, cek pratinjau privat, lalu kirim ke pengelola. Owner memilih satu tujuan publikasi. Lihat [panduan prestasi](#sertifikat-di-kartu-apresiasi).
+
+Hengs menyesuaikan nada untuk obrolan santai, serius, dan koreksi pendek. Untuk permintaan seperti `@Hengs Bot sini merapat ke voice bareng kita`, Hengs bisa tanya dulu. Balas `join vc` atau `keluar vc` untuk menjalankan perintah. Tiap giliran perlu mention atau reply. Tebakan lokal tidak pernah menyambungkan VC atau menerbitkan kartu.
 
 Jalankan `npm run semantic:eval` untuk membandingkan aturan VC dan apresiasi dengan usulan model lokal dari contoh sintetis. Untuk mencoba satu kalimat buatan, jalankan `npm run semantic:eval -- --probe`, ketik kalimat tanpa mention dan tekan Enter. Gunakan `--same-vc` sebagai pengganti `--probe` untuk simulasi saat Hengs sudah di VC. Hasil `suggestion` hanya perkiraan. Tidak ada audio, koneksi Discord, pembuatan draf, atau publikasi.
 
@@ -181,10 +183,10 @@ opens a prefilled form and refuses stale revisions. Review remains private befor
 publication. The poster plus an unchanged organizer certificate were
 verified in the bot test channel during the earlier supervised publication. v1.84.0 adds reusable certificate
 intake locally. Its native upload and delivery have offline tests, not yet live Discord acceptance.
-The home server now has a Hall of Fame under Community, with the first owner-approved
-poster and original certificate published. Members can react and discuss in public threads;
-main-channel posting is limited to Hengs and administrators. Reusable Ops destination selection
-has not changed: this publication was supervised, not automatic routing of future drafts.
+The home server has two galleries under 🏅 Honors & Achievements. 🏆 Hengs Hall of Fame
+keeps the original channel and its team history. 🌟 Member Achievements hosts other member
+milestones and Discord system updates. The custom Hengs welcome card stays in welcome.
+The server layout is independent of the bot release. Guided submissions require v1.107.0.
 
 Selective Canox memory is available only to the configured owner through ephemeral `/hengs ask`
 in the home guild. `ingat: ...` opens a preview, `oke simpan ingatan` confirms it, and
@@ -564,13 +566,13 @@ Tidak perlu mendaftarkan slash command baru.
 
 ### Sertifikat di kartu apresiasi
 
-1. Di bot-commands, mention Hengs dan tulis `bikin kartu apresiasi`.
-2. Klik **Isi kartu apresiasi**. Isi nama, pencapaian, dan detail yang sudah diketahui. Pemain satu per baris.
-3. Buka preview di bot-settings, lalu klik **Sertifikat**. Pilih satu PNG atau JPG, maksimal 8 MiB,
+1. Mention Hengs di `tanya-hengs` dengan `mau upload achievement` atau gunakan `/hengs ask` untuk respons privat.
+2. Anggota memilih **Ajukan prestasi**, mengisi nama pemain atau tim, hasil, turnamen dan tanggal, lalu mengecek pratinjau sebelum **Kirim ke pengelola**. Satu pemain per baris, maksimal delapan. Nama game opsional, misalnya `Raka (Sky)`. Jangan ketik mention atau tautan di formulir. Pratinjau kedaluwarsa dalam lima menit.
+3. Owner atau editor bisa memilih **Isi kartu apresiasi** atau membalas pertanyaan satu per satu di ruang bot. Jawaban chat terlihat di channel. Balas `lewati` untuk detail opsional atau `batal` untuk berhenti. Di panel privat `achievement-review`, klik **Sertifikat**. Pilih satu PNG atau JPG, maksimal 8 MiB,
    8 juta piksel, dan 8192 piksel per sisi. Sertifikat tetap opsional. PDF, GIF dan SVG belum didukung.
 4. Cek gambar asli melalui tautan pada preview. Gunakan **Ganti sertifikat** atau **Lepas sertifikat** bila perlu.
-5. Owner menekan **Publish Now** atau menjadwalkannya setelah review. Poster dan sertifikat menjadi dua gambar
-   terpisah. Tujuannya tetap channel pengumuman, belum otomatis ke Hall of Fame.
+5. **Tag anggota** opsional. Pilih akun saat review. Hanya akun yang dipilih bisa menerima notifikasi saat owner menerbitkan.
+6. Owner memilih **Hengs Hall of Fame** untuk tim Hengs atau **Member Achievements** untuk prestasi anggota lain. Tombol pengumuman dan jadwal tetap menuju channel pengumuman. Satu draf hanya diterbitkan sekali.
 
 Gambar tidak diedit atau dibaca oleh AI. Hengs tidak menganggap unggahan sebagai bukti yang sudah diverifikasi.
 Ruang review harus privat. Mengedit detail kartu menghapus kaitan sertifikat, jadi pasang lagi setelah cocok.

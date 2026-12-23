@@ -91,10 +91,34 @@ function missingQuestion(data, missing) {
     'Status: detail awal ini hanya diingat sementara selama 5 menit. Draft belum dibuat.',
     'Klik **Lengkapi detail** untuk mengisi sisanya. Nama dan pencapaian sudah kuisi.',
     'Kalau belum tahu, pilih **Bikin sekarang**. Nanti masih bisa diedit.', '',
-    '• Sertifikat bisa ditambahkan dari preview di bot-settings.', `• ${TAG_TIP}`].join('\n');
+    '• Sertifikat bisa ditambahkan dari preview di ruang review.', `• ${TAG_TIP}`].join('\n');
+}
+
+// These short requests can only open a form. Never parse a destination or a
+// publication decision from prose, and leave unrelated certificate uploads alone.
+const INTRO = /^(?:hengs[,!]? )?(?:(?:gw|gue|gua|aku|saya|kita|kami) )?(?:(?:mau|pengen|pingin|ingin|tolong|bantu|bantuin) ){0,2}/i;
+const REQUEST = /^(?:upload|unggah|masuk{1,2}in|masukkan|nambahin|tambah(?:kan|in)?|ajukan|kirim|submit|share|bagikan|daftar(?:kan|in)?) (?:kartu )?/i;
+const DESTINATION = / (?:ke|di) (?:hengs )?(?:hall *of *fame|member achievements)(?: hengs)?$/i;
+
+function appreciationIntent(text) {
+  const value = String(text || '').trim().replace(/\s+/g, ' ');
+  if (!value || value.length > 240) return null;
+  const request = value.replace(INTRO, '').replace(/(?: (?:dong|nih|ya))?[!.]*$/i, '');
+  if (REQUEST.test(request)) {
+    const subject = request.replace(REQUEST, '').replace(DESTINATION, '')
+      .replace(/(?: (?:gw|gue|gua|aku|saya|kita|kami|tim(?:ku)?|ini)){1,2}$/i, '');
+    if (/^(?:achievement|prestasi|pencapaian|apresiasi)$/i.test(subject)
+      || /^(?:sertifikat|certificate) (?:juara(?: \d{1,3})?|turnamen|kemenangan|prestasi)$/i.test(subject)
+      || (/^(?:sertifikat|certificate)$/i.test(subject) && DESTINATION.test(request))) return 'start';
+  }
+  if (/^!halloffame\b/i.test(value)
+    || (/^(?:gimana|bagaimana|cara(?:nya)?|di mana|dimana|bisa|boleh|apa (?:command|perintah))\b/i.test(value)
+      && /\b(?:hall\s*of\s*fame|member achievements|(?:upload|masuk{1,2}in|ajukan|kirim|tambah(?:in)?) (?:achievement|prestasi|pencapaian))\b/i.test(value))) return 'guide';
+  return null;
 }
 
 function parseAppreciationPrompt(prompt) {
+  if (appreciationIntent(prompt) === 'start') return { kind: 'operation_questions', operation: 'appreciation' };
   const match = prompt.match(/^(?:tolong\s+)?(?:buat(?:kan)?|bikin(?:in|kan)?|siapkan|susun)\s+(?:(?:draft|kartu|pengumuman)\s+)?(?:apresiasi|achievement|hall\s+of\s+fame)\b\s*(.*)$/i);
   if (!match) return null;
   const question = { kind: 'operation_questions', operation: 'appreciation' };
@@ -127,4 +151,4 @@ function parseAppreciationPrompt(prompt) {
 }
 
 module.exports = { formatAppreciation, buildAppreciationDraft, isAppreciationDraft, parseAppreciationPrompt, readAppreciationDraft,
-  validateAppreciation, missingDetails, TAG_TIP };
+  validateAppreciation, missingDetails, appreciationIntent, TAG_TIP };

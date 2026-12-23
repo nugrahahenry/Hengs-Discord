@@ -1,6 +1,26 @@
 # Hengs Discord Bot - Handoff
 
-Updated: 2026-12-17
+Updated: 2026-12-24
+
+## Hengs Discord v1.107.0 - guided achievements
+
+- Checkpoint `feat(assistant): Hengs Discord v1.107.0 - guide achievement submissions and separate galleries`.
+- Candidate only. The current Discord process remains v1.106.0 at `75cefbd9ee3a`,
+  CONNECTED, OK, fresh heartbeat, zero restarts. No command registration or bot deployment.
+- Home layout was updated independently with owner approval. The existing channel and ACLs
+  were preserved for the team gallery. The second gallery receives member milestones and
+  system notifications. Welcome cards still target welcome. Private review is in Bot Center.
+  One supervised team publication was read back with five exact account mentions, verified
+  poster and certificate bytes, one team copy and zero member copies. Do not republish it.
+- See `docs/COMMUNITY-OPERATIONS.md` for the owner-only targets, private intake limits,
+  permissions and recovery. Resolve in-flight gallery claims before downgrading. Canox and
+  WhatsApp are unchanged. No personal roster, server identifiers or attachments in Git.
+- Node 22 focused checks passed 87/87. Full suite passed 1260 with one host junction skip,
+  zero failures. The skipped junction case passed in isolation outside the sandbox.
+  Offline semantic evaluation had 20/20 positives and negatives, 5/6 regression and 8/10
+  holdout matches with no wrong intent. The new explicit routes have independent tests.
+- Next after deployment approval, try a member preview and cancellation, an owner chat
+  correction and a private certificate upload. Stop before publication in a dry run.
 
 ## Hengs Discord v1.106.0 - adaptive persona
 

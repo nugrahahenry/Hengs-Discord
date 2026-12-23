@@ -1,5 +1,29 @@
 # Hengs Community Operations Dashboard
 
+## Hengs Discord v1.107.0 | 2026-12-24
+
+The live home layout separates 🏆・hengs-hall-of-fame and 🌟・member-achievements
+under 🏅 Honors & Achievements. Existing team history stays in the renamed channel.
+Discord system notices now target Member Achievements. Hengs uses its own welcome
+configuration. The original notification switches and bot-settings permissions remain in place.
+
+The following workflow needs v1.107.0. A home member can mention Hengs with
+`mau upload achievement` or use a private ask. A private five-field form and one-use
+preview precede any transfer to reviewers. One open proposal per member, at most 30
+open member proposals. Previews and cooldowns are in process for five minutes.
+No certificate or tag is inferred from user text. Editors use the existing picker or upload.
+The dedicated 🔒・achievement-review room shares the configured bot-settings category.
+Keep it private to the owner and bot. Server administrators have their normal access.
+Multiple rooms or unsafe permissions block intake. If absent, only a configured private
+bot-settings channel passing the same certificate ACL can receive cards.
+
+Only the owner publishes a pending card through the current private panel. The two gallery
+buttons are immediate. Other announcements and schedules retain their existing destination.
+If a gallery send is uncertain, inspect the recorded destination for the bot's draft marker.
+Never resend on an ambiguous receipt. During publishing, the atomic Ops draft can carry
+an optional v1 publishTarget with kind and exact channelId. Absence means legacy announcements.
+Resolve all active gallery claims before downgrading. Earlier versions only inspect announcements.
+
 ## Kartu apresiasi v1.61.0 (cloud-live, 2026-10-17)
 
 Deployment dan dua heartbeat sehat sudah lulus. Form/picker memiliki tes offline;

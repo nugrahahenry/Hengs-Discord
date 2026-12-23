@@ -5,6 +5,14 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.107.0] - 2026-12-24
+
+### Hengs Discord v1.107.0
+
+- Mention singkat dan `/hengs ask` membuka formulir prestasi di server utama. Anggota bisa mengedit, membatalkan, atau mengajukan pratinjau privat. Owner dan editor juga bisa mengisi lewat reply bertahap.
+- Dua tujuan baru di panel owner untuk Hengs Hall of Fame dan Member Achievements. Pilihan tag, sertifikat, dan revisi tetap diperiksa. Jadwal tetap menuju pengumuman.
+- Pemulihan kiriman galeri memeriksa channel yang dipilih. Target yang hilang, ganda, atau berubah menahan pengiriman untuk review.
+
 ## [1.106.0] - 2026-12-17
 
 - Hengs Discord menambahkan persona adaptif lokal untuk membaca nada, koreksi, dan follow-up pendek tanpa menyalin isi chat lain.

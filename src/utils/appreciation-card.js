@@ -127,7 +127,7 @@ function layoutRoster(ctx, players, startY) {
   return { rows, blocks, bottom: rows.at(-1).bottom };
 }
 
-function layoutCard(ctx, content, demo) {
+function layoutCard(ctx, content, demo, gallery) {
   const blocks = [];
   const add = (value, options) => {
     const block = textBlock(ctx, value, options);
@@ -164,16 +164,17 @@ function layoutCard(ctx, content, demo) {
   const roster = layoutRoster(ctx, content.players, y + 44);
   if (roster.rows.length) { blocks.push(...roster.blocks); y = roster.bottom + 20; }
   const height = Math.max(SIZE.height, y + 90);
-  add(demo ? 'DEMO / HENGS HALL OF FAME' : 'HENGS HALL OF FAME', { y: height - 63, size: 27, color: P.ice });
+  const footer = gallery === 'members' ? 'MEMBER ACHIEVEMENTS' : gallery === 'hengs' || demo ? 'HENGS HALL OF FAME' : 'ACHIEVEMENTS';
+  add(demo ? 'DEMO / ' + footer : footer, { y: height - 63, size: 27, color: P.ice });
   return { blocks, metadata, roster: roster.rows, height };
 }
 
-async function renderAppreciationCard(input, { demo = false } = {}) {
+async function renderAppreciationCard(input, { demo = false, gallery } = {}) {
   const content = cardContent(input);
   const art = await loadArtwork();
   const { createCanvas } = require('@napi-rs/canvas');
   const canvas = createCanvas(SIZE.width, SIZE.height);
-  const layout = layoutCard(canvas.getContext('2d'), content, demo);
+  const layout = layoutCard(canvas.getContext('2d'), content, demo, gallery);
   if (layout.height > 3600) throw new Error('APPRECIATION_LAYOUT_LIMIT');
   canvas.height = layout.height;
   const ctx = canvas.getContext('2d');

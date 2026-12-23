@@ -36,11 +36,13 @@ function fixture() {
   const sent = [];
   const edits = [];
   const panel = { id: 'panel', edit: async payload => edits.push(payload), delete: async () => {} };
-  const settings = { id: 'settings', name: 'bot-settings', isTextBased: () => true,
+  const settings = { id: 'settings', name: 'bot-settings', guildId: HOME, type: 0, isTextBased: () => true,
+    permissionsFor: () => ({ has: () => false }), permissionOverwrites: { cache: new Map() },
     send: async payload => { sent.push({ destination: 'private', payload }); return panel; }, messages: { fetch: async () => panel } };
   const announcements = { id: 'announcements', isTextBased: () => true,
     send: async payload => { sent.push({ destination: 'public', payload }); return { id: 'posted' }; } };
-  const guild = { channels: { cache: new Collection([[settings.id, settings], [announcements.id, announcements]]), fetch: async () => null } };
+  const guild = { id: HOME, roles: { everyone: { id: HOME } },
+    channels: { cache: new Collection([[settings.id, settings], [announcements.id, announcements]]), fetch: async () => null } };
   const interaction = { id: 'form-1', customId: `ops:appreciationform:${OWNER}`, user: { id: OWNER }, guildId: HOME, guild,
     isModalSubmit: () => true, isButton: () => true, fields: { getTextInputValue: key => data[key] || '' },
     reply: async payload => { interaction.replyPayload = payload; },
@@ -355,14 +357,14 @@ test('Markdown-like user text remains literal in both card and embed', async () 
   const payload = await draftPayload(draft, { publicView: true });
   assert.match(payload.embeds[0].data.description, /\\~\\~Juara 1\\~\\~/);
   assert.match(payload.embeds[0].data.title, /\\\*Orion\\\*/);
-  assert.deepEqual(payload.files[0].attachment, await renderAppreciationCard(readAppreciationDraft(draft)));
+  assert.ok(payload.files[0].attachment.equals(await renderAppreciationCard(readAppreciationDraft(draft))));
 });
 
 test('private and public payloads share exact graphic, full text and recovery ID with mentions off', async () => {
   const draft = { ...template, id: 'abcdef1234567890', status: 'pending', createdAt: new Date().toISOString() };
   const privatePayload = await draftPayload(draft);
   const publicPayload = await draftPayload(draft, { publicView: true });
-  assert.deepEqual(privatePayload.files[0].attachment, publicPayload.files[0].attachment);
+  assert.ok(privatePayload.files[0].attachment.equals(publicPayload.files[0].attachment));
   assert.equal(publicPayload.embeds[0].data.description, formatAppreciation(readAppreciationDraft(template)));
   assert.match(publicPayload.embeds[0].data.footer.text, /Draft ID: abcdef1234567890/);
   assert.deepEqual(publicPayload.allowedMentions, { parse: [] });
@@ -478,7 +480,7 @@ test('scheduled publication retains graphic and exactly-once claims', async t =>
   const client = { guilds: { fetch: async () => interaction.guild } };
   await Promise.all([processDueSchedules(client), processDueSchedules(client)]);
   assert.equal(sent.length, 1);
-  assert.deepEqual(sent[0].payload.files[0].attachment, await renderAppreciationCard(data));
+  assert.ok(sent[0].payload.files[0].attachment.equals(await renderAppreciationCard(data)));
   assert.equal(store.getDraft(draft.id).status, 'published');
 });
 

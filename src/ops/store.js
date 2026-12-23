@@ -151,7 +151,7 @@ function removeDraft(id) {
 
 // Sinkron dan atomik pada satu proses Node: hanya klik pertama yang dapat mengubah
 // pending -> publishing sebelum operasi network dimulai.
-function claimPublish(id, userId, { allowScheduled = false } = {}) {
+function claimPublish(id, userId, { allowScheduled = false, target, revision } = {}) {
   const state = readState();
   const draft = state.drafts.find(item => item.id === id);
   if (
@@ -159,6 +159,13 @@ function claimPublish(id, userId, { allowScheduled = false } = {}) {
     || (draft.status !== 'pending' && !(allowScheduled && draft.status === 'scheduled'))
   ) {
     return null;
+  }
+  if (Object.hasOwn(draft, 'publishTarget')) return null;
+  if (target !== undefined) {
+    if (draft.status !== 'pending' || !require('./achievement-gallery').validTarget(target)
+      || !require('./appreciation').readAppreciationDraft(draft)
+      || require('./appreciation-form').appreciationRevision(draft) !== revision) return null;
+    draft.publishTarget = { version: 1, kind: target.kind, channelId: target.channelId };
   }
   draft.publishOriginStatus = draft.status;
   draft.status = 'publishing';
@@ -178,6 +185,7 @@ function releasePublish(id) {
   draft.actionStartedAt = null;
   draft.actionBy = null;
   draft.publishOriginStatus = null;
+  delete draft.publishTarget;
   writeState(state);
   return draft;
 }
@@ -194,6 +202,7 @@ function recoverPublishing(id, userId = 'system', reason = 'publish_recovered') 
   draft.actionStartedAt = null;
   draft.actionBy = null;
   draft.publishOriginStatus = null;
+  delete draft.publishTarget;
   appendAudit(state, draft.id, reason, userId);
   writeState(state);
   return draft;
@@ -436,6 +445,9 @@ function finalizeDraft(id, status, userId, publication = null) {
     ? draft?.status === 'publishing'
     : ['pending', 'scheduled'].includes(draft?.status);
   if (!draft || !validStatus) return null;
+  if (Object.hasOwn(draft, 'publishTarget') && (!require('./achievement-gallery').validTarget(draft.publishTarget)
+    || draft.publishTarget.channelId !== publication?.channelId || !publication.messageId)) return null;
+  delete draft.publishTarget;
 
   draft.status = status;
   draft.finalizedAt = new Date().toISOString();

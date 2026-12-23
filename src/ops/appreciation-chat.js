@@ -18,10 +18,10 @@ function claim(id, now) {
 
 const questions = {
   recipient: 'Siapa yang mau diapresiasi? Tulis nama orang atau timnya aja.',
-  achievement: 'Apa pencapaiannya? Misalnya “Juara 2 MLBB”.',
-  occasion: 'Nama turnamennya apa?',
+  achievement: 'Juara berapa atau apa pencapaiannya? Misalnya “Juara 2 MLBB”.',
+  occasion: 'Nama turnamennya apa? Kalau belum tahu, balas “lewati”.',
   date: 'Kapan menangnya? Contoh 14 November 2026.',
-  players: 'Siapa aja pemainnya? Pisahkan dengan koma atau baris baru. Maksimal 8 orang.',
+  players: 'Siapa aja pemainnya? Maksimal 8, satu per baris. Nama game opsional, misalnya Raka (Sky). Tag Discord bisa dipilih saat review.',
 };
 const labels = { recipient: 'Penerima', achievement: 'Pencapaian', occasion: 'Momen', date: 'Tanggal', players: 'Pemain' };
 const correction = /^(?:(?:tolong|coba|mau|eh)[, ]+)*(?:ralat|revisi|betulkan|perbaiki|ubah|koreksi|ganti)\s+/i;
@@ -32,10 +32,10 @@ const fields = [
   ['date', /^(?:tanggal|tgl)(?:nya)?\b/i],
   ['players', /^(?:(?:daftar |susunan )?pemain|anggota|roster)(?:nya)?\b/i],
 ];
-function nextField(data) {
+function nextField(data, skipped = []) {
   if (!data.recipient) return 'recipient';
   if (!data.achievement) return 'achievement';
-  return missingDetails(data)[0];
+  return missingDetails(data).find(key => !skipped.includes(key));
 }
 
 // Never let a loose mention fill a blank with unrelated chat. Bare answers require
@@ -47,7 +47,8 @@ function update(data, input, directReply, requested) {
   if (correction.test(input) && !named && !/^juara\s+\d/i.test(text)) return null;
   const field = named?.[0] || (/^juara\s+\d/i.test(text) ? 'achievement' : directReply && (requested || nextField(data)));
   if (!field) return null;
-  const value = named ? text.replace(named[1], '').replace(/^\s*(?::|jadi\b|menjadi\b|ke\b)?\s*/i, '') : text;
+  let value = named ? text.replace(named[1], '').replace(/^\s*(?::|jadi\b|menjadi\b|ke\b)?\s*/i, '') : text;
+  if (directReply && field === 'achievement' && /^[1-9]\d{0,2}$/.test(value)) value = 'Juara ' + value;
   if (/^(?:jangan|bukan|kalau|gak jadi|nggak jadi|belum tahu)\b/i.test(value)) return null;
   if (!value) throw new Error('APPRECIATION_INVALID');
   const partial = { ...data, [field]: value };
@@ -59,12 +60,14 @@ const noPing = { parse: [], repliedUser: false };
 async function ask(msg, scope, data, now) {
   claim(msg.id, now);
   const key = pending.remember(scope.requesterId, data, now, scope);
-  const field = scope.requested || nextField(data);
+  const field = scope.requested || nextField(data, scope.skipped);
+  scope.requested = field;
   const summary = Object.entries(data).map(([k, v]) => '• ' + labels[k] + ' ' + escapeMarkdown(v.replace(/; /g, ', ')));
   const content = ['🏆 **Kartu apresiasi**', ...summary, '',
-    field ? questions[field] : 'Detailnya sudah lengkap. Cek dulu sebelum bikin draf ya.',
+    field ? questions[field] : 'Cek detailnya dulu. Klik **Bikin sekarang** untuk membuat draf.',
+    ['date', 'players'].includes(field) ? 'Opsional. Balas “lewati” kalau mau dikosongkan.' : '',
     'Reply di sini untuk melengkapi atau mengoreksi. Ketik “batal” untuk berhenti.',
-    'Sesi 5 menit. Draf masuk ke bot-settings, belum diumumkan.'].join('\n');
+    'Sesi 5 menit. Draf masuk ke ruang review prestasi, belum diumumkan.'].join('\n');
   try {
     const result = await msg.reply({ content: content.length <= 2000 ? content : 'Detail panjang. Cek semuanya lewat tombol Lengkapi detail sebelum bikin draf.', allowedMentions: noPing,
       components: appreciationAskRow(scope.requesterId, key, Boolean(data.recipient && data.achievement)) });
@@ -142,6 +145,11 @@ async function handle(msg, botId, route = null, now = Date.now()) {
     return true;
   }
   if (!previous.scope.promptId) return false;
+  const continued = { ...scope, expires: previous.expires, skipped: previous.scope.skipped || [] };
+  if (/^(?:lewati|skip)[.!]?$/i.test(text)) {
+    if (!direct || !['occasion', 'date', 'players'].includes(previous.scope.requested)) return true;
+    return ask(msg, { ...continued, skipped: [...continued.skipped, previous.scope.requested] }, previous.data, now);
+  }
   // A request to correct a field isn't an answer to the previous question.
   // Keep the original expiry. Only a reply to this new prompt can fill it bare.
   if (direct && correction.test(text)
@@ -154,7 +162,7 @@ async function handle(msg, botId, route = null, now = Date.now()) {
         ['recipient', /\b(?:nama tim|skuad|nama penerima)\b/i],
         ['date', /\btanggal\b/i], ['achievement', /\bgelar\b/i],
       ].filter(([, pattern]) => pattern.test(text));
-      if (matches.length === 1) return ask(msg, { ...scope, expires: previous.expires,
+      if (matches.length === 1) return ask(msg, { ...continued,
         requested: matches[0][0] }, previous.data, now);
     }
     if (hint) {
@@ -165,13 +173,13 @@ async function handle(msg, botId, route = null, now = Date.now()) {
     }
   }
   let data;
-  try { data = update(previous.data, text, direct, previous.scope.requested); }
+  try { data = update(previous.data, text, direct && Boolean(previous.scope.requested), previous.scope.requested); }
   catch {
     await msg.reply({ content: 'Detail belum berubah. Pakai nama biasa tanpa mention atau link. Coba lagi di pertanyaan tadi ya.', allowedMentions: noPing });
     return true;
   }
   if (!data) return false;
-  return ask(msg, { ...scope, expires: previous.expires }, data, now);
+  return ask(msg, continued, data, now);
 }
 
 module.exports = { handle, answersQuestion, offer };

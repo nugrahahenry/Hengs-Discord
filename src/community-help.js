@@ -13,17 +13,21 @@ function botCommands(guild) {
   return '`tanya-hengs`';
 }
 
+function isGalleryName(name) {
+  return ['hall-of-fame', 'hengs-hall-of-fame', 'member-achievements'].includes(slugOf(name));
+}
+
 function isHallGallery(channel) {
-  return channel?.type === 0 && slugOf(channel.name) === 'hall-of-fame';
+  const base = channel?.isThread?.() ? channel.parent : channel;
+  return base?.type === 0 && isGalleryName(base.name);
 }
 
 function hallGuide(guild) {
   return [
-    '🏆 **Hall of Fame: tempat merayakan pencapaian kalian**',
-    'Channel ini khusus galeri, bukan tempat mengetik prompt ke Hengs. Reaksi dan cerita pertandingan boleh di thread postingannya.',
-    `Mau minta kartu apresiasi? Ke ${botCommands(guild)}, mention Hengs, lalu tulis siapa/timnya, pencapaian, nama acara, tanggal, dan pemain (satu orang per baris; nickname opsional).`,
-    'Contoh: "Hengs, bantu bikin kartu apresiasi timku yang juara turnamen." Sertifikat asli boleh disertakan untuk direview pengelola.',
-    'Owner/editor menyiapkan draft, owner memutuskan publikasinya. Tag anggota opsional: pilih akun Discord di panel review kalau ingin mereka diberi tahu saat Publish. Tanpa tag juga boleh.',
+    '🏆 **Hengs Hall of Fame** untuk tim Hengs.\n🌟 **Member Achievements** untuk prestasi anggota di luar tim Hengs.',
+    `Keduanya khusus galeri. Di ${botCommands(guild)}, ketik **@Hengs Bot pengen upload achievement** atau gunakan **/hengs ask** dengan kalimat yang sama.`,
+    'Isi nama, hasil, turnamen dan tanggal di formulir. Tulis satu pemain per baris, misalnya Raka (Sky). Nickname opsional.',
+    'Pengelola bisa menambahkan sertifikat dan tag Discord saat review. Hanya owner yang menerbitkan ke satu tujuan.',
   ].join('\n\n');
 }
 
@@ -42,7 +46,7 @@ function buildCommunityHelp({ home = false, manager = false, editor = false, gui
     ...(home ? ['', '**Catatan scrim**',
       `Khusus role Hengs Family, di ${botCommands(guild)}: \`/scrim hasil\` tiap game. \`/scrim rekap\` buat rekap tim, \`/scrim statku\` kirim statistikmu lewat DM. Salah catat? \`/scrim hapus\`. Ngobrol sama coach: mention Hengs di hasil-scrim, atau \`/scrim tanya\` (privat). Target tim: \`/scrim target\`.`] : []),
     ...(home ? ['', '**Punya pencapaian?**',
-      `Minta kartu di ${botCommands(guild)}, bukan di Hall of Fame. Sertakan tim, hasil, acara, tanggal, dan satu pemain per baris. Tag opsional.`] : []),
+      `Ketik “@Hengs Bot mau upload achievement” di ${botCommands(guild)}, bukan di Hall of Fame. Isi form, lalu cek dulu. Tag opsional.`] : []),
     '', '**Tombol bantuanmu**',
     '• `/hengs reset`: hapus konteks percakapanmu, bukan catatan tersimpan.',
     '• `/hengs privacy`: lihat penggunaan data. Jangan kirim password atau OTP.',
@@ -53,8 +57,8 @@ function buildCommunityHelp({ home = false, manager = false, editor = false, gui
       '• News terpisah: `atur berita 2 berita 1 meme ke #hengs-news, meme ke #hengs-memes`. Preview dulu; jeda otomatis minimal satu jam.'] : []),
     ...(home && manager ? ['• Rancang struktur server, preview opsi lalu konfirmasi. Contoh: "rancang server gaming".',
       '• Fitur privat: "ingatkan aku besok jam 7 pagi", "catat ...", "fokus belajar", atau "ubah welcome" lewat `/hengs ask`.'] : []),
-    ...(home && editor ? ['• "Bikin kartu apresiasi" membuka form. Review di `bot-settings`; pilih Tag anggota atau Tanpa tag. Owner yang Publish/Jadwalkan.'] : []));
+    ...(home && editor ? ['• "Bikin kartu apresiasi" membuka form. Di ruang review, pilih Tag anggota atau Tanpa tag. Owner memilih tujuan.'] : []));
   return lines.join('\n');
 }
 
-module.exports = { botCommands, isHallGallery, hallGuide, buildCommunityHelp };
+module.exports = { botCommands, isGalleryName, isHallGallery, hallGuide, buildCommunityHelp };

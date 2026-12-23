@@ -136,7 +136,7 @@ newsService = createNewsService({ guildAccess, editArticles: createNewsEditor({ 
 // answers from Hengs' own numbers; without a Groq client the templates stay.
 const esportsService = createEsportsService({ guildAccess, reportFailure,
   commentator: createCommentator({ complete: createCasterCompletion({ client: agent.groq, model: process.env.GROQ_MODEL || 'openai/gpt-oss-120b' }) }),
-  // Liga Tebak champions: an appreciation draft in bot-settings for the owner to review (same form as any appreciation).
+  // Liga Tebak champions: an appreciation draft in the review room for the owner to review (same form as any appreciation).
   draftAppreciation: (guild, data, externalId) => opsHub.createDraftPanel(guild, {
     ...require('./ops/appreciation').buildAppreciationDraft(data), kind: 'announcement', source: 'discord',
     createdBy: client.user?.id || null, externalId }),
@@ -657,11 +657,11 @@ client.on(Events.MessageCreate, async (msg) => {
           });
           await msg.reply({
             content: result.duplicate
-              ? `ℹ️ Draft apresiasi ini sudah ada di \`bot-settings\` dan masih berstatus **Menunggu persetujuan owner**. Aku tidak membuat duplikat.`
+              ? `ℹ️ Draft apresiasi ini sudah ada di ruang review dan masih berstatus **Menunggu persetujuan owner**. Aku tidak membuat duplikat.`
               : result.created
               ? (promptRoute.kind === 'project_draft'
                 ? 'Rencana tugas proyek privat sudah masuk ke `bot-settings`. Review di sana, lalu owner yang menentukan langkah berikutnya.'
-                : `Draft pengumuman privat sudah masuk ke \`bot-settings\`. Review di sana, lalu owner yang memutuskan publish atau jadwal.${
+                : `Draf privat sudah masuk ke ${promptRoute.preparedDraft ? "ruang review prestasi" : "\`bot-settings\`"}. Owner yang memilih tujuan publikasi.${
                   promptRoute.preparedDraft ? ` ${require('./ops/appreciation').TAG_TIP}` : ''}`)
               : 'ℹ️ Draft dari prompt ini sudah pernah dibuat.',
             allowedMentions: { parse: [] },
@@ -998,8 +998,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (await opsHub.handleTagSelection(interaction)) return;
       if (interaction.isButton()) await opsHub.handleButton(interaction, { agent });
       else await opsHub.handleModal(interaction);
-    } catch (err) {
-      console.error('❌ Ops Hub interaction error:', err);
+    } catch {
+      console.error('[ops] INTERACTION_FAILED');
       if (interaction.deferred || interaction.replied) {
         await interaction.followUp({ content: '❌ Aksi Ops Hub gagal dijalankan.', ephemeral: true }).catch(() => {});
       } else {
