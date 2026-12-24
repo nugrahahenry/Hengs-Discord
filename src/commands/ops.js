@@ -1,5 +1,5 @@
 const { SlashCommandBuilder, PermissionFlagsBits, EmbedBuilder } = require('discord.js');
-const { isEditor } = require('../ops/permissions');
+const { isEditor, isOwner } = require('../ops/permissions');
 const { collectCommunityOverview, formatCommunityOverview } = require('../ops/overview');
 
 function assertOpsAccess(interaction) {
@@ -150,7 +150,7 @@ module.exports = {
 
     if (subcommand === 'history') {
       const limit = interaction.options.getInteger('limit') || 10;
-      const entries = opsHub.getAuditHistory(limit);
+      const entries = opsHub.getAuditHistory(limit, { hideAchievements: !isOwner(interaction.user.id) });
       const embed = new EmbedBuilder()
         .setColor(0x5865F2)
         .setTitle('📜 Riwayat Ops Hub')
@@ -167,7 +167,7 @@ module.exports = {
       return;
     }
 
-    const status = opsHub.getStatus();
+    const status = opsHub.getStatus({ hideAchievements: !isOwner(interaction.user.id) });
     const settingsChannel = opsHub.findSettingsChannel(interaction.guild);
     const announcementChannel = opsHub.findAnnouncementsChannel(interaction.guild);
     const embed = new EmbedBuilder()

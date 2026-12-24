@@ -517,8 +517,9 @@ function setAppreciationCertificate(id, reference, userId) {
   return draft;
 }
 
-function getStatus() {
+function getStatus({ hideAchievements = false } = {}) {
   const state = readState();
+  const { isAppreciationDraft } = require('./appreciation');
   return {
     pending: state.drafts.filter(draft => draft.status === 'pending').length,
     revising: state.drafts.filter(draft => draft.status === 'revising').length,
@@ -526,13 +527,17 @@ function getStatus() {
     publishing: state.drafts.filter(draft => draft.status === 'publishing').length,
     published: state.history.filter(item => item.status === 'published').length,
     discarded: state.history.filter(item => item.status === 'discarded').length,
-    latest: state.drafts[0] || null,
+    latest: state.drafts.find(draft => !hideAchievements || !isAppreciationDraft(draft)) || null,
   };
 }
 
-function getAuditHistory(limit = 10) {
+function getAuditHistory(limit = 10, { hideAchievements = false } = {}) {
   const bounded = Math.max(1, Math.min(Number(limit) || 10, 20));
-  return readState().audit.slice(0, bounded);
+  const { audit, drafts } = readState();
+  if (!hideAchievements) return audit.slice(0, bounded);
+  const { isAppreciationDraft } = require('./appreciation');
+  const visible = new Set(drafts.filter(draft => !isAppreciationDraft(draft)).map(draft => draft.id));
+  return audit.filter(entry => visible.has(entry.draftId)).slice(0, bounded);
 }
 
 module.exports = {

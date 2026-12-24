@@ -91,7 +91,7 @@ function missingQuestion(data, missing) {
     'Status: detail awal ini hanya diingat sementara selama 5 menit. Draft belum dibuat.',
     'Klik **Lengkapi detail** untuk mengisi sisanya. Nama dan pencapaian sudah kuisi.',
     'Kalau belum tahu, pilih **Bikin sekarang**. Nanti masih bisa diedit.', '',
-    '• Sertifikat bisa ditambahkan dari preview di ruang review.', `• ${TAG_TIP}`].join('\n');
+    '• Pilih Lengkapi detail untuk melampirkan sertifikat opsional.', `• ${TAG_TIP}`].join('\n');
 }
 
 // These short requests can only open a form. Never parse a destination or a

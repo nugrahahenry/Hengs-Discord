@@ -36,13 +36,14 @@ function fixture() {
   const sent = [];
   const edits = [];
   const panel = { id: 'panel', edit: async payload => edits.push(payload), delete: async () => {} };
-  const settings = { id: 'settings', name: 'bot-settings', guildId: HOME, type: 0, isTextBased: () => true,
+  const settings = { id: 'settings', name: 'bot-settings', guildId: HOME, type: 0, parentId: 'ops' };
+  const review = { ...settings, id: 'review', name: 'achievement-review', isTextBased: () => true,
     permissionsFor: () => ({ has: () => false }), permissionOverwrites: { cache: new Map() },
     send: async payload => { sent.push({ destination: 'private', payload }); return panel; }, messages: { fetch: async () => panel } };
   const announcements = { id: 'announcements', isTextBased: () => true,
     send: async payload => { sent.push({ destination: 'public', payload }); return { id: 'posted' }; } };
   const guild = { id: HOME, roles: { everyone: { id: HOME } },
-    channels: { cache: new Collection([[settings.id, settings], [announcements.id, announcements]]), fetch: async () => null } };
+    channels: { cache: new Collection([[settings.id, settings], [review.id, review], [announcements.id, announcements]]), fetch: async () => null } };
   const interaction = { id: 'form-1', customId: `ops:appreciationform:${OWNER}`, user: { id: OWNER }, guildId: HOME, guild,
     isModalSubmit: () => true, isButton: () => true, fields: { getTextInputValue: key => data[key] || '' },
     reply: async payload => { interaction.replyPayload = payload; },
@@ -174,12 +175,12 @@ test('explicit appreciation prompts avoid future event routing and do not infer 
   assert.equal(parseOperationPrompt('bikin apresiasi Tim Orion juara 1; tanggal kemarin; tanggal hari ini').kind, 'operation_questions');
 });
 
-test('appreciation prompt admission matches form owner/editor policy, not mere administrator', t => {
+test('only the owner can draft directly, members and editors get the proposal flow', t => {
   withEnv(t, { OWNER_ID: OWNER, OPS_EDITOR_ROLE_IDS: OTHER });
   const base = { prompt: 'bikin apresiasi', scopeKind: 'home', guild: { ownerId: OTHER } };
   assert.equal(resolvePrompt({ ...base, actor: { author: { id: OWNER } } }).kind, 'operation_questions');
-  assert.equal(resolvePrompt({ ...base, actor: { user: { id: OTHER } } }).kind, 'permission');
-  assert.equal(resolvePrompt({ ...base, actor: { user: { id: OTHER }, member: { roles: [OTHER] } } }).kind, 'operation_questions');
+  assert.equal(resolvePrompt({ ...base, actor: { user: { id: OTHER } } }).kind, 'achievement_request');
+  assert.equal(resolvePrompt({ ...base, actor: { user: { id: OTHER }, member: { roles: [OTHER] } } }).kind, 'achievement_request');
   assert.equal(resolvePrompt({ ...base, scopeKind: 'public', actor: { user: { id: OWNER } } }).handled, false);
 });
 
@@ -188,8 +189,9 @@ test('native form has five bounded fields, optional roster, actor-bound ID', () 
   assert.deepEqual(appreciationFormRow('invalid'), []);
   const form = appreciationModal(OWNER).toJSON();
   assert.equal(form.components.length, 5);
-  assert.equal(form.components[4].components[0].required, false);
-  assert.equal(form.components[4].components[0].max_length, 480);
+  assert.equal(form.components[0].component.max_length, 561);
+  assert.equal(form.components[4].component.required, false);
+  assert.equal(form.components[4].component.type, 19);
 });
 
 test('renderer outputs deterministic bounded PNG for generic, branded, long and optional roster cases', async () => {
@@ -317,7 +319,7 @@ test('wide names use roomy rows and aligned nicknames without empty nickname gap
 test('structured revision prefills fields, redraws privately and refuses stale or unauthorized forms', async t => {
   withEnv(t, { OWNER_ID: OWNER, DISCORD_GUILD_ID: HOME, BOT_SETTINGS_CHANNEL_ID: 'settings' });
   const { draft } = store.createDraft({ ...template });
-  store.setPanel(draft.id, { channelId: 'settings', messageId: 'panel' });
+  store.setPanel(draft.id, { channelId: 'review', messageId: 'panel' });
   const { interaction, sent, edits } = fixture();
   interaction.customId = `ops:edit:${draft.id}`;
   await handleButton(interaction);
@@ -403,7 +405,7 @@ test('form refuses wrong actor, wrong guild, missing owner, removed editor and f
   const { interaction, sent } = fixture();
   await handleModal(interaction);
   assert.equal(sent.length, 0);
-  assert.match(interaction.replyPayload.content, /akses editor/);
+  assert.match(interaction.replyPayload.content, /khusus owner/);
 });
 
 test('form button opens only actor-bound modal and invalid data never creates draft', async t => {
@@ -657,12 +659,12 @@ test('Lengkapi opens the form with what Hengs already has; Bikin sekarang drafts
   await handleButton(interaction);
   const form = interaction.modal.toJSON();
   assert.equal(form.custom_id, `ops:appreciationform:${OWNER}`);
-  assert.equal(form.components[0].components[0].value, 'Hengs Family');
-  assert.equal(form.components[1].components[0].value, 'juara 1');
+  assert.equal(form.components[0].component.value, 'Hengs Family');
+  assert.equal(form.components[1].component.value, 'juara 1');
   const stranger = fixture().interaction;
   stranger.user = { id: OTHER }; stranger.customId = ids[1];
   await handleButton(stranger);
-  assert.match(stranger.replyPayload.content, /khusus peminta/);
+  assert.match(stranger.replyPayload.content, /khusus owner/);
   interaction.customId = ids[1];
   await handleButton(interaction);
   assert.equal(sent.length, 1); assert.match(interaction.editPayload.content, /Tag anggota/);

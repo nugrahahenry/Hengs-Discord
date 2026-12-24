@@ -5,6 +5,14 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.108.0] - 2026-12-24
+
+### Hengs Discord v1.108.0
+
+- Semua anggota bisa melampirkan satu sertifikat PNG atau JPG dari formulir awal di `bot-commands`. Nama penerima dan roster memakai satu kolom multibaris.
+- Pratinjau privat menampilkan jenis dan ukuran berkas. Hengs baru mengambil gambar setelah **Kirim ke owner**. Pengajuan yang dibatalkan atau kedaluwarsa tidak diteruskan.
+- Hanya owner yang bisa meninjau, mengedit, memilih tag atau menerbitkan kartu. Ruang privat `achievement-review` wajib tersedia. Status dan riwayat Ops editor menyembunyikan detail kartu.
+
 ## [1.107.0] - 2026-12-24
 
 ### Hengs Discord v1.107.0

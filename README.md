@@ -2,13 +2,13 @@
 
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.107.0** · Di server utama, coba `@Hengs Bot pengen upload achievement` di `tanya-hengs`. Isi formulir, cek pratinjau privat, lalu kirim ke pengelola. Owner memilih satu tujuan publikasi. Lihat [panduan prestasi](#sertifikat-di-kartu-apresiasi).
+**Hengs Discord v1.108.0** · Semua anggota bisa mengetik `@Hengs Bot mau upload achievement` di `bot-commands`. Lampirkan sertifikat jika ada, cek pratinjau privat, lalu pilih **Kirim ke owner**. Lihat [panduan prestasi](#sertifikat-di-kartu-apresiasi).
 
 Hengs menyesuaikan nada untuk obrolan santai, serius, dan koreksi pendek. Untuk permintaan seperti `@Hengs Bot sini merapat ke voice bareng kita`, Hengs bisa tanya dulu. Balas `join vc` atau `keluar vc` untuk menjalankan perintah. Tiap giliran perlu mention atau reply. Tebakan lokal tidak pernah menyambungkan VC atau menerbitkan kartu.
 
 Jalankan `npm run semantic:eval` untuk membandingkan aturan VC dan apresiasi dengan usulan model lokal dari contoh sintetis. Untuk mencoba satu kalimat buatan, jalankan `npm run semantic:eval -- --probe`, ketik kalimat tanpa mention dan tekan Enter. Gunakan `--same-vc` sebagai pengganti `--probe` untuk simulasi saat Hengs sudah di VC. Hasil `suggestion` hanya perkiraan. Tidak ada audio, koneksi Discord, pembuatan draf, atau publikasi.
 
-Di bot-commands, tanya-hengs atau bot-settings server utama, editor bisa mulai dengan `@Hengs Bot bikinin kartu apresiasi`. Reply pertanyaan terbaru atau mention lagi dengan detail seperti `ganti nama tim jadi Hengs Family`. Balas `batal` untuk berhenti. Sesi berlaku lima menit sejak mulai. Tombol membuat draf privat, bukan langsung mengumumkan.
+Owner juga bisa mengisi draf bertahap di `bot-settings` dengan `@Hengs Bot bikinin kartu apresiasi`. Balas pertanyaan terbaru atau koreksi dengan `ganti nama tim jadi Hengs Family`. Balas `batal` untuk berhenti. Jawaban chat terlihat di channel. Sesi berlaku lima menit.
 
 Node 22.12+ (22.x). Di server utama, masuk VC lalu tulis `@Hengs Bot join vc` di bot-commands, tanya-hengs, atau chat VC kamu. Gunakan `@Hengs Bot tugas gw udah kelar, silahkan keluar vc` kalau sudah selesai. Mention Hengs atau balas langsung pesannya setiap kali memanggil. Kalau maksudnya belum jelas, gunakan `/voice join` atau `/voice leave` di bot-commands. Hengs masuk dengan mic dan pendengaran mati. Anggota hanya bisa memanggil ke VC sendiri. Hanya admin yang bisa memindahkan Hengs dari VC lain.
 
@@ -111,7 +111,7 @@ Owner channels (home server, v1.85.0):
 Chat mode (home server, phase 1): mention Hengs in its own `🤖・tanya-hengs` or in `bot-settings` to chat.
 `/admin setup` with the Hengs package creates the channel in the Hengs category (an existing `BOT CENTER` counts),
 with members on the server's own permissions and a pinned guide. `bot-commands` stays shared with other bots: Hengs' slash commands work there, but
-once `tanya-hengs` exists a mention there only gets 👋. Until then Hengs still chats in `bot-commands`. Keyword rules go first; otherwise a small Groq model (gpt-oss-20b, JSON, only the
+once `tanya-hengs` exists ordinary chat there gets 👋. Explicit achievement requests still open the form. Until then Hengs still chats in `bot-commands`. Keyword rules go first; otherwise a small Groq model (gpt-oss-20b, JSON, only the
 message text) picks an intent. Feature intents (news, memes, analis, scrim, kirim, lapor, caster, event, help) get
 a fixed guide with channel links and the slash command, never posted feature content, and team data stays in
 `hasil-scrim`. In `hasil-scrim` only the coach answers. Anywhere else a mention gets one 👋 and nothing more.
@@ -186,7 +186,7 @@ intake locally. Its native upload and delivery have offline tests, not yet live 
 The home server has two galleries under 🏅 Honors & Achievements. 🏆 Hengs Hall of Fame
 keeps the original channel and its team history. 🌟 Member Achievements hosts other member
 milestones and Discord system updates. The custom Hengs welcome card stays in welcome.
-The server layout is independent of the bot release. Guided submissions require v1.107.0.
+The server layout is independent of the bot release. Optional uploads in the initial achievement form require v1.108.0.
 
 Selective Canox memory is available only to the configured owner through ephemeral `/hengs ask`
 in the home guild. `ingat: ...` opens a preview, `oke simpan ingatan` confirms it, and
@@ -496,12 +496,9 @@ Tidak perlu mendaftarkan slash command baru.
   `kenalan`, dan `pengumuman`; ID konfigurasi tetap didahulukan. Copy custom tidak ditimpa.
   Perbaikan v1.58.2 dan v1.59.0 masih lokal, tidak mengedit pesan welcome yang sudah terkirim.
   Nama tampilan member menjadi judul utama kartu; `@username` menjadi identitas pendamping.
-- **Kartu apresiasi:** owner/editor server utama bisa menulis `bikin kartu apresiasi` kepada Hengs,
-  lalu mengisi tombol formulir: pemain/tim, pencapaian, nama acara, tanggal, dan maksimal delapan
-  pemain. Nickname opsional, misalnya `Raka (Sky)`, satu pemain per baris. Detail yang belum
-  diketahui tidak dikarang. Draft PNG dan teks lengkap masuk ke `bot-settings`, bukan langsung
-  dipublikasikan. Owner tetap memutuskan publish/jadwal, tanpa role, poin, atau leaderboard baru.
-  Contoh cepat: `bikin apresiasi Tim Orion karena juara 1 turnamen kampus; tanggal 17 Oktober 2026`.
+- **Kartu apresiasi** bisa diajukan semua anggota lewat formulir di `bot-commands`.
+  Setelah konfirmasi, owner mendapat draf PNG, teks lengkap dan sertifikat jika ada di
+  `achievement-review`. Owner memutuskan tujuan publikasi atau jadwal.
   Edit manual tetap tersedia; AI rewrite dimatikan agar fakta penghargaan tidak berubah.
   Jika format teks diubah bebas, gambar lama dihapus dan draft menjadi teks biasa.
   Logo Hengs Family dipakai untuk tim Hengs Familia/Family, penerima lain memakai ilustrasi trofi.
@@ -566,12 +563,11 @@ Tidak perlu mendaftarkan slash command baru.
 
 ### Sertifikat di kartu apresiasi
 
-1. Mention Hengs di `tanya-hengs` dengan `mau upload achievement` atau gunakan `/hengs ask` untuk respons privat.
-2. Anggota memilih **Ajukan prestasi**, mengisi nama pemain atau tim, hasil, turnamen dan tanggal, lalu mengecek pratinjau sebelum **Kirim ke pengelola**. Satu pemain per baris, maksimal delapan. Nama game opsional, misalnya `Raka (Sky)`. Jangan ketik mention atau tautan di formulir. Pratinjau kedaluwarsa dalam lima menit.
-3. Owner atau editor bisa memilih **Isi kartu apresiasi** atau membalas pertanyaan satu per satu di ruang bot. Jawaban chat terlihat di channel. Balas `lewati` untuk detail opsional atau `batal` untuk berhenti. Di panel privat `achievement-review`, klik **Sertifikat**. Pilih satu PNG atau JPG, maksimal 8 MiB,
-   8 juta piksel, dan 8192 piksel per sisi. Sertifikat tetap opsional. PDF, GIF dan SVG belum didukung.
-4. Cek gambar asli melalui tautan pada preview. Gunakan **Ganti sertifikat** atau **Lepas sertifikat** bila perlu.
-5. **Tag anggota** opsional. Pilih akun saat review. Hanya akun yang dipilih bisa menerima notifikasi saat owner menerbitkan.
+1. Di `bot-commands`, ketik `@Hengs Bot mau upload achievement` atau gunakan `/hengs ask` untuk respons privat. Jika server hanya memiliki `tanya-hengs`, gunakan channel itu.
+2. Klik **Ajukan prestasi**. Tulis nama tim atau pemain di baris pertama. Tambahkan roster opsional di bawahnya, maksimal delapan pemain, satu per baris. Nickname boleh ditulis seperti `Raka (Sky)`. Isi hasil, lalu turnamen dan tanggal jika ada. Hindari mention dan tautan.
+3. **Sertifikat (opsional)** menerima satu PNG atau JPG hingga 8 MiB, 8 juta piksel, dan 8192 piksel per sisi. Hapus data pribadi dahulu. Lampirkan lewat formulir agar gambar tidak muncul di chat umum.
+4. Periksa pratinjau privat dalam lima menit. **Ubah** membuka kembali teks dan kamu perlu memilih ulang gambar. Discord menerima berkas saat formulir dikirim. Hengs baru mengambil dan meneruskannya ke ruang privat setelah **Kirim ke owner**. **Batal** menghentikan pengajuan.
+5. Hanya owner yang meninjau kartu di `achievement-review`. Owner bisa melihat gambar asli, mengganti atau melepas sertifikat dan memilih **Tag anggota**. Notifikasi hanya dikirim ke akun pilihan saat publikasi.
 6. Owner memilih **Hengs Hall of Fame** untuk tim Hengs atau **Member Achievements** untuk prestasi anggota lain. Tombol pengumuman dan jadwal tetap menuju channel pengumuman. Satu draf hanya diterbitkan sekali.
 
 Gambar tidak diedit atau dibaca oleh AI. Hengs tidak menganggap unggahan sebagai bukti yang sudah diverifikasi.

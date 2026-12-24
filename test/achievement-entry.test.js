@@ -14,7 +14,8 @@ const owner = process.env.OWNER_ID = snow(1);
 const home = process.env.DISCORD_GUILD_ID = snow(2);
 const member = snow(3);
 const bot = snow(4);
-const review = process.env.BOT_SETTINGS_CHANNEL_ID = snow(5);
+process.env.BOT_SETTINGS_CHANNEL_ID = snow(5);
+const review = snow(32);
 const announce = process.env.ANNOUNCE_CHANNEL_ID = snow(6);
 const { resolvePrompt } = require('../src/prompt-assistant');
 const { appreciationIntent, buildAppreciationDraft } = require('../src/ops/appreciation');
@@ -106,28 +107,32 @@ function fixture() {
     cache.set(id, c);
     return c;
   };
-  const settings = room(review, 'bot-settings');
+  const settings = room(process.env.BOT_SETTINGS_CHANNEL_ID, 'bot-settings');
+  const privateRoom = room(review, '🔒・achievement-review');
+  const commands = room(snow(12), '🤖・bot-commands');
+  room(snow(49), 'tanya-hengs');
   room(announce, 'announcements');
   room(snow(8), '🏅 Honors & Achievements', 4);
   const hengs = room(snow(9), '🏆・hengs-hall-of-fame');
   const members = room(snow(10), '🌟・member-achievements');
   const respond = async payload => { replies.push(payload); };
-  const i = { id: snow(11), guildId: home, guild, channel: settings, channelId: review, user: { id: owner }, member: {},
+  const i = { id: snow(11), guildId: home, guild, channel: privateRoom, channelId: review, user: { id: owner }, member: {},
     message: panel, isButton: () => true, isModalSubmit: () => false, fields: { getTextInputValue: key => input[key] },
     showModal: async modal => respond(modal.toJSON()), reply: respond, editReply: respond, update: respond,
-    followUp: respond, deferUpdate: async () => {} };
-  return { guild, sent, replies, panel, room, settings, hengs, members, i };
+    followUp: respond, deferUpdate: async () => {}, deferReply: async () => {} };
+  return { guild, sent, replies, panel, room, settings, privateRoom, commands, hengs, members, i };
 }
 
 async function preview(f, id = member) {
   const open = appreciationRows(route('mau upload achievement', id), id)[0].toJSON().components[0].custom_id;
-  const base = { ...f.i, channelId: snow(12), user: { id }, customId: open };
+  const base = { ...f.i, channel: f.commands, channelId: f.commands.id, user: { id }, customId: open };
   await hub.handleButton({ ...base, user: { id: snow(13) } });
   assert.equal(f.replies.at(-1).ephemeral, true);
   await hub.handleButton(base);
   const form = f.replies.at(-1);
   assert.equal(form.components.length, 5);
-  assert.ok(form.components.every(row => row.components[0].label.length <= 45));
+  assert.ok(form.components.every(row => row.label.length <= 45));
+  assert.equal(form.components[4].component.type, 19);
   await hub.handleModal({ ...base, customId: form.custom_id, isModalSubmit: () => true, isButton: () => false });
   const response = f.replies.at(-1);
   assert.equal(response.ephemeral, true);
@@ -140,7 +145,7 @@ test('member confirmation is private, bound, cancelable, one-use and never grant
   const f = fixture();
   const [stale, edit] = await preview(f);
   await hub.handleButton(edit);
-  assert.equal(f.replies.at(-1).components[0].components[0].value, input.recipient);
+  assert.equal(f.replies.at(-1).components[0].component.value, input.recipient + '\n' + input.players);
   const [old, , cancel] = await preview(f);
   await hub.handleButton(stale);
   await hub.handleButton(cancel);
@@ -164,7 +169,7 @@ test('member confirmation is private, bound, cancelable, one-use and never grant
 test('dedicated review overrides settings only in the intended category, ambiguous or unsafe rooms block submissions', async () => {
   const f = fixture();
   f.settings.permissionsFor = () => ({ has: () => true });
-  const room = f.room(snow(32), '🔒・achievement-review');
+  const room = f.privateRoom;
   assert.equal(hub.findAchievementReview(f.guild), room);
   const [confirm] = await preview(f, snow(33));
   await hub.handleButton({ ...confirm, id: snow(34) });
@@ -183,7 +188,7 @@ test('unsafe review ACL blocks member transfer before writing a draft', async ()
   const f = fixture();
   const id = snow(24);
   const [confirm] = await preview(f, id);
-  f.settings.permissionsFor = () => ({ has: () => true });
+  f.privateRoom.permissionsFor = () => ({ has: () => true });
   await hub.handleButton(confirm);
   assert.equal(f.sent.length, 0);
   assert.equal(store.listDraftsByStatus('pending').some(d => d.createdBy === id), false);
@@ -197,6 +202,86 @@ function galleryButton(draft, kind = 'members') {
   return hub.approvalRow(draft).flatMap(row => row.toJSON().components)
     .find(b => b.custom_id.startsWith('ops:gallery:' + kind + ':')).custom_id;
 }
+
+test('bot-commands is the shared entry for mentions and slash asks, including editors and owner', t => {
+  process.env.OPS_EDITOR_ROLE_IDS = snow(51);
+  t.after(() => { delete process.env.OPS_EDITOR_ROLE_IDS; });
+  const { guild, commands, privateRoom } = fixture();
+  for (const id of [owner, member, snow(50)]) for (const privateReply of [true, false]) {
+    const actor = { [privateReply ? 'user' : 'author']: { id }, channelId: commands.id,
+      member: { roles: id === snow(50) ? [snow(51)] : [] } };
+    for (const prompt of ['mau upload achievement', 'bikin kartu apresiasi', 'bikin apresiasi Orion karena jadi MVP']) {
+      const result = resolvePrompt({ prompt, actor, guild, privateReply, scopeKind: 'home' });
+      assert.equal(result.kind, 'achievement_request');
+      assert.equal(appreciationRows(result, id)[0].toJSON().components[0].custom_id, 'ops:awardopen:' + id);
+    }
+  }
+  const guide = resolvePrompt({ prompt: 'cara ke hall of fame?', actor: { user: { id: member } }, scopeKind: 'home', guild });
+  assert.ok(guide.content.includes(commands.id));
+  assert.ok(!guide.content.includes(privateRoom.id));
+});
+
+test('a missing room or editor read grant blocks intake, with no fallback to bot-settings', t => {
+  const f = fixture();
+  const role = snow(52);
+  process.env.OPS_EDITOR_ROLE_IDS = role;
+  t.after(() => { delete process.env.OPS_EDITOR_ROLE_IDS; });
+  f.privateRoom.permissionOverwrites.cache.set(role, { id: role, type: 0, allow: { has: () => true } });
+  assert.equal(hub.findAchievementReview(f.guild), null);
+  f.guild.channels.cache.delete(review);
+  assert.equal(hub.findAchievementReview(f.guild), null);
+});
+
+test('private slash entry needs no editor role, provider or access to the review room', async () => {
+  const f = fixture();
+  const hengs = require('../src/commands/hengs');
+  const ask = { ...f.i, channel: f.commands, channelId: f.commands.id, inGuild: () => true,
+    options: { getSubcommand: () => 'ask', getString: () => 'mau upload achievement' }, user: { id: member } };
+  const deps = { agent: {}, guildAccess: { classify: () => ({ kind: 'home' }) } };
+  await hengs.execute(ask, deps);
+  assert.equal(f.replies.at(-1).flags, 64);
+  const customId = f.replies.at(-1).components[0].toJSON().components[0].custom_id;
+  assert.equal(customId, 'ops:awardopen:' + member);
+  await hub.handleButton({ ...ask, customId });
+  assert.equal(f.replies.at(-1).components[4].label, 'Sertifikat (opsional)');
+  f.room(snow(53), 'bot-commands');
+  await hub.handleButton({ ...ask, customId });
+  assert.equal(f.replies.at(-1).components, undefined);
+  assert.equal(f.sent.length, 0);
+});
+
+test('an active Ops editor cannot review, bypass intake, change tags, or read award metadata in Ops', async t => {
+  const f = fixture();
+  const editor = snow(55);
+  process.env.OPS_EDITOR_ROLE_IDS = editor;
+  t.after(() => { delete process.env.OPS_EDITOR_ROLE_IDS; });
+  const normal = store.createDraft({ title: 'Update', body: 'Weekly' }).draft;
+  const draft = card();
+  const rev = appreciationRevision(draft);
+  const actor = { ...f.i, user: { id: editor }, member: { roles: [editor] } };
+  await assert.rejects(hub.createDraftPanel(f.guild, { ...buildAppreciationDraft(input), source: 'discord',
+    createdBy: editor, externalId: 'member-award:' + actor.id }), /AWARD_CONFIRMATION_REQUIRED/);
+  for (const action of ['edit', 'tags', 'certificate', 'publish', 'discard', 'schedule', 'shorten']) {
+    await hub.handleButton({ ...actor, customId: 'ops:' + action + ':' + draft.id });
+    assert.match(f.replies.at(-1).content, /owner/);
+  }
+  await hub.handleButton({ ...actor, customId: 'ops:appreciationnew:' + editor });
+  await hub.handleTagSelection({ ...actor, customId: 'ops:tagclear:' + editor + ':' + draft.id + ':' + rev });
+  for (const customId of ['ops:appreciationform:' + editor, 'ops:appreciationedit:' + editor + ':' + draft.id + ':' + rev,
+    'ops:certupload:' + editor + ':' + draft.id + ':' + rev]) {
+    await hub.handleModal({ ...actor, customId, isModalSubmit: () => true });
+    assert.match(f.replies.at(-1).content, /owner/);
+  }
+  assert.equal(f.sent.length, 0);
+  assert.deepEqual(store.getDraft(draft.id), draft);
+  assert.equal(store.getStatus().latest.id, draft.id);
+  assert.equal(store.getStatus({ hideAchievements: true }).latest.id, normal.id);
+  const audit = store.getAuditHistory(20, { hideAchievements: true });
+  assert.ok(audit.some(entry => entry.draftId === normal.id));
+  assert.ok(!audit.some(entry => entry.draftId === draft.id));
+  await hub.handleButton({ ...actor, customId: 'ops:edit:' + normal.id });
+  assert.match(f.replies.at(-1).custom_id, /^ops:editmodal:/);
+});
 
 test('owner selects exactly one gallery from the current panel, never a lookalike, stale revision or duplicate click', async () => {
   const f = fixture();

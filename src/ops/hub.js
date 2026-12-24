@@ -18,7 +18,7 @@ const { isOwner, isEditor } = require('./permissions');
 const { buildAppreciationDraft, isAppreciationDraft, readAppreciationDraft, formatAppreciation, TAG_TIP } = require('./appreciation');
 const pending = require('./appreciation-pending');
 const { selectedTags, validateMembers } = require('./appreciation-tags');
-const { appreciationModal, appreciationRevision } = require('./appreciation-form');
+const { appreciationModal, appreciationRevision, readFormFields } = require('./appreciation-form');
 const { renderAppreciationCard } = require('../utils/appreciation-card');
 const certificate = require('./appreciation-certificate');
 const { inspectPublishHistory } = require('./publish-recovery');
@@ -71,15 +71,15 @@ function findAnnouncementsChannel(guild) {
 }
 
 // Resolve from the configured Ops category, never a similar name elsewhere.
-// Legacy installations may retain a private, configured bot-settings channel.
+// A missing review room never sends a member's certificate into general Ops.
 function findAchievementReview(guild) {
   if (!guild?.id || guild.id !== process.env.DISCORD_GUILD_ID) return null;
   const settings = guild.channels.cache.get(process.env.BOT_SETTINGS_CHANNEL_ID);
   if (!settings || settings.guildId !== guild.id) return null;
   const rooms = [...guild.channels.cache.values()].filter(c => c.type === 0 && slugOf(c.name) === 'achievement-review');
-  if (rooms.length > 1) return null;
-  const room = rooms[0] || settings;
-  if (rooms.length && (!settings.parentId || room.parentId !== settings.parentId)) return null;
+  if (rooms.length !== 1 || !process.env.OWNER_ID) return null;
+  const room = rooms[0];
+  if (!settings.parentId || room.parentId !== settings.parentId || room.id === settings.id) return null;
   return certificate.privateChannel(room, guild) ? room : null;
 }
 
@@ -174,7 +174,7 @@ async function draftPayload(draft, { publicView = false, edit = false, renderCar
       : 'Tanpa tag. Nama pemain tetap tampil. Pilih Tag anggota kalau ingin memberi notifikasi saat Publish.' });
     if (!publicView) {
       const ref = draft.appreciationCertificate;
-      const value = !ref ? 'Belum ada. Klik Sertifikat untuk memilih satu PNG atau JPG, maksimal 8 MB.'
+      const value = !ref ? 'Belum ada. Klik Sertifikat untuk memilih satu PNG atau JPG, maksimal 8 MiB dan 8 juta piksel.'
         : certificate.validReference(ref, draft)
           ? `[Lihat gambar asli](https://discord.com/channels/${ref.guildId}/${ref.channelId}/${ref.messageId})\nIkut terkirim saat Publish. Keaslian belum diverifikasi oleh Hengs.`
           : 'Lampiran tidak valid. Lepas atau unggah ulang sebelum Publish.';
@@ -305,7 +305,8 @@ async function postDraftPanel(guild, draft) {
   const channel = appreciation ? findAchievementReview(guild) : findSettingsChannel(guild);
   if (!channel) throw new Error('Channel bot-settings tidak ditemukan. Isi BOT_SETTINGS_CHANNEL_ID atau cek nama channel.');
   const payload = await draftPayload(draft);
-  if (appreciation && findAchievementReview(guild) !== channel) throw new Error('REVIEW_UNAVAILABLE');
+  if (appreciation && (findAchievementReview(guild) !== channel
+    || (draft.appreciationCertificate && draft.appreciationCertificate.channelId !== channel.id))) throw new Error('REVIEW_UNAVAILABLE');
   const message = await channel.send(payload);
   try {
     const saved = store.setPanel(draft.id, { channelId: channel.id, messageId: message.id });
@@ -317,13 +318,20 @@ async function postDraftPanel(guild, draft) {
   }
 }
 
-async function createDraftPanel(guild, input) {
-  if (!(readAppreciationDraft(input) ? findAchievementReview(guild) : findSettingsChannel(guild))) {
+async function createDraftPanel(guild, input, submission) {
+  const appreciation = readAppreciationDraft(input);
+  if (!(appreciation ? findAchievementReview(guild) : findSettingsChannel(guild))) {
     throw new Error('Channel bot-settings tidak ditemukan. Isi BOT_SETTINGS_CHANNEL_ID atau cek nama channel.');
+  }
+  // Generic Ops commands must not mint an unconfirmed proposal by copying the card template.
+  if (appreciation && input.source === 'discord' && !isOwner(input.createdBy) && input.createdBy !== guild.client?.user?.id) {
+    const actor = submission?.interaction;
+    if (!submission?.confirmed || actor?.guild !== guild || actor.user?.id !== input.createdBy
+      || input.externalId !== 'member-award:' + actor.id) throw new Error('AWARD_CONFIRMATION_REQUIRED');
   }
   // A repeated natural-language request must point at the existing pending card instead of creating a confusing
   // second panel. Only the same requester and the same canonical appreciation details are considered duplicates.
-  if (input?.createdBy && readAppreciationDraft(input)) {
+  if (input?.createdBy && appreciation) {
     const active = ['pending', 'scheduled', 'publishing', 'revising']
       .flatMap(status => store.listDraftsByStatus(status))
       .find(draft => draft.createdBy === String(input.createdBy)
@@ -333,13 +341,16 @@ async function createDraftPanel(guild, input) {
   }
   const result = store.createDraft(input);
   if (!result.created) return result;
+  let proof;
   try {
-    const draft = await postDraftPanel(guild, result.draft);
+    // Only the caller holding a brand new reservation can link a submitted file.
+    if (submission?.file) proof = await certificate.attachSubmission(result.draft, submission, findAchievementReview);
+    const draft = await postDraftPanel(guild, proof?.draft || result.draft);
     return { draft, created: true };
   } catch (error) {
-    try { store.removeDraft(result.draft.id); } catch (cleanupError) {
-      console.error('❌ Ops draft cleanup error:', cleanupError.message);
-    }
+    try {
+      if (store.removeDraft(result.draft.id)) await proof?.cleanup();
+    } catch { console.warn('[ops] DRAFT_CLEANUP_FAILED'); }
     throw error;
   }
 }
@@ -578,7 +589,7 @@ async function handleButton(interaction, { agent } = {}) {
 
   if (interaction.customId.startsWith('ops:appreciationnew:')) {
     if (!canUseAppreciationForm(interaction, 'appreciationnew')) {
-      await interaction.reply({ content: 'Form ini khusus peminta yang punya akses editor di server utama.', ephemeral: true });
+      await interaction.reply({ content: 'Form langsung khusus owner. Ajukan prestasi lewat bot-commands.', ephemeral: true });
       return true;
     }
     await interaction.showModal(appreciationModal(interaction.user.id));
@@ -608,6 +619,10 @@ async function handleButton(interaction, { agent } = {}) {
 
   const editorActions = new Set(['edit', 'shorten', 'regenerate']);
   if (editorActions.has(action)) {
+    if (!isOwner(interaction.user.id) && isAppreciationDraft(store.getDraft(draftId))) {
+      await interaction.reply({ content: 'Hanya owner yang bisa merevisi kartu apresiasi.', ephemeral: true });
+      return true;
+    }
     if (!isEditor(interaction)) {
       await interaction.reply({
         content: '❌ Hanya owner atau editor Ops Hub yang dapat merevisi draft.',
@@ -633,23 +648,18 @@ async function handleButton(interaction, { agent } = {}) {
   return true;
 }
 
-async function tagEditor(interaction) {
-  if (!process.env.DISCORD_GUILD_ID || interaction.guildId !== process.env.DISCORD_GUILD_ID
-    || interaction.guild?.id !== interaction.guildId) return false;
-  if (isOwner(interaction.user?.id)) return true;
-  try {
-    const member = await interaction.guild.members.fetch({ user: interaction.user.id, force: true });
-    return member?.guild?.id === interaction.guildId && isEditor({ user: interaction.user, member });
-  } catch { return false; }
+function reviewOwner(interaction) {
+  return Boolean(process.env.DISCORD_GUILD_ID) && interaction.guildId === process.env.DISCORD_GUILD_ID
+    && interaction.guild?.id === interaction.guildId && isOwner(interaction.user?.id);
 }
 
 async function handleTagPicker(interaction) {
   await interaction.deferReply({ ephemeral: true });
   const match = interaction.customId.match(/^ops:tags:([a-f0-9]{12}|[a-f0-9]{16})$/);
-  const allowed = await tagEditor(interaction);
+  const allowed = reviewOwner(interaction);
   const draft = match && store.getDraft(match[1]);
   if (!allowed || !draft || draft.status !== 'pending' || !readAppreciationDraft(draft)) {
-    await interaction.editReply({ content: 'Pilihan tag hanya untuk editor di draft pending server utama.', allowedMentions: { parse: [] } });
+    await interaction.editReply({ content: 'Pilihan tag hanya untuk owner di draft pending server utama.', allowedMentions: { parse: [] } });
     return true;
   }
   const revision = appreciationRevision(draft);
@@ -669,15 +679,15 @@ async function handleTagSelection(interaction) {
   const match = interaction.customId?.match(/^ops:(tagselect|tagclear):(\d{17,20}):([a-f0-9]{12}|[a-f0-9]{16}):([a-f0-9]{16})$/);
   if (!match || (match[1] === 'tagselect' ? !interaction.isUserSelectMenu?.() : !interaction.isButton?.())) return false;
   if (match[2] !== interaction.user?.id) {
-    await interaction.reply({ content: 'Pilihan tag ini milik editor yang membukanya.', ephemeral: true, allowedMentions: { parse: [] } });
+    await interaction.reply({ content: 'Pilihan tag ini khusus owner yang membukanya.', ephemeral: true, allowedMentions: { parse: [] } });
     return true;
   }
   await interaction.deferReply({ ephemeral: true });
   try {
-    if (!await tagEditor(interaction)) throw new Error('APPRECIATION_EDITOR_REQUIRED');
+    if (!reviewOwner(interaction)) throw new Error('APPRECIATION_OWNER_REQUIRED');
     const ids = match[1] === 'tagclear' ? [] : interaction.values;
     await validateMembers(interaction.guild, ids);
-    if (!await tagEditor(interaction)) throw new Error('APPRECIATION_EDITOR_REQUIRED');
+    if (!reviewOwner(interaction)) throw new Error('APPRECIATION_OWNER_REQUIRED');
     const updated = store.setAppreciationTags(match[3], ids, interaction.user.id, match[4]);
     if (!updated) throw new Error('APPRECIATION_SELECTION_STALE');
     let refreshed = false;
@@ -744,7 +754,7 @@ async function handleModal(interaction) {
     return true;
   }
 
-  if (readAppreciationDraft(store.getDraft(draftId))) {
+  if (isAppreciationDraft(store.getDraft(draftId))) {
     await interaction.reply({ content: 'Buka Edit pada kartu terbaru untuk mengubah data apresiasi tanpa merusak formatnya.', ephemeral: true });
     return true;
   }
@@ -781,16 +791,13 @@ function canUseAppreciationForm(interaction, action, key) {
   const requester = interaction.user?.id;
   return /^\d{15,22}$/.test(requester || '')
     && interaction.customId === `ops:${action}:${requester}${key ? ':' + key : ''}`
-    && Boolean(process.env.DISCORD_GUILD_ID)
-    && interaction.guildId === process.env.DISCORD_GUILD_ID
-    && isEditor(interaction);
+    && reviewOwner(interaction);
 }
 
 async function handleAppreciationEdit(interaction) {
   const match = interaction.customId.match(/^ops:appreciationedit:(\d{15,22}):([a-f0-9]{12}|[a-f0-9]{16}):([a-f0-9]{16})$/);
-  if (!match || match[1] !== interaction.user?.id || !process.env.DISCORD_GUILD_ID
-    || interaction.guildId !== process.env.DISCORD_GUILD_ID || !isEditor(interaction)) {
-    await interaction.reply({ content: 'Form edit ini khusus peminta yang masih punya akses editor di server utama.', ephemeral: true });
+  if (!match || match[1] !== interaction.user?.id || !reviewOwner(interaction)) {
+    await interaction.reply({ content: 'Form edit ini khusus owner di server utama.', ephemeral: true });
     return true;
   }
   const draft = store.getDraft(match[2]);
@@ -823,9 +830,10 @@ async function handleAppreciationEdit(interaction) {
 }
 
 function reviewNotice(result) {
-  if (result.duplicate || !result.created) return 'Draf sudah ada di ruang review. Aku tidak membuat duplikat.';
+  if (result.duplicate || !result.created) return 'Draf sudah ada di ruang review. Aku tidak membuat duplikat. Lampiran tidak diubah.';
   return ['Posternya siap dicek di <#' + result.draft.panel.channelId + '>. **Menunggu persetujuan owner**.',
-    '• Pakai Edit untuk koreksi atau Sertifikat untuk melampirkan gambar.',
+    result.draft.appreciationCertificate ? '• Sertifikat sudah terpasang. Cek gambar asli sebelum menerbitkan.'
+      : '• Pakai Edit untuk koreksi atau Sertifikat untuk melampirkan gambar.',
     '• ' + TAG_TIP,
     '• Owner memilih satu galeri atau pengumuman. Belum ada yang diterbitkan.'].join('\n');
 }
@@ -833,7 +841,7 @@ function reviewNotice(result) {
 async function handleAppreciationForm(interaction) {
   const key = interaction.customId.split(':')[3];
   if (!canUseAppreciationForm(interaction, 'appreciationform', key)) {
-    await interaction.reply({ content: 'Form ini khusus peminta yang punya akses editor di server utama.', ephemeral: true });
+    await interaction.reply({ content: 'Form langsung khusus owner. Ajukan prestasi lewat bot-commands.', ephemeral: true });
     return true;
   }
   if (key && (!pending.scoped(key) || !pending.matches(key, interaction))) {
@@ -842,10 +850,15 @@ async function handleAppreciationForm(interaction) {
   }
   let draft;
   try {
-    draft = buildAppreciationDraft(Object.fromEntries(['recipient', 'achievement', 'occasion', 'date', 'players']
-      .map(key => [key, interaction.fields.getTextInputValue(key)])));
+    draft = buildAppreciationDraft(readFormFields(interaction.fields));
   } catch {
     await interaction.reply({ content: 'Isi nama dan pencapaian tanpa mention atau link. Pemain maksimal 8, tiap nama termasuk nickname maksimal 60 karakter. Buka form lagi untuk memperbaiki.', ephemeral: true });
+    return true;
+  }
+  let file;
+  try { file = certificate.formUpload(interaction.fields); }
+  catch {
+    await interaction.reply({ content: 'Pilih satu sertifikat PNG atau JPG maksimal 8 MiB, atau kosongkan kolom sertifikat.', ephemeral: true });
     return true;
   }
   if (key) pending.forget(key);
@@ -854,20 +867,19 @@ async function handleAppreciationForm(interaction) {
     const result = await createDraftPanel(interaction.guild, {
       ...draft, kind: 'announcement', source: 'discord', createdBy: interaction.user.id,
       externalId: `appreciation:${interaction.id}`,
-    });
+    }, file ? { file, interaction } : undefined);
     await interaction.editReply({ content: reviewNotice(result), allowedMentions: { parse: [] } });
   } catch {
     console.warn('[ops] APPRECIATION_DRAFT_FAILED');
-    await interaction.editReply({ content: 'Draft belum bisa dibuat. Pastikan ruang review privat tersedia, lalu coba lagi.', allowedMentions: { parse: [] } });
+    await interaction.editReply({ content: 'Draft belum bisa dibuat. Cek ruang review privat dan sertifikat jika ada (PNG/JPG, maks. 8 MiB dan 8 juta piksel).', allowedMentions: { parse: [] } });
   }
   return true;
 }
 
 // Buttons under Hengs' follow-up questions: the form prefilled with what Hengs has, or a draft from that as it is.
 async function handleAppreciationAsk(interaction, action, requester, key) {
-  if (requester !== interaction.user?.id || !process.env.DISCORD_GUILD_ID
-    || interaction.guildId !== process.env.DISCORD_GUILD_ID || !isEditor(interaction)) {
-    await interaction.reply({ content: 'Tombol ini khusus peminta yang punya akses editor di server utama.', ephemeral: true });
+  if (requester !== interaction.user?.id || !reviewOwner(interaction)) {
+    await interaction.reply({ content: 'Tombol ini khusus owner di server utama.', ephemeral: true });
     return true;
   }
   const data = pending.matches(key, interaction) && pending.recall(key, requester);

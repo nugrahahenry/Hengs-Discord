@@ -7,7 +7,7 @@ const guild = { channels: { cache: new Map([['bot', { type: 0, name: '🤖・bot
 
 test('member help is short and truthful; managers/editors see only applicable controls', () => {
   const member = buildCommunityHelp({ home: true, guild });
-  assert.match(member, /<#[0-9]+>/); assert.match(member, /bukan di Hall of Fame/);
+  assert.match(member, /<#[0-9]+>/); assert.match(member, /Sertifikat opsional/);
   assert.match(member, /\/caster/); assert.match(member, /jangan tulis data pribadi/);
   assert.doesNotMatch(member, /Khusus pengelola|fokus belajar|Tag anggota atau/);
   const publicHelp = buildCommunityHelp({ manager: true });

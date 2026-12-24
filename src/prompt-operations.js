@@ -90,7 +90,7 @@ function buildOperationQuestions(kind = 'operation') {
       '• Isi nama persis yang ingin ditampilkan, misalnya **Hengs Family**. Tidak perlu ditambah kata Tim.',
       '• Tulis pencapaian, nama turnamen, dan tanggalnya. Detail yang belum tahu boleh dikosongkan.',
       '• Masukkan pemain satu per baris. Nickname opsional, misalnya Henry (StarGod). Maksimal 8 pemain.',
-      '• Setelah draft jadi, klik **Sertifikat** di preview untuk memilih satu PNG atau JPG, maksimal 8 MB.',
+      '• **Sertifikat (opsional)** ada di bagian bawah form. Pilih satu PNG atau JPG, maksimal 8 MiB dan 8 juta piksel.',
       `• ${TAG_TIP}`,
       '',
       'Setelah dikirim, preview masuk ke ruang review prestasi dengan status **Menunggu persetujuan owner**. Belum diumumkan dan belum masuk Hall of Fame.',

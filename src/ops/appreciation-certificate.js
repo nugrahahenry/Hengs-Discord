@@ -6,7 +6,7 @@ const { ModalBuilder, LabelBuilder, FileUploadBuilder, EmbedBuilder, PermissionF
 const { fetchBounded } = require('../news/http');
 const { readAppreciationDraft } = require('./appreciation');
 const { appreciationRevision } = require('./appreciation-form');
-const { isEditor, isOwner, configuredEditorRoleIds } = require('./permissions');
+const { isOwner } = require('./permissions');
 const store = require('./store');
 const MAX_BYTES = 8 * 1024 * 1024;
 const MAX_PIXELS = 8_000_000;
@@ -33,6 +33,23 @@ function attachmentUrl(file) {
     || url.hostname !== 'cdn.discordapp.com' || url.port || url.username || url.password || url.hash
     || !Object.hasOwn(TYPES, file.contentType) || !Number.isInteger(file.size) || file.size < 1 || file.size > MAX_BYTES) throw error();
   return url.href;
+}
+
+// Keep only the bounded Discord reference until the requester confirms. A selected
+// but unresolved attachment must not silently turn into a submission without proof.
+function formUpload(fields) {
+  if (!fields.fields?.has('certificate')) {
+    if (fields.resolved?.attachments?.size) throw error();
+    return null;
+  }
+  const ids = fields.getField('certificate').values;
+  const files = fields.getUploadedFiles('certificate', false);
+  if (!files?.size && !ids?.length && !fields.resolved?.attachments?.size) return null;
+  if (files?.size !== 1 || ids?.length !== 1 || !files.has(ids[0])) throw error();
+  const file = files.first();
+  const url = attachmentUrl(file);
+  if (url.length > 2048 || file.id !== ids[0]) throw error();
+  return { id: file.id, url, size: file.size, contentType: file.contentType };
 }
 
 // Inspect bytes without feeding user uploads to the native Canvas decoder in the bot process.
@@ -115,15 +132,13 @@ function privateChannel(channel, guild) {
   if (!channel || channel.guildId !== guild.id || !channel.messages?.fetch || !channel.send || !guild.roles?.everyone
     || channel.permissionsFor?.(guild.roles.everyone)?.has(PermissionFlagsBits.ViewChannel) !== false
     || !channel.permissionOverwrites?.cache?.values) return false;
-  const editors = configuredEditorRoleIds();
   // Denying everyone alone is insufficient when a general Member role has a view allow.
   return [...channel.permissionOverwrites.cache.values()].every(overwrite => {
     if (!overwrite.allow.has(PermissionFlagsBits.ViewChannel, false)) return true;
     if (overwrite.type === 1) return [process.env.OWNER_ID, guild.client.user.id].includes(overwrite.id);
     if (overwrite.type !== 0) return false;
     const role = guild.roles.cache?.get(overwrite.id);
-    return editors.has(overwrite.id) || role?.tags?.botId === guild.client.user.id
-      || role?.permissions.has(PermissionFlagsBits.Administrator) === true;
+    return Boolean(guild.client?.user?.id) && role?.tags?.botId === guild.client.user.id;
   });
 }
 
@@ -131,20 +146,71 @@ function certificateModal(actor, draft) {
   return new ModalBuilder().setCustomId(`ops:certupload:${actor}:${draft.id}:${appreciationRevision(draft)}`)
     .setTitle('Lampirkan sertifikat')
     .addLabelComponents(new LabelBuilder().setLabel('Satu gambar sertifikat')
-      .setDescription('PNG atau JPG, maksimal 8 MB. Gambar asli disimpan di ruang review. Belum diumumkan.')
+      .setDescription('PNG atau JPG, maks. 8 MiB dan 8 juta piksel. Gambar asli disimpan di ruang review.')
       .setFileUploadComponent(new FileUploadBuilder().setCustomId('certificate').setMinValues(1).setMaxValues(1).setRequired(true)));
 }
 
 function admitted(interaction) {
   return snowflake(interaction.user?.id) && Boolean(process.env.DISCORD_GUILD_ID)
-    && interaction.guildId === process.env.DISCORD_GUILD_ID && interaction.guild?.id === interaction.guildId && isEditor(interaction);
+    && interaction.guildId === process.env.DISCORD_GUILD_ID && interaction.guild?.id === interaction.guildId && isOwner(interaction.user.id);
 }
 
-async function stillAdmitted(interaction) {
-  if (!admitted(interaction)) return false;
-  if (isOwner(interaction.user.id)) return true;
-  const member = await interaction.guild.members.fetch({ user: interaction.user.id, force: true });
-  return member?.guild?.id === interaction.guildId && isEditor({ user: interaction.user, member });
+async function cleanupReceipt(receipt, channel, guild) {
+  if (receipt && receipt.author?.id === guild.client.user.id && receipt.channelId === channel.id) {
+    try { await receipt.delete(); } catch { console.warn('[ops] APPRECIATION_CERTIFICATE_CLEANUP_FAILED'); }
+  }
+}
+
+async function saveClaimed({ interaction, draft, file, channel, authorized, fetchBytes }) {
+  const { guild, user } = interaction;
+  let receipt;
+  try {
+    let ref = null;
+    if (file) {
+      const bytes = await download(file, fetchBytes);
+      if (!await authorized() || !privateChannel(channel, guild)) throw error();
+      receipt = await channel.send({ content: `Sertifikat asli untuk draft ${draft.id}. Belum diumumkan.`,
+        files: [{ attachment: bytes, name: `sertifikat.${TYPES[file.contentType]}`, description: 'Keaslian sertifikat belum diverifikasi oleh Hengs.' }],
+        allowedMentions: { parse: [] }, nonce: interaction.id, enforceNonce: true });
+      const saved = receipt.attachments?.first();
+      if (receipt.author?.id !== guild.client.user.id || receipt.channelId !== channel.id
+        || !saved || saved.size !== bytes.length || saved.contentType !== file.contentType) throw error();
+      attachmentUrl(saved);
+      ref = { version: 1, guildId: guild.id, channelId: channel.id, messageId: receipt.id,
+        attachmentId: saved.id, type: file.contentType, size: bytes.length, sha256: digest(bytes), contentHash: binding(draft) };
+      if (!validReference(ref, draft)) throw error();
+    }
+    if (!await authorized() || !privateChannel(channel, guild)) throw error();
+    const updated = store.setAppreciationCertificate(draft.id, ref, user.id);
+    if (!updated) throw error();
+    return { draft: updated, receipt };
+  } catch {
+    await cleanupReceipt(receipt, channel, guild);
+    throw error();
+  }
+}
+
+// Called only for a freshly reserved draft. Never accepts a draft ID from a member.
+async function attachSubmission(draft, { interaction, file, confirmed }, findReview) {
+  const { guild, guildId, user } = interaction;
+  const channel = findReview(guild);
+  const proposal = draft.externalId === 'member-award:' + interaction.id;
+  if (!file || transfers >= 2 || draft.panel || draft.createdBy !== user.id || !readAppreciationDraft(draft)
+    || !channel || guildId !== guild.id || guildId !== process.env.DISCORD_GUILD_ID
+    || (proposal ? !confirmed || !interaction.member || user.bot : !admitted(interaction))
+    || !store.claimRevision(draft.id, user.id, 'certificate')) throw error();
+  const authorized = async () => {
+    if (proposal) {
+      const member = await guild.members.fetch({ user: user.id, force: true, cache: false });
+      if (member?.id !== user.id || member.guild?.id !== guildId || member.user?.bot !== false) return false;
+    } else if (!admitted(interaction)) return false;
+    return findReview(guild) === channel;
+  };
+  transfers++;
+  try {
+    const result = await saveClaimed({ interaction, draft, file, channel, authorized });
+    return { draft: result.draft, cleanup: () => cleanupReceipt(result.receipt, channel, guild) };
+  } finally { transfers--; }
 }
 
 async function handleCertificate(interaction, { findSettingsChannel, editStoredPanel, fetchBytes = fetchBounded }) {
@@ -154,7 +220,7 @@ async function handleCertificate(interaction, { findSettingsChannel, editStoredP
   const reply = content => interaction.reply({ content, ephemeral: true, allowedMentions: { parse: [] } });
   if (!match || !admitted(interaction) || match[2] !== interaction.user.id
     || !(match[1] === 'certupload' ? interaction.isModalSubmit?.() : interaction.isButton?.())) {
-    await reply('Tombol ini khusus editor yang membuka form di server utama.'); return true;
+    await reply('Hanya owner yang bisa mengubah sertifikat saat review.'); return true;
   }
   const draft = store.getDraft(match[3]);
   if (!draft || draft.status !== 'pending' || !readAppreciationDraft(draft)
@@ -168,47 +234,31 @@ async function handleCertificate(interaction, { findSettingsChannel, editStoredP
   const claimed = store.claimRevision(draft.id, interaction.user.id, 'certificate');
   if (!claimed) { await reply('Draft sedang diproses. Sertifikat belum berubah.'); return true; }
   transfers++;
-  let receipt;
   let committed = false;
   try {
     await interaction.deferReply({ ephemeral: true });
-    let ref = null;
+    let file = null;
     if (match[1] === 'certupload') {
       const files = interaction.fields.getUploadedFiles('certificate', true);
       if (files?.size !== 1) throw error();
-      const file = files.first();
-      const bytes = await download(file, fetchBytes);
-      if (!await stillAdmitted(interaction) || !privateChannel(channel, interaction.guild)) throw error();
-      const filename = `sertifikat.${TYPES[file.contentType]}`;
-      receipt = await channel.send({ content: `Sertifikat asli untuk draft ${draft.id}. Belum diumumkan.`,
-        files: [{ attachment: bytes, name: filename, description: 'Sertifikat kiriman editor. Keaslian belum diverifikasi oleh Hengs.' }],
-        allowedMentions: { parse: [] }, nonce: interaction.id, enforceNonce: true });
-      const saved = receipt.attachments?.first();
-      if (receipt.author?.id !== interaction.client.user.id || receipt.channelId !== channel.id
-        || !saved || saved.size !== bytes.length || saved.contentType !== file.contentType) throw error();
-      attachmentUrl(saved);
-      ref = { version: 1, guildId: interaction.guildId, channelId: channel.id, messageId: receipt.id,
-        attachmentId: saved.id, type: file.contentType, size: bytes.length, sha256: digest(bytes), contentHash: binding(draft) };
-      if (!validReference(ref, draft)) throw error();
+      file = files.first();
+      if (!file) throw error();
     }
-    if (!await stillAdmitted(interaction)) throw error();
-    const updated = store.setAppreciationCertificate(draft.id, ref, interaction.user.id);
-    if (!updated) throw error();
+    const { draft: updated } = await saveClaimed({ interaction, draft, file, channel, fetchBytes,
+      authorized: () => admitted(interaction) && findSettingsChannel(interaction.guild) === channel });
     committed = true;
+    const ref = updated.appreciationCertificate;
     let refreshed = false;
     try { refreshed = await editStoredPanel(interaction.guild, updated); }
     catch { console.warn('[ops] APPRECIATION_CERTIFICATE_PANEL_FAILED'); }
     await interaction.editReply({ content: [ref ? 'Sertifikat sudah terpasang di draft.' : 'Sertifikat dilepas dari draft.',
       '• Gambar asli di ruang review tetap tersimpan.',
-      ref ? '• Gambar ikut terkirim saat kamu Publish ke pengumuman.' : '• Publikasi berikutnya tidak menyertakan sertifikat.',
+      ref ? '• Gambar ikut terkirim ke tujuan yang kamu pilih saat publikasi.' : '• Publikasi berikutnya tidak menyertakan sertifikat.',
       refreshed ? '• Cek preview sebelum Publish. Belum diumumkan.' : '• Panel belum diperbarui. Cek `/ops status` sebelum Publish.'].join('\n'), allowedMentions: { parse: [] } });
   } catch {
     console.warn('[ops] APPRECIATION_CERTIFICATE_FAILED');
-    if (receipt && !committed && receipt.author?.id === interaction.client.user.id && receipt.channelId === channel.id) {
-      try { await receipt.delete(); } catch { console.warn('[ops] APPRECIATION_CERTIFICATE_CLEANUP_FAILED'); }
-    }
     const content = committed ? 'Sertifikat tersimpan, tetapi balasan belum selesai. Cek draft terbaru sebelum mencoba lagi.'
-      : 'Sertifikat belum berubah. Pilih satu PNG atau JPG di bawah 8 MB dan 8 juta piksel. Kalau file sudah sesuai, cek akses ruang review lalu coba lagi.';
+      : 'Sertifikat belum berubah. Pilih satu PNG atau JPG maksimal 8 MiB dan 8 juta piksel. Kalau file sudah sesuai, cek akses ruang review lalu coba lagi.';
     try { await (interaction.deferred ? interaction.editReply({ content }) : reply(content)); }
     catch { console.warn('[ops] APPRECIATION_CERTIFICATE_REPLY_FAILED'); }
   } finally {
@@ -236,12 +286,12 @@ async function publicationCertificate(guild, draft, { fetchBytes = fetchBounded 
     const bytes = await download(file, fetchBytes);
     if (digest(bytes) !== ref.sha256) throw error();
     const name = `sertifikat.${TYPES[ref.type]}`;
-    return { file: { attachment: bytes, name, description: 'Sertifikat asli kiriman editor. Keaslian belum diverifikasi oleh Hengs.' },
-      embed: new EmbedBuilder().setTitle('Sertifikat dari panitia').setDescription('Lampiran kiriman editor. Keaslian belum diverifikasi oleh Hengs.')
+    return { file: { attachment: bytes, name, description: 'Sertifikat asli. Keaslian belum diverifikasi oleh Hengs.' },
+      embed: new EmbedBuilder().setTitle('Sertifikat pencapaian').setDescription('Keaslian belum diverifikasi oleh Hengs.')
         .setImage(`attachment://${name}`) };
   } catch { throw error(); }
   finally { transfers--; }
 }
 
 module.exports = { MAX_BYTES, MAX_PIXELS, validReference, binding, attachmentUrl, dimensions, download, certificateModal,
-  handleCertificate, publicationCertificate, privateChannel };
+  handleCertificate, publicationCertificate, privateChannel, formUpload, attachSubmission };

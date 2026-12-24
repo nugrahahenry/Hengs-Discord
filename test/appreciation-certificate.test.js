@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { Collection } = require('discord.js');
+const { Collection, ModalSubmitFields } = require('discord.js');
 const { createCanvas } = require('@napi-rs/canvas');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hengs-certificate-'));
 process.env.OPS_DATA_DIR = dir;
@@ -18,7 +18,7 @@ const FILE = '623456789012345678';
 const BOT = '723456789012345678';
 process.env.OWNER_ID = OWNER;
 process.env.DISCORD_GUILD_ID = HOME;
-process.env.BOT_SETTINGS_CHANNEL_ID = CHANNEL;
+process.env.BOT_SETTINGS_CHANNEL_ID = 'ops-settings';
 const bytes = createCanvas(40, 30).toBuffer('image/png');
 let downloading = async () => bytes;
 // Offline dependency seam: never reach Discord, DNS or a real provider in this suite.
@@ -44,9 +44,10 @@ function fixture() {
     delete: async () => { deleted++; } };
   const channel = { id: CHANNEL, guildId: HOME, permissionsFor: () => ({ has: () => false }), isTextBased: () => true,
     permissionOverwrites: { cache: new Collection() },
-    name: 'bot-settings', messages: { fetch: async () => message }, send: async payload => { sent.push(payload); return message; } };
+    name: 'achievement-review', type: 0, parentId: 'ops', messages: { fetch: async () => message }, send: async payload => { sent.push(payload); return message; } };
   const guild = { id: HOME, roles: { everyone: {} }, client: { user: { id: BOT } },
     channels: { cache: new Collection([[CHANNEL, channel]]), fetch: async () => channel } };
+  guild.channels.cache.set('ops-settings', { id: 'ops-settings', guildId: HOME, parentId: 'ops', type: 0, name: 'bot-settings' });
   const interaction = { id: '823456789012345678', customId: certificate.certificateModal(OWNER, draft).data.custom_id,
     user: { id: OWNER }, guildId: HOME, guild, client: guild.client, isModalSubmit: () => true, isButton: () => true,
     fields: { getUploadedFiles: () => new Collection([[FILE, original]]) },
@@ -55,6 +56,135 @@ function fixture() {
   const dependencies = { findSettingsChannel: () => channel, editStoredPanel: async () => true };
   return { draft, interaction, dependencies, original, saved, channel, guild, message, sent, deleted: () => deleted };
 }
+
+function intake(n, { owner = false, withFile = true } = {}) {
+  const f = fixture();
+  const id = owner ? OWNER : String(BigInt(OTHER) + BigInt(n));
+  const commands = { type: 0, guildId: HOME, name: 'bot-commands', id: 'public-commands' };
+  f.guild.channels.cache.set(commands.id, commands);
+  f.guild.members = { fetch: async ({ user }) => ({ id: user, guild: f.guild, user: { bot: false } }) };
+  const modal = appreciationModal(id, { proposal: !owner }).toJSON();
+  const values = { participants: 'Orion ' + n + '\r\nRaka (Sky)\r\nDara', achievement: 'Juara 1',
+    occasion: 'Campus Cup', date: '17 Oktober 2026' };
+  const fields = new ModalSubmitFields(modal.components.map(({ component }) => ({
+    type: 18, component: { type: component.type, customId: component.custom_id, ...(component.type === 19
+      ? { values: withFile ? [FILE] : [], attachments: withFile ? new Collection([[FILE, f.original]]) : undefined }
+      : { value: values[component.custom_id] }) },
+  })));
+  const i = f.interaction;
+  Object.assign(i, { customId: modal.custom_id, id: String(BigInt(i.id) + BigInt(n)), fields, member: {},
+    channel: commands, channelId: commands.id, user: { id }, deferUpdate: async () => {}, update: i.editReply });
+  const button = index => ({ ...i, isModalSubmit: () => false, customId: i.result.components[0].toJSON().components[index].custom_id });
+  const drafts = () => ['pending', 'revising'].flatMap(status => store.listDraftsByStatus(status))
+    .filter(d => d.createdBy === id && d.title.endsWith('Orion ' + n));
+  return { ...f, i, button, drafts, upload: fields.getField('certificate') };
+}
+
+test('both creation forms serialize one optional native file within five labels', () => {
+  for (const proposal of [true, false]) {
+    const { components } = appreciationModal(OWNER, { proposal }).toJSON();
+    assert.equal(components.length, 5);
+    assert.ok(components.every(c => c.type === 18 && c.label.length <= 45 && (c.description || '').length <= 100));
+    assert.deepEqual(components.map(c => c.component.custom_id), ['participants', 'achievement', 'occasion', 'date', 'certificate']);
+    assert.deepEqual(components[4].component, { type: 19, custom_id: 'certificate', required: false, min_values: 0, max_values: 1 });
+  }
+});
+
+test('member certificate waits for confirmation and only enters the owner room once, before panel creation', async () => {
+  const f = intake(101);
+  let downloads = 0;
+  downloading = async () => { downloads++; return bytes; };
+  await handleModal(f.i);
+  assert.equal(f.i.result.ephemeral, true);
+  assert.match(f.i.result.content, /Sertifikat.*PNG/);
+  assert.match(f.i.result.content, /Raka \(Sky\)/);
+  assert.doesNotMatch(f.i.result.content, /https|upload.png/);
+  const confirm = f.button(0);
+  await handleButton({ ...confirm, user: { id: OWNER } });
+  assert.deepEqual([downloads, f.sent.length, f.drafts().length], [0, 0, 0]);
+  await Promise.all([handleButton(confirm), handleButton(confirm)]);
+  assert.equal(downloads, 1);
+  assert.equal(f.sent.length, 2);
+  assert.deepEqual(f.sent[0].files[0].attachment, bytes);
+  assert.equal(f.sent[1].files[0].name, 'appreciation.png');
+  assert.ok(f.sent[1].embeds[0].data.fields.some(field => field.value.includes('Lihat gambar asli')));
+  assert.ok(f.sent.every(payload => payload.allowedMentions.parse.length === 0));
+  const [draft] = f.drafts();
+  assert.equal(draft.status, 'pending');
+  assert.equal(draft.panel.channelId, CHANNEL);
+  assert.ok(certificate.validReference(draft.appreciationCertificate, draft));
+  assert.match(draft.body, /Raka \(Sky\); Dara/);
+  assert.doesNotMatch(JSON.stringify(draft), /upload.png|https|base64/);
+  assert.equal(draft.appreciationTags, undefined);
+});
+
+test('cancel, edit, expired preview and unresolved uploads cannot forward a file or create a draft', async () => {
+  const { handleRequest } = require('../src/ops/achievement-request');
+  let downloads = 0;
+  downloading = async () => { downloads++; return bytes; };
+  for (const [index, variant] of ['cancel', 'edit', 'expired', 'missing', 'multiple', 'size', 'mime', 'url', 'empty-name', 'roster'].entries()) {
+    const f = intake(110 + index);
+    if (variant === 'missing') f.upload.attachments.clear();
+    if (variant === 'multiple') f.upload.values.push(OTHER);
+    if (variant === 'size') f.original.size = certificate.MAX_BYTES + 1;
+    if (variant === 'mime') f.original.contentType = 'application/pdf';
+    if (variant === 'url') f.original.url = 'https://example.org/upload.png';
+    if (variant === 'empty-name') f.i.fields.getField('participants').value = '\nRaka';
+    if (variant === 'roster') f.i.fields.getField('participants').value = 'Orion\n' + 'Raka\n'.repeat(9);
+    await handleModal(f.i);
+    if (['cancel', 'edit', 'expired'].includes(variant)) {
+      const confirm = f.button(0);
+      if (variant === 'expired') await handleRequest(confirm, {}, Date.now() + 301000);
+      else await handleButton(f.button(variant === 'edit' ? 1 : 2));
+      await handleButton(confirm);
+      assert.match(f.i.result.content, /kedaluwarsa/);
+    } else assert.equal(f.i.result.components, undefined, variant);
+    assert.deepEqual([downloads, f.sent.length, f.drafts().length], [0, 0, 0], variant);
+  }
+});
+
+test('invalid bytes, member departure, exposed review and failed panel never leave a bare submission', async () => {
+  for (const [n, variant] of ['bytes', 'departure', 'acl', 'panel'].entries()) {
+    const f = intake(130 + n);
+    await handleModal(f.i);
+    if (variant === 'departure') f.guild.members.fetch = async () => null;
+    if (variant === 'panel') {
+      const send = f.channel.send;
+      f.channel.send = payload => { if (payload.embeds) throw new Error('PANEL_BLOCKED'); return send(payload); };
+    }
+    downloading = async () => {
+      if (variant === 'acl') f.channel.permissionsFor = () => ({ has: () => true });
+      return variant === 'bytes' ? Buffer.alloc(bytes.length) : bytes;
+    };
+    await handleButton(f.button(0));
+    assert.equal(f.drafts().length, 0, variant);
+    assert.equal(f.sent.length, variant === 'panel' ? 1 : 0, variant);
+    assert.equal(f.deleted(), f.sent.length);
+    assert.match(f.i.result.content, /belum terkonfirmasi/);
+  }
+});
+
+test('omitting a certificate works for a member and owner, owner upload never overwrites a duplicate', async () => {
+  for (const [n, options] of [{ withFile: false }, { owner: true, withFile: false }, { owner: true }].entries()) {
+    const f = intake(150 + n, options);
+    await handleModal(f.i);
+    if (!options.owner) {
+      assert.match(f.i.result.content, /Tanpa sertifikat/);
+      await handleButton(f.button(0));
+    }
+    const [draft] = f.drafts();
+    assert.equal(Boolean(draft.appreciationCertificate), n === 2);
+    assert.equal(f.sent.length, n === 2 ? 2 : 1);
+    if (options.owner) {
+      f.upload.values = [FILE];
+      f.upload.attachments = new Collection([[FILE, f.original]]);
+      await handleModal(f.i);
+      assert.match(f.i.result.content, /Lampiran tidak diubah/);
+      assert.deepEqual(f.drafts(), [draft]);
+      assert.equal(f.sent.length, n === 2 ? 2 : 1);
+    }
+  }
+});
 
 test('native upload form is actor/revision-bound and accepts exactly one file', () => {
   const { draft } = fixture();
@@ -65,8 +195,8 @@ test('native upload form is actor/revision-bound and accepts exactly one file', 
   assert.equal(upload.required, true);
   const buttons = approvalRow(draft).flatMap(row => row.toJSON().components);
   assert.ok(buttons.some(button => button.custom_id === `ops:certificate:${draft.id}`));
-  const name = appreciationModal(OWNER).toJSON().components[0].components[0];
-  assert.match(name.placeholder, /Hengs Family/); assert.match(name.placeholder, /tidak perlu/);
+  const name = appreciationModal(OWNER).toJSON().components[0].component;
+  assert.match(name.placeholder, /Hengs Family\nRaka/);
 });
 
 test('copy uses separate points, literal names, and no semicolon or long dash', () => {

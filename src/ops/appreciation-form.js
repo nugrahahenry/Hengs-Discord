@@ -1,6 +1,7 @@
 'use strict';
 
-const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle } = require('discord.js');
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle,
+  LabelBuilder, FileUploadBuilder } = require('discord.js');
 const { createHash } = require('node:crypto');
 const pending = require('./appreciation-pending');
 
@@ -45,15 +46,40 @@ function appreciationModal(requesterId, { data = {}, draft, key, proposal = fals
     ['date', 'Tanggal pencapaian (opsional)', 48, false, '17 Oktober 2026'],
     ['players', 'Pemain dan nama game (opsional, maks. 8)', 480, false, 'Satu per baris, misalnya Raka (Sky). Tag Discord dipilih pengelola saat review.'],
   ];
-  return new ModalBuilder().setCustomId(proposal ? 'ops:awardpreview:' + requesterId : draft
+  const modal = new ModalBuilder().setCustomId(proposal ? 'ops:awardpreview:' + requesterId : draft
     ? `ops:appreciationedit:${requesterId}:${draft.id}:${appreciationRevision(draft)}`
     : `ops:appreciationform:${requesterId}${key ? ':' + key : ''}`)
-    .setTitle(proposal ? 'Ajukan prestasi' : draft ? 'Edit kartu apresiasi' : 'Bikin kartu apresiasi')
-    .addComponents(fields.map(([id, label, max, required, placeholder]) => new ActionRowBuilder()
+    .setTitle(proposal ? 'Ajukan prestasi' : draft ? 'Edit kartu apresiasi' : 'Bikin kartu apresiasi');
+  // Stored cards have separate replacement and unlink controls, bound to their revision.
+  if (draft) return modal.addComponents(fields.map(([id, label, max, required, placeholder]) => new ActionRowBuilder()
       .addComponents(new TextInputBuilder().setCustomId(id).setLabel(label)
         .setStyle(id === 'players' ? TextInputStyle.Paragraph : TextInputStyle.Short)
         .setMaxLength(max).setRequired(required).setPlaceholder(placeholder)
         .setValue(id === 'players' ? (data[id] || '').replaceAll('; ', '\n') : data[id] || ''))));
+
+  const participants = [data.recipient || '', ...(data.players ? data.players.split('; ') : [])].join('\n');
+  return modal.addLabelComponents(
+    new LabelBuilder().setLabel('Nama tim atau pemain')
+      .setDescription('Baris pertama untuk penerima. Roster opsional di bawahnya, satu pemain per baris, maksimal 8.')
+      .setTextInputComponent(new TextInputBuilder().setCustomId('participants').setStyle(TextInputStyle.Paragraph)
+        .setMaxLength(561).setRequired(true).setPlaceholder('Hengs Family\nRaka (Sky)\nDara').setValue(participants)),
+    ...fields.slice(1, 4).map(([id, label, max, required, placeholder]) =>
+      new LabelBuilder().setLabel(label).setTextInputComponent(new TextInputBuilder().setCustomId(id)
+        .setStyle(TextInputStyle.Short).setMaxLength(max).setRequired(required)
+        .setPlaceholder(placeholder).setValue(data[id] || ''))),
+    new LabelBuilder().setLabel('Sertifikat (opsional)')
+      .setDescription('Satu PNG atau JPG, maks. 8 MiB dan 8 juta piksel. Hapus data pribadi sebelum mengunggah.')
+      .setFileUploadComponent(new FileUploadBuilder().setCustomId('certificate').setMinValues(0).setMaxValues(1).setRequired(false)),
+  );
 }
 
-module.exports = { appreciationAskRow, appreciationFormRow, appreciationModal, appreciationRevision, appreciationRows };
+function readFormFields(fields) {
+  const read = name => fields.getTextInputValue(name);
+  const details = { achievement: read('achievement'), occasion: read('occasion'), date: read('date') };
+  // Old forms opened before the upgrade and the stored-card editor have separate fields.
+  if (!fields.fields?.has('participants')) return { ...details, recipient: read('recipient'), players: read('players') };
+  const [recipient, ...players] = read('participants').split(/\r?\n/);
+  return { ...details, recipient, players: players.join('\n') };
+}
+
+module.exports = { appreciationAskRow, appreciationFormRow, appreciationModal, appreciationRevision, appreciationRows, readFormFields };

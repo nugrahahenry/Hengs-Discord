@@ -2,7 +2,7 @@
 
 const { escapeMarkdown } = require('discord.js');
 const { isChatChannelName } = require('../chat-mode');
-const { isEditor } = require('./permissions');
+const { isOwner } = require('./permissions');
 const { validateAppreciation, missingDetails } = require('./appreciation');
 const { appreciationAskRow } = require('./appreciation-form');
 const pending = require('./appreciation-pending');
@@ -67,7 +67,7 @@ async function ask(msg, scope, data, now) {
     field ? questions[field] : 'Cek detailnya dulu. Klik **Bikin sekarang** untuk membuat draf.',
     ['date', 'players'].includes(field) ? 'Opsional. Balas “lewati” kalau mau dikosongkan.' : '',
     'Reply di sini untuk melengkapi atau mengoreksi. Ketik “batal” untuk berhenti.',
-    'Sesi 5 menit. Draf masuk ke ruang review prestasi, belum diumumkan.'].join('\n');
+    'Sertifikat opsional ada di formulir. Sesi 5 menit. Belum diumumkan.'].join('\n');
   try {
     const result = await msg.reply({ content: content.length <= 2000 ? content : 'Detail panjang. Cek semuanya lewat tombol Lengkapi detail sebelum bikin draf.', allowedMentions: noPing,
       components: appreciationAskRow(scope.requesterId, key, Boolean(data.recipient && data.achievement)) });
@@ -96,7 +96,7 @@ function roomKind(msg) {
 async function offer(msg, botId, now = Date.now()) {
   const { guildId, channelId, author, mentions } = msg;
   if (!botId || !msg.id || !guildId || guildId !== process.env.DISCORD_GUILD_ID || !channelId
-      || !author?.id || author.bot || mentions?.everyone || !isEditor({ user: author, member: msg.member })) return false;
+      || !author?.id || author.bot || mentions?.everyone || !isOwner(author.id)) return false;
   const reply = mentions?.repliedUser?.id === botId;
   if (!reply && !mentions?.users?.has(botId)) return false;
   if (seen.get(msg.id) > now) return true;
@@ -122,7 +122,7 @@ async function handle(msg, botId, route = null, now = Date.now()) {
   if (seen.get(msg.id) > now) return true;
   const scope = { guildId, channelId, requesterId: author.id };
   const previous = pending.current(scope, now);
-  if (!isEditor({ user: author, member: msg.member })) {
+  if (!isOwner(author.id)) {
     if (previous) pending.forget(previous.key);
     return false;
   }

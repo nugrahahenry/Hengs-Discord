@@ -9,7 +9,7 @@ const { formatOperationStatus } = require('../prompt-operations');
 const { appreciationRows } = require('../ops/appreciation-form');
 const { TAG_TIP } = require('../ops/appreciation');
 const { isEditor } = require('../ops/permissions');
-const { buildCommunityHelp, isHallGallery, botCommands } = require('../community-help');
+const { buildCommunityHelp, isHallGallery, achievementChannel } = require('../community-help');
 const { issueReview, getDraftForRequester } = require('../prompt-review');
 const { thinkingReplyPayload } = require('../assistant-ux');
 const { applyHomeWelcomeAction } = require('../guilds/home-welcome-actions');
@@ -163,7 +163,7 @@ async function execute(interaction, {
   }
 
   if (scope.kind === 'home' && subcommand === 'ask' && isHallGallery(interaction.channel)) {
-    await replyPrivate(interaction, `Channel ini khusus galeri. Yuk lanjut di ${botCommands(interaction.guild)} karena tidak ada tindakan yang dijalankan di sini.`);
+    await replyPrivate(interaction, `Channel ini khusus galeri. Yuk lanjut di ${achievementChannel(interaction.guild)} karena tidak ada tindakan yang dijalankan di sini.`);
     return;
   }
   if (!agent) throw new Error('HENGS_DEPENDENCY_MISSING');

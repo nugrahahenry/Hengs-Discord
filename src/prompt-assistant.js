@@ -6,7 +6,8 @@
 
 const MAX_PROMPT_LENGTH = 1800;
 const { ChannelType } = require('discord.js');
-const { isEditor } = require('./ops/permissions');
+const { isEditor, isOwner } = require('./ops/permissions');
+const { achievementRoom, hallGuide } = require('./community-help');
 const { parseOperationPrompt, operationReply } = require('./prompt-operations');
 const { parsePersonalPrompt } = require('./personal-assistant');
 const { isNewsIntent } = require('./news/prompts');
@@ -639,13 +640,24 @@ function applyFocusAction({ route, state } = {}) {
   return `✅ ${modeLabel(route.mode)} aktif di Discord.${topic}`;
 }
 
+function achievementEntry(actor, guild) {
+  const here = actor?.channelId || actor?.channel?.id;
+  const intake = achievementRoom(guild);
+  if (!here || here !== intake?.id) {
+    if (isOwner((actor?.user || actor?.author)?.id)) return null; // Owner's guided draft outside intake.
+    if (here) return { handled: true, kind: 'achievement_guide', content: hallGuide(guild) };
+  }
+  return { handled: true, kind: 'achievement_request',
+    content: '🏅 Klik **Ajukan prestasi** untuk mengisi formulir privat. Roster dan sertifikat opsional. Cek pratinjau lalu pilih **Kirim ke owner**. Hanya owner yang meninjau dan menerbitkan.' };
+}
+
 function resolvePrompt({ prompt, scopeKind, actor, guild, privateReply = false, personalPending = false, communityDraft = null } = {}) {
   if (scopeKind === 'home') {
     const intent = require('./ops/appreciation').appreciationIntent(prompt);
-    if (intent === 'guide') return { handled: true, kind: 'achievement_guide', content: require('./community-help').hallGuide(guild) };
-    if (intent === 'start' && !isEditor({ user: actor?.user || actor?.author, member: actor?.member })) {
-      return { handled: true, kind: 'achievement_request',
-        content: '🏅 Klik **Ajukan prestasi** untuk mengisi formulir privat. Cek pratinjau dulu, lalu kirim ke pengelola. Nama game dan tag opsional. Hanya owner yang bisa menerbitkan.' };
+    if (intent === 'guide') return { handled: true, kind: 'achievement_guide', content: hallGuide(guild) };
+    if (intent === 'start') {
+      const entry = achievementEntry(actor, guild);
+      if (entry) return entry;
     }
   }
   if (parseShare(prompt)) return { handled: true, kind: 'community_share_private', content: SHARE_GUIDE };
@@ -685,16 +697,14 @@ function resolvePrompt({ prompt, scopeKind, actor, guild, privateReply = false, 
   if (operation) {
     if (scopeKind !== 'home') return { handled: false, kind: operation.kind };
     const appreciation = operation.operation === 'appreciation' || Boolean(operation.preparedDraft);
-    const allowed = appreciation
-      ? isEditor({ user: actor?.user || actor?.author, member: actor?.member })
-      : isOperationsManager({ actor, guild });
-    if (!allowed) {
+    if (appreciation) {
+      const entry = achievementEntry(actor, guild);
+      if (entry) return entry;
+    } else if (!isOperationsManager({ actor, guild })) {
       return {
         handled: true,
         kind: 'permission',
-        content: appreciation
-          ? `Boleh ajukan apresiasi di ${require('./community-help').botCommands(guild)}. Tulis tim/pemain, pencapaian, acara, tanggal, dan roster satu orang per baris. Minta owner atau editor menyiapkan kartu dan pilihan tag; Hall of Fame khusus galeri.`
-          : 'Draft pengumuman dan event hanya bisa dibuat owner atau editor Ops Hub. Pertanyaan biasa tetap bisa kamu ajukan ke Hengs.',
+        content: 'Draft pengumuman dan event hanya bisa dibuat owner atau editor Ops Hub. Pertanyaan biasa tetap bisa kamu ajukan ke Hengs.',
       };
     }
     if (operation.kind === 'operation_questions') {

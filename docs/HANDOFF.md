@@ -2,11 +2,33 @@
 
 Updated: 2026-12-24
 
+## Hengs Discord v1.108.0 - optional certificates and owner review
+
+- Checkpoint `feat(assistant): Hengs Discord v1.108.0 - accept optional certificates in achievement forms`.
+- Code candidate only. Last recorded live acceptance was v1.107.0 at `af9afb6c7be4`,
+  CONNECTED, OK, two fresh moving heartbeats, one consumer and zero restarts.
+  No new deployment, server permission edits, registration or real post in this checkpoint.
+- All home members including editors and owner can request the form in bot-commands.
+  It falls back to tanya-hengs only when bot-commands is absent. A private preview precedes
+  every transfer from the shared form. First line is recipient, following lines optional roster.
+  One optional PNG/JPEG is held as Discord metadata until confirmation. Editing the preview
+  requires selecting the file again. Only the owner may review, edit, tag or publish cards.
+  Keep the dedicated private room in the Ops category. There is no bot-settings fallback.
+  Editor status and audit output omit private award details.
+- Node 22 offline suite passed 1270/1270, zero skips. Covered slash and mention routes,
+  native label and file fields, cancellation, stale actions, editor bypasses, duplicate drafts,
+  revoked membership, invalid files and failed receipt/panel cleanup. Existing Ops schema,
+  publication targets, WhatsApp and Canox unchanged. No new secrets or attachments in Git.
+- Next on deployment approval, verify an unambiguous commands channel and the private
+  owner/bot room. Dogfood a private preview with a non-sensitive test image and cancel.
+  For a confirmed trial, inspect the original in review and discard without publishing.
+  Never duplicate the prior team publication. Drain outstanding claims before downgrade.
+
 ## Hengs Discord v1.107.0 - guided achievements
 
 - Checkpoint `feat(assistant): Hengs Discord v1.107.0 - guide achievement submissions and separate galleries`.
-- Candidate only. The current Discord process remains v1.106.0 at `75cefbd9ee3a`,
-  CONNECTED, OK, fresh heartbeat, zero restarts. No command registration or bot deployment.
+- Subsequently deployed and accepted at `af9afb6c7be4`. The previous v1.106.0 release
+  at `75cefbd9ee3a` was kept for rollback.
 - Home layout was updated independently with owner approval. The existing channel and ACLs
   were preserved for the team gallery. The second gallery receives member milestones and
   system notifications. Welcome cards still target welcome. Private review is in Bot Center.
