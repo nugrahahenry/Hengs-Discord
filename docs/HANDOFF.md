@@ -1,6 +1,31 @@
 # Hengs Discord Bot - Handoff
 
-Updated: 2026-12-24
+Updated: 2026-12-25
+
+## Hengs Discord v1.109.0 - certificate first and ordered roster mentions
+
+- Checkpoint `feat(assistant): Hengs Discord v1.109.0 - surface certificate uploads and pair roster mentions`.
+- Candidate only. Latest recorded acceptance is v1.108.0 at `442f29ffb88f`.
+  No new deployment, real submission, tag, post or server change. WhatsApp and Canox untouched.
+- In bot-commands the member and owner proposal forms now start with the optional file.
+  This includes Ubah and the direct owner creation form. The five-minute private preview,
+  explicit transfer and separate controls for already stored certificates are unchanged.
+- From the owner review panel, Tag anggota opens one optional account selector per player.
+  The second button covers players 6 to 8. Clearing a row keeps the following rows in place.
+  Lepas semua tag clears both pages. Only publication can notify selected members.
+  The text pairs each name with its Discord mention. The poster keeps plain names.
+- Optional v1 `appreciationTags.playerIndexes` maps the compact ID list to ordered zero-based
+  player positions. Unordered older selections stay separate until the owner replaces them.
+  The v1.108.0 reader still accepts the IDs if rolled back. Factual edits clear the choice.
+  No migration or credential change. Drain outstanding claims before downgrade.
+- Node 22 offline suite passed 1275/1275 with zero skips. Verified reversed input order
+  for five accounts, an empty middle row, page changes, stale or duplicate selections,
+  owner access, safe clearing after a member leaves, preservation of the original
+  certificate, and the unmodified v1.108.0 tag reader. Native client layout still untested.
+- On deployment approval, check the initial file control in desktop and mobile clients.
+  Try five synthetic players with a blank middle row. Cancel at preview for a member-only
+  check. Testing the account picker requires a separate owner review draft. Discard the
+  test draft without publishing. Never repost the previous team achievement.
 
 ## Hengs Discord v1.108.0 - optional certificates and owner review
 

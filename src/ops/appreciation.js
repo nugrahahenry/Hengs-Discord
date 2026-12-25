@@ -7,11 +7,20 @@ const LIMITS = Object.freeze({ recipient: 80, achievement: 220, occasion: 100, d
 const LABELS = Object.freeze({ recipient: 'Penerima', achievement: 'Pencapaian', occasion: 'Momen', date: 'Tanggal', players: 'Pemain' });
 const UNSAFE = /[@<>`\r\n\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]|https?:\/\/|discord\.gg/iu;
 
-function formatAppreciation(data) {
+function display(value) {
   const { escapeMarkdown } = require('discord.js');
-  const display = value => escapeMarkdown(value.replace(/[\u2013\u2014]/g, '-').replace(/;/g, ','));
+  return escapeMarkdown(value.replace(/[\u2013\u2014]/g, '-').replace(/;/g, ','));
+}
+
+function formatRoster(players, byPlayer = new Map()) {
+  const lines = players.split('; ').map((name, index) =>
+    '• ' + display(name) + (byPlayer.has(index) ? ' | <@' + byPlayer.get(index) + '>' : ''));
+  return ['Pemain', ...lines].join('\n');
+}
+
+function formatAppreciation(data, byPlayer) {
   return Object.keys(LABELS).filter(key => data[key]).map(key => key === 'players'
-    ? `\nPemain\n${data.players.split('; ').map(name => `• ${display(name)}`).join('\n')}`
+    ? '\n' + formatRoster(data.players, byPlayer)
     : `• ${LABELS[key]} ${display(data[key])}`).join('\n') + '\n\nSelamat buat kalian! 🏆';
 }
 
@@ -76,7 +85,7 @@ const COMPETITION = /\b(juara|menang|champion|runner[\s-]?up|mvp|finalis|peringk
 const NAMED_EVENT = /\b(turnamen|tournament|cup|piala|liga|league|kejuaraan|championship|series|mpl|mdl|msc)\b/i;
 const ASK = Object.freeze({ occasion: 'Nama turnamen atau acaranya apa?', date: 'Tanggalnya kapan?',
   players: 'Siapa aja pemainnya? Satu nama per baris, maksimal 8. Nickname boleh ditulis dalam kurung.' });
-const TAG_TIP = 'Pilih **Tag anggota** kalau ingin memberi notifikasi ke pemain. Maksimal 8 orang, baru diberi tahu saat Publish.';
+const TAG_TIP = 'Pilih **Tag anggota** untuk memasangkan akun Discord per pemain. Boleh dikosongkan. Notifikasi hanya saat Publish.';
 
 function missingDetails(data) {
   if (!COMPETITION.test(data.achievement)) return [];
@@ -150,5 +159,5 @@ function parseAppreciationPrompt(prompt) {
   }
 }
 
-module.exports = { formatAppreciation, buildAppreciationDraft, isAppreciationDraft, parseAppreciationPrompt, readAppreciationDraft,
+module.exports = { formatAppreciation, formatRoster, buildAppreciationDraft, isAppreciationDraft, parseAppreciationPrompt, readAppreciationDraft,
   validateAppreciation, missingDetails, appreciationIntent, TAG_TIP };

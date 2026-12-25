@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { Collection } = require('discord.js');
+const { Collection, ModalSubmitFields, ComponentType } = require('discord.js');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hengs-appreciation-'));
 process.env.OPS_DATA_DIR = dir;
 const store = require('../src/ops/store');
@@ -54,9 +54,11 @@ function fixture() {
   return { sent, edits, interaction };
 }
 
-test('explicit tag selection is private, actor-bound, member-validated and revision-safe', async t => {
+const solo = buildAppreciationDraft({ recipient: 'Orion', achievement: 'Juara 1' });
+
+test('without a roster the generic tag selection stays private, actor-bound and revision-safe', async t => {
   withEnv(t, { OWNER_ID: OWNER, DISCORD_GUILD_ID: HOME });
-  const { draft } = store.createDraft({ ...template, appreciationTags: { memberIds: [OTHER] } });
+  const { draft } = store.createDraft({ ...solo, appreciationTags: { memberIds: [OTHER] } });
   assert.deepEqual(selectedTags(draft), [], 'external draft input cannot opt into mentions');
   const { interaction, sent } = fixture();
   interaction.guild.id = HOME;
@@ -77,7 +79,7 @@ test('explicit tag selection is private, actor-bound, member-validated and revis
   const publicPayload = await publicationPayload(interaction.guild, updated);
   assert.deepEqual(publicPayload.allowedMentions, { parse: [], users: [OTHER], repliedUser: false });
   assert.equal(publicPayload.content, `Apresiasi buat <@${OTHER}>! 🏆`);
-  assert.match(publicPayload.embeds[0].data.description, /Pemain\n• Raka \(Sky\)\n• Dara/);
+  assert.doesNotMatch(publicPayload.embeds[0].data.description, /Pemain/);
   assert.doesNotMatch(publicPayload.embeds[0].data.description, /;/);
   interaction.values = [OWNER];
   await handleTagSelection(interaction); // Original selector is now stale.
@@ -90,7 +92,7 @@ test('explicit tag selection is private, actor-bound, member-validated and revis
 test('tag choices reject duplicate, role, bot, outsider, wrong actor and revoked editor selections', async t => {
   withEnv(t, { OWNER_ID: OWNER, DISCORD_GUILD_ID: HOME, OPS_EDITOR_ROLE_IDS: OTHER });
   for (const variant of ['duplicate', 'role', 'bot', 'outsider', 'actor', 'guild', 'revoked', 'racing-edit']) {
-    const { draft } = store.createDraft({ ...template });
+    const { draft } = store.createDraft({ ...solo });
     const { interaction } = fixture();
     interaction.guild.id = HOME;
     interaction.customId = `ops:tagselect:${OWNER}:${draft.id}:${appreciationRevision(draft)}`;
@@ -107,6 +109,129 @@ test('tag choices reject duplicate, role, bot, outsider, wrong actor and revoked
     await handleTagSelection(interaction);
     assert.deepEqual(selectedTags(store.getDraft(draft.id)), [], variant);
   }
+});
+
+function rosterFixture(t, players) {
+  withEnv(t, { OWNER_ID: OWNER, DISCORD_GUILD_ID: HOME });
+  const { draft } = store.createDraft(buildAppreciationDraft({ ...data, players }));
+  const { interaction, sent } = fixture();
+  const fetched = [];
+  interaction.guild.members = { fetch: async ({ user, force }) => {
+    assert.equal(force, true);
+    fetched.push(user);
+    return { id: user, guild: { id: HOME }, user: { bot: false } };
+  } };
+  const current = () => store.getDraft(draft.id);
+  async function open(page = 0) {
+    const buttons = approvalRow(current()).flatMap(row => row.toJSON().components);
+    const button = buttons.filter(item => item.custom_id.startsWith('ops:tags:'))[page];
+    interaction.customId = button.custom_id;
+    interaction.modal = undefined;
+    await handleButton(interaction);
+    return interaction.modal.toJSON();
+  }
+  async function submit(modal, choices, overrides = {}) {
+    // Reverse submission order to verify binding by field ID, including empty rows.
+    const fields = new ModalSubmitFields(modal.components.map(({ component }, i) => ({
+      component: { type: component.type, customId: component.custom_id, values: choices[i] || [] },
+    })).reverse());
+    assert.equal(await handleTagSelection({ ...interaction, customId: modal.custom_id,
+      isButton: () => false, fields, ...overrides }), true);
+    return current();
+  }
+  return { interaction, sent, fetched, current, open, submit };
+}
+
+test('five named selects pair exact accounts with player names, retaining empty rows without a preview ping', async t => {
+  const f = rosterFixture(t, 'Raka (Sky)\nDara\nKai\nAri\nTia');
+  const modal = await f.open();
+  assert.deepEqual(modal.components.map(item => item.label), ['1. Raka (Sky)', '2. Dara', '3. Kai', '4. Ari', '5. Tia']);
+  for (const { component } of modal.components) {
+    assert.equal(component.type, ComponentType.UserSelect);
+    assert.equal(component.min_values, 0);
+    assert.equal(component.max_values, 1);
+    assert.equal(component.required, false);
+  }
+  const paired = await f.submit(modal, [[OTHER], [], [OWNER]]);
+  assert.deepEqual(paired.appreciationTags.playerIndexes, [0, 2]);
+  assert.deepEqual(f.fetched, [OTHER, OWNER]);
+  assert.equal(f.sent.length, 0);
+  const rows = `Pemain\n• Raka (Sky) | <@${OTHER}>\n• Dara\n• Kai | <@${OWNER}>\n• Ari\n• Tia`;
+  const preview = await draftPayload(paired);
+  assert.ok(preview.embeds[0].data.description.includes(rows));
+  assert.deepEqual(preview.allowedMentions, { parse: [] });
+  const payload = await publicationPayload(f.interaction.guild, paired);
+  assert.equal(payload.content, rows);
+  assert.doesNotMatch(payload.embeds[0].data.description, /Raka|Pemain/);
+  assert.deepEqual(payload.allowedMentions, { parse: [], users: [OTHER, OWNER], repliedUser: false });
+  assert.deepEqual(f.fetched, [OTHER, OWNER, OTHER, OWNER]);
+  const reopened = await f.open();
+  assert.deepEqual(reopened.components.map(c => c.component.default_values?.[0]?.id), [OTHER, undefined, OWNER, undefined, undefined]);
+  assert.deepEqual(selectedTags(await f.submit(modal, [])), [OTHER, OWNER], 'stale clear rejected');
+  assert.deepEqual(selectedTags(await f.submit(reopened, [])), []);
+});
+
+test('the second page survives first-page edits, with duplicate checks across both pages', async t => {
+  const long = 'X'.repeat(60);
+  const f = rosterFixture(t, ['A', 'B', 'C', 'D', 'E', 'F', long, 'H'].join('\n'));
+  const last = await f.open(1);
+  assert.equal(last.components.length, 3);
+  assert.equal(last.components[1].description, long);
+  assert.deepEqual(selectedTags(await f.submit(last, [[], [OTHER]])), [OTHER]);
+  const first = await f.open();
+  assert.deepEqual(selectedTags(await f.submit(first, [[OTHER]])), [OTHER]);
+  assert.match(f.interaction.editPayload.content, /belum disimpan/);
+  const changed = await f.submit(first, [[], [OWNER]]);
+  assert.deepEqual(changed.appreciationTags.playerIndexes, [1, 6]);
+  assert.deepEqual(selectedTags(changed), [OWNER, OTHER]);
+  const cleared = await f.submit(await f.open(1), []);
+  assert.deepEqual(cleared.appreciationTags.playerIndexes, [1]);
+  assert.deepEqual(selectedTags(cleared), [OWNER]);
+  assert.deepEqual(selectedTags(store.updatePendingDraft(changed.id, template, OWNER)), []);
+});
+
+test('roster submission rejects wrong owner, guild, missing fields, forged IDs, bots and races', async t => {
+  const f = rosterFixture(t, 'One\nTwo');
+  const modal = await f.open();
+  for (const overrides of [{ user: { id: OTHER } }, { guildId: OTHER }, { fields: new ModalSubmitFields([]) }]) {
+    assert.deepEqual(selectedTags(await f.submit(modal, [[OTHER]], overrides)), []);
+  }
+  for (const values of [[[OWNER, OTHER]], [[OTHER], [OTHER]], [['@everyone']]]) {
+    assert.deepEqual(selectedTags(await f.submit(modal, values)), []);
+  }
+  const old = f.current();
+  await handleTagSelection({ ...f.interaction, isUserSelectMenu: () => true, values: [OTHER],
+    customId: `ops:tagselect:${OWNER}:${old.id}:${appreciationRevision(old)}` });
+  assert.deepEqual(f.fetched, []);
+  assert.deepEqual(selectedTags(f.current()), []);
+  f.interaction.guild.members.fetch = async ({ user }) => ({ id: user, user: { bot: true }, guild: { id: HOME } });
+  assert.deepEqual(selectedTags(await f.submit(modal, [[OTHER]])), []);
+  f.interaction.guild.members.fetch = async ({ user }) => {
+    store.updatePendingDraft(old.id, template, OWNER);
+    return { id: user, user: { bot: false }, guild: { id: HOME } };
+  };
+  assert.deepEqual(selectedTags(await f.submit(modal, [[OTHER]])), []);
+  assert.equal(readAppreciationDraft(f.current()).players, 'Raka (Sky); Dara');
+});
+
+test('v1 unordered tags never acquire accidental pairs, invalid position metadata blocks publication', async t => {
+  const f = rosterFixture(t, 'First\nSecond');
+  const draft = f.current();
+  const legacy = store.setAppreciationTags(draft.id, [OTHER, OWNER], OWNER, appreciationRevision(draft));
+  const payload = await publicationPayload(f.interaction.guild, legacy);
+  assert.equal(payload.content, `Apresiasi buat <@${OTHER}> <@${OWNER}>! 🏆`);
+  assert.match(payload.embeds[0].data.description, /Pemain\n• First\n• Second/);
+  const modal = await f.open();
+  assert.ok(modal.components.every(c => !c.component.default_values?.length));
+  for (const playerIndexes of [[0], [0, 0], [1, 0], [-1, 0], [0, 2], [0, '1'], null]) {
+    assert.throws(() => store.setAppreciationTags(draft.id, [OTHER, OWNER], OWNER,
+      appreciationRevision(legacy), playerIndexes), /TAGS_INVALID/);
+    const bad = { ...legacy, appreciationTags: { ...legacy.appreciationTags, playerIndexes } };
+    await assert.rejects(publicationPayload(f.interaction.guild, bad), /TAGS_INVALID/);
+  }
+  const paired = await f.submit(modal, [[], [OWNER]]);
+  assert.deepEqual(selectedTags(paired), [OWNER]);
+  assert.deepEqual(paired.appreciationTags.playerIndexes, [1]);
 });
 
 test('publication revalidates members, edits clear choices, old records stay mention-free', async t => {
@@ -189,9 +314,9 @@ test('native form has five bounded fields, optional roster, actor-bound ID', () 
   assert.deepEqual(appreciationFormRow('invalid'), []);
   const form = appreciationModal(OWNER).toJSON();
   assert.equal(form.components.length, 5);
-  assert.equal(form.components[0].component.max_length, 561);
-  assert.equal(form.components[4].component.required, false);
-  assert.equal(form.components[4].component.type, 19);
+  assert.equal(form.components[1].component.max_length, 561);
+  assert.equal(form.components[0].component.required, false);
+  assert.equal(form.components[0].component.type, 19);
 });
 
 test('renderer outputs deterministic bounded PNG for generic, branded, long and optional roster cases', async () => {
@@ -659,8 +784,8 @@ test('Lengkapi opens the form with what Hengs already has; Bikin sekarang drafts
   await handleButton(interaction);
   const form = interaction.modal.toJSON();
   assert.equal(form.custom_id, `ops:appreciationform:${OWNER}`);
-  assert.equal(form.components[0].component.value, 'Hengs Family');
-  assert.equal(form.components[1].component.value, 'juara 1');
+  assert.equal(form.components[1].component.value, 'Hengs Family');
+  assert.equal(form.components[2].component.value, 'juara 1');
   const stranger = fixture().interaction;
   stranger.user = { id: OTHER }; stranger.customId = ids[1];
   await handleButton(stranger);

@@ -15,9 +15,9 @@ const {
 const store = require('./store');
 const { formatWib, parseScheduleInput } = require('./time');
 const { isOwner, isEditor } = require('./permissions');
-const { buildAppreciationDraft, isAppreciationDraft, readAppreciationDraft, formatAppreciation, TAG_TIP } = require('./appreciation');
+const { buildAppreciationDraft, isAppreciationDraft, readAppreciationDraft, formatAppreciation, formatRoster, TAG_TIP } = require('./appreciation');
 const pending = require('./appreciation-pending');
-const { selectedTags, validateMembers } = require('./appreciation-tags');
+const { tagSelection, validateMembers, roster, rosterModal, readRosterSelection, PAGE_SIZE } = require('./appreciation-tags');
 const { appreciationModal, appreciationRevision, readFormFields } = require('./appreciation-form');
 const { renderAppreciationCard } = require('../utils/appreciation-card');
 const certificate = require('./appreciation-certificate');
@@ -167,12 +167,18 @@ async function draftPayload(draft, { publicView = false, edit = false, renderCar
   };
   const appreciation = readAppreciationDraft(draft);
   if (appreciation) {
-    embed.setDescription(formatAppreciation(appreciation));
-    const tags = selectedTags(draft);
-    if (!publicView) embed.addFields({ name: 'Tag anggota (opsional)', value: tags.length
-      ? `${tags.map(id => `<@${id}>`).join(' ')}\nDiberi tahu saat owner Publish. Preview ini tidak mengirim notifikasi.`
-      : 'Tanpa tag. Nama pemain tetap tampil. Pilih Tag anggota kalau ingin memberi notifikasi saat Publish.' });
+    const { memberIds, byPlayer } = tagSelection(draft);
+    // Mentions go in message content on publication. Keep the same rows in the private embed.
+    const details = publicView && byPlayer.size ? { ...appreciation, players: undefined } : appreciation;
+    embed.setDescription(formatAppreciation(details, byPlayer));
     if (!publicView) {
+      let tagNote = appreciation.players ? TAG_TIP : 'Pilih Tag anggota jika ingin memberi notifikasi saat Publish.';
+      if (byPlayer.size) tagNote = 'Cek pasangan nama dan akun di atas. Notifikasi hanya saat Publish.';
+      else if (memberIds.length) {
+        tagNote = memberIds.map(id => `<@${id}>`).join(' ') + '\nNotifikasi hanya saat Publish.';
+        if (appreciation.players) tagNote += ' Tag lama belum berpasangan. Menyimpan pasangan baru mengganti daftar ini.';
+      }
+      embed.addFields({ name: 'Tag anggota (opsional)', value: tagNote });
       const ref = draft.appreciationCertificate;
       const value = !ref ? 'Belum ada. Klik Sertifikat untuk memilih satu PNG atau JPG, maksimal 8 MiB dan 8 juta piksel.'
         : certificate.validReference(ref, draft)
@@ -205,11 +211,13 @@ async function publicationPayload(guild, draft, options) {
     payload.files = [...(payload.files || []), attached.file];
     payload.embeds.push(attached.embed);
   }
-  const ids = readAppreciationDraft(draft) ? selectedTags(draft) : [];
+  const appreciation = readAppreciationDraft(draft);
+  const { memberIds: ids, byPlayer } = appreciation ? tagSelection(draft) : { memberIds: [] };
   if (ids.length) {
     if (!process.env.DISCORD_GUILD_ID || guild.id !== process.env.DISCORD_GUILD_ID) throw new Error('APPRECIATION_GUILD_INVALID');
     await validateMembers(guild, ids);
-    payload.content = `Apresiasi buat ${ids.map(id => `<@${id}>`).join(' ')}! 🏆`;
+    payload.content = byPlayer.size ? formatRoster(appreciation.players, byPlayer)
+      : `Apresiasi buat ${ids.map(id => `<@${id}>`).join(' ')}! 🏆`;
     payload.allowedMentions = { parse: [], users: ids, repliedUser: false };
   }
   if (ids.length || draft.publishTarget) {
@@ -221,6 +229,8 @@ async function publicationPayload(guild, draft, options) {
 
 function approvalRow(draft) {
   if (draft.status === 'pending') {
+    const count = roster(draft).length;
+    const canClear = count && draft.appreciationTags?.memberIds?.length && /^\d{17,20}$/.test(process.env.OWNER_ID || '');
     return [
       new ActionRowBuilder().addComponents(
         new ButtonBuilder()
@@ -253,7 +263,12 @@ function approvalRow(draft) {
           .setStyle(ButtonStyle.Danger),
       ),
       ...(readAppreciationDraft(draft) ? [new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId(`ops:tags:${draft.id}`).setLabel('Tag anggota (opsional)').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId(`ops:tags:${draft.id}`)
+          .setLabel(count > PAGE_SIZE ? 'Tag anggota 1-' + PAGE_SIZE : 'Tag anggota (opsional)').setStyle(ButtonStyle.Secondary),
+        ...(count > PAGE_SIZE ? [new ButtonBuilder().setCustomId(`ops:tags:${draft.id}:1`)
+          .setLabel('Tag anggota ' + (PAGE_SIZE + 1) + '-' + count).setStyle(ButtonStyle.Secondary)] : []),
+        ...(canClear ? [new ButtonBuilder().setCustomId(`ops:tagclear:${process.env.OWNER_ID}:${draft.id}:${appreciationRevision(draft)}`)
+          .setLabel('Lepas semua tag').setStyle(ButtonStyle.Secondary)] : []),
         new ButtonBuilder().setCustomId(`ops:certificate:${draft.id}`).setLabel(draft.appreciationCertificate ? 'Ganti sertifikat' : 'Sertifikat').setStyle(ButtonStyle.Secondary),
         ...(draft.appreciationCertificate ? [new ButtonBuilder().setCustomId(`ops:certclear:${draft.id}:${appreciationRevision(draft)}`)
           .setLabel('Lepas sertifikat').setStyle(ButtonStyle.Secondary)] : []),
@@ -654,16 +669,21 @@ function reviewOwner(interaction) {
 }
 
 async function handleTagPicker(interaction) {
-  await interaction.deferReply({ ephemeral: true });
-  const match = interaction.customId.match(/^ops:tags:([a-f0-9]{12}|[a-f0-9]{16})$/);
-  const allowed = reviewOwner(interaction);
-  const draft = match && store.getDraft(match[1]);
-  if (!allowed || !draft || draft.status !== 'pending' || !readAppreciationDraft(draft)) {
-    await interaction.editReply({ content: 'Pilihan tag hanya untuk owner di draft pending server utama.', allowedMentions: { parse: [] } });
+  const match = interaction.customId.match(/^ops:tags:([a-f0-9]{12}|[a-f0-9]{16})(:1)?$/);
+  const draft = match && reviewOwner(interaction) && store.getDraft(match[1]);
+  const page = match?.[2] ? 1 : 0;
+  if (!draft || draft.status !== 'pending' || !readAppreciationDraft(draft)
+    || (page && roster(draft).length <= PAGE_SIZE)) {
+    await interaction.reply({ content: 'Pilihan tag hanya untuk owner di draf terbaru server utama.', ephemeral: true, allowedMentions: { parse: [] } });
     return true;
   }
   const revision = appreciationRevision(draft);
   const suffix = `${interaction.user.id}:${draft.id}:${revision}`;
+  if (roster(draft).length) {
+    await interaction.showModal(rosterModal(draft, page, suffix));
+    return true;
+  }
+  await interaction.deferReply({ ephemeral: true });
   await interaction.editReply({
     content: 'Mau anggota diberi tahu saat kartu dipublikasikan? Pilih akun Discord mereka di bawah, maksimal 8. Nama dan nickname di poster tidak berubah. Kalau tidak perlu, pilih Tanpa tag. Setelah mengedit isi kartu, pilih ulang tag.',
     allowedMentions: { parse: [] },
@@ -676,27 +696,43 @@ async function handleTagPicker(interaction) {
 }
 
 async function handleTagSelection(interaction) {
-  const match = interaction.customId?.match(/^ops:(tagselect|tagclear):(\d{17,20}):([a-f0-9]{12}|[a-f0-9]{16}):([a-f0-9]{16})$/);
-  if (!match || (match[1] === 'tagselect' ? !interaction.isUserSelectMenu?.() : !interaction.isButton?.())) return false;
-  if (match[2] !== interaction.user?.id) {
+  const match = interaction.customId?.match(/^ops:(tagselect|tagclear|tagroster:([01])):(\d{17,20}):([a-f0-9]{12}|[a-f0-9]{16}):([a-f0-9]{16})$/);
+  if (!match) return false;
+  const [, action, page, actor, draftId, revision] = match;
+  const isRoster = page !== undefined;
+  if ((isRoster && !interaction.isModalSubmit?.()) || (action === 'tagselect' && !interaction.isUserSelectMenu?.())
+    || (action === 'tagclear' && !interaction.isButton?.())) return false;
+  if (actor !== interaction.user?.id) {
     await interaction.reply({ content: 'Pilihan tag ini khusus owner yang membukanya.', ephemeral: true, allowedMentions: { parse: [] } });
     return true;
   }
   await interaction.deferReply({ ephemeral: true });
+  let updated;
   try {
     if (!reviewOwner(interaction)) throw new Error('APPRECIATION_OWNER_REQUIRED');
-    const ids = match[1] === 'tagclear' ? [] : interaction.values;
+    const draft = store.getDraft(draftId);
+    if (draft?.status !== 'pending' || !readAppreciationDraft(draft) || appreciationRevision(draft) !== revision
+      || (action === 'tagselect' && roster(draft).length)) throw new Error('APPRECIATION_SELECTION_STALE');
+    const { ids, indexes } = isRoster ? readRosterSelection(draft, Number(page), interaction.fields)
+      : { ids: action === 'tagclear' ? [] : interaction.values };
     await validateMembers(interaction.guild, ids);
     if (!reviewOwner(interaction)) throw new Error('APPRECIATION_OWNER_REQUIRED');
-    const updated = store.setAppreciationTags(match[3], ids, interaction.user.id, match[4]);
+    updated = store.setAppreciationTags(draftId, ids, actor, revision, indexes);
     if (!updated) throw new Error('APPRECIATION_SELECTION_STALE');
-    let refreshed = false;
-    try { refreshed = await editStoredPanel(interaction.guild, updated); }
-    catch { console.warn('[ops] APPRECIATION_PANEL_UPDATE_FAILED'); }
-    await interaction.editReply({ content: `${ids.length ? `${ids.length} anggota dipilih; notifikasi baru dikirim saat owner Publish.` : 'Tanpa tag disimpan; tidak ada notifikasi anggota.'} ${refreshed ? 'Preview diperbarui.' : 'Pilihan tersimpan, cek /ops status bila panel belum diperbarui.'}`, allowedMentions: { parse: [] } });
   } catch {
-    await interaction.editReply({ content: 'Tag belum disimpan. Draft/izin bisa sudah berubah atau akun bukan anggota server. Buka Tag anggota dari draft terbaru; tidak ada notifikasi yang dikirim.', allowedMentions: { parse: [] } });
+    await interaction.editReply({ content: 'Tag belum disimpan. Buka Tag anggota dari draf terbaru sebagai owner. Pilih akun anggota yang berbeda untuk tiap pemain. Tidak ada notifikasi yang dikirim.', allowedMentions: { parse: [] } });
+    return true;
   }
+  let refreshed = false;
+  try { refreshed = await editStoredPanel(interaction.guild, updated); }
+  catch { console.warn('[ops] APPRECIATION_PANEL_UPDATE_FAILED'); }
+  const count = updated.appreciationTags.memberIds.length;
+  const saved = count ? count + ' akun dipilih. Notifikasi hanya saat Publish.' : 'Tanpa tag. Tidak ada notifikasi anggota.';
+  const players = roster(updated).length;
+  const next = page === '0' && players > PAGE_SIZE
+    ? ` Lanjutkan dengan tombol Tag anggota ${PAGE_SIZE + 1}-${players} di panel.` : '';
+  const status = refreshed ? ' Pratinjau diperbarui.' + next : ' Pilihan tersimpan, cek /ops status bila panel belum diperbarui.';
+  await interaction.editReply({ content: saved + status, allowedMentions: { parse: [] } });
   return true;
 }
 

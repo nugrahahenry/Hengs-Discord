@@ -5,6 +5,14 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.109.0] - 2026-12-25
+
+### Hengs Discord v1.109.0
+
+- Kolom sertifikat opsional kini paling atas saat membuat kartu atau mengubah pengajuan dari pratinjau.
+- Owner bisa memasangkan akun Discord per pemain dari panel review. Baris tanpa tag tetap di posisi semula. Roster di atas lima pemain memakai dua tombol.
+- Pratinjau owner menampilkan pasangan tanpa ping. Teks publik menggunakan urutan yang sama dan hanya memberi tahu akun terpilih. Daftar tag lama tetap terpisah sampai dipasangkan ulang.
+
 ## [1.108.0] - 2026-12-24
 
 ### Hengs Discord v1.108.0

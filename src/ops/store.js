@@ -482,8 +482,8 @@ function finalizeDraft(id, status, userId, publication = null) {
   return draft;
 }
 
-function setAppreciationTags(id, memberIds, userId, expectedRevision) {
-  const { validIds, contentHash } = require('./appreciation-tags');
+function setAppreciationTags(id, memberIds, userId, expectedRevision, playerIndexes) {
+  const { validIds, contentHash, validatePositions } = require('./appreciation-tags');
   const { appreciationRevision } = require('./appreciation-form');
   const { readAppreciationDraft } = require('./appreciation');
   if (!validIds(memberIds) || !/^\d{17,20}$/.test(userId || '')) throw new Error('APPRECIATION_TAGS_INVALID');
@@ -491,7 +491,9 @@ function setAppreciationTags(id, memberIds, userId, expectedRevision) {
   const draft = state.drafts.find(item => item.id === id);
   if (!draft || draft.status !== 'pending' || !readAppreciationDraft(draft)
     || appreciationRevision(draft) !== expectedRevision) return null;
-  draft.appreciationTags = { version: 1, memberIds: [...memberIds], selectedBy: userId, contentHash: contentHash(draft) };
+  if (playerIndexes !== undefined) validatePositions(draft, memberIds, playerIndexes);
+  draft.appreciationTags = { version: 1, memberIds: [...memberIds], selectedBy: userId, contentHash: contentHash(draft),
+    ...(playerIndexes === undefined ? {} : { playerIndexes: [...playerIndexes] }) };
   appendAudit(state, id, 'appreciation_tags_selected', userId, { count: memberIds.length });
   writeState(state);
   return draft;

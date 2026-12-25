@@ -59,17 +59,17 @@ function appreciationModal(requesterId, { data = {}, draft, key, proposal = fals
 
   const participants = [data.recipient || '', ...(data.players ? data.players.split('; ') : [])].join('\n');
   return modal.addLabelComponents(
+    new LabelBuilder().setLabel('Sertifikat (opsional)')
+      .setDescription('Satu PNG atau JPG, maks. 8 MiB dan 8 juta piksel. Hapus data pribadi sebelum mengunggah.')
+      .setFileUploadComponent(new FileUploadBuilder().setCustomId('certificate').setMinValues(0).setMaxValues(1).setRequired(false)),
     new LabelBuilder().setLabel('Nama tim atau pemain')
-      .setDescription('Baris pertama untuk penerima. Roster opsional di bawahnya, satu pemain per baris, maksimal 8.')
+      .setDescription('Baris pertama untuk penerima. Roster opsional, maks. 8 pemain, satu per baris. Owner memilih tag.')
       .setTextInputComponent(new TextInputBuilder().setCustomId('participants').setStyle(TextInputStyle.Paragraph)
         .setMaxLength(561).setRequired(true).setPlaceholder('Hengs Family\nRaka (Sky)\nDara').setValue(participants)),
     ...fields.slice(1, 4).map(([id, label, max, required, placeholder]) =>
       new LabelBuilder().setLabel(label).setTextInputComponent(new TextInputBuilder().setCustomId(id)
         .setStyle(TextInputStyle.Short).setMaxLength(max).setRequired(required)
         .setPlaceholder(placeholder).setValue(data[id] || ''))),
-    new LabelBuilder().setLabel('Sertifikat (opsional)')
-      .setDescription('Satu PNG atau JPG, maks. 8 MiB dan 8 juta piksel. Hapus data pribadi sebelum mengunggah.')
-      .setFileUploadComponent(new FileUploadBuilder().setCustomId('certificate').setMinValues(0).setMaxValues(1).setRequired(false)),
   );
 }
 

@@ -27,7 +27,7 @@ const certificate = require('../src/ops/appreciation-certificate');
 const store = require('../src/ops/store');
 const { buildAppreciationDraft, formatAppreciation } = require('../src/ops/appreciation');
 const { appreciationRevision, appreciationModal } = require('../src/ops/appreciation-form');
-const { publicationPayload, approvalRow, handleButton, handleModal, processDueSchedules } = require('../src/ops/hub');
+const { publicationPayload, approvalRow, handleButton, handleModal, handleTagSelection, processDueSchedules } = require('../src/ops/hub');
 const { buildOperationQuestions } = require('../src/prompt-operations');
 const template = buildAppreciationDraft({ recipient: 'Hengs Family X SYN', achievement: 'Juara 1', occasion: 'Anti Squad Organizer' });
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -85,8 +85,8 @@ test('both creation forms serialize one optional native file within five labels'
     const { components } = appreciationModal(OWNER, { proposal }).toJSON();
     assert.equal(components.length, 5);
     assert.ok(components.every(c => c.type === 18 && c.label.length <= 45 && (c.description || '').length <= 100));
-    assert.deepEqual(components.map(c => c.component.custom_id), ['participants', 'achievement', 'occasion', 'date', 'certificate']);
-    assert.deepEqual(components[4].component, { type: 19, custom_id: 'certificate', required: false, min_values: 0, max_values: 1 });
+    assert.deepEqual(components.map(c => c.component.custom_id), ['certificate', 'participants', 'achievement', 'occasion', 'date']);
+    assert.deepEqual(components[0].component, { type: 19, custom_id: 'certificate', required: false, min_values: 0, max_values: 1 });
   }
 });
 
@@ -116,6 +116,37 @@ test('member certificate waits for confirmation and only enters the owner room o
   assert.match(draft.body, /Raka \(Sky\); Dara/);
   assert.doesNotMatch(JSON.stringify(draft), /upload.png|https|base64/);
   assert.equal(draft.appreciationTags, undefined);
+});
+
+test('owner pairs and clears tags on a member card without changing the certificate or sending a new message', async () => {
+  const f = intake(105);
+  await handleModal(f.i);
+  await handleButton(f.button(0));
+  const [draft] = f.drafts();
+  const edits = [];
+  f.message.edit = async payload => edits.push(payload);
+  const actor = { ...f.i, user: { id: OWNER }, channel: f.channel, channelId: CHANNEL };
+  await handleButton({ ...actor, customId: 'ops:tags:' + draft.id });
+  const modal = f.i.modal.toJSON();
+  const fields = new ModalSubmitFields(modal.components.map(({ component }, i) => ({
+    component: { type: component.type, customId: component.custom_id, values: i ? [OTHER] : [] },
+  })));
+  await handleTagSelection({ ...actor, customId: modal.custom_id, fields });
+  const paired = store.getDraft(draft.id);
+  assert.deepEqual(paired.appreciationCertificate, draft.appreciationCertificate);
+  assert.deepEqual(edits[0].allowedMentions, { parse: [] });
+  assert.ok(edits[0].embeds[0].data.description.includes('• Dara | <@' + OTHER + '>'));
+  const payload = await publicationPayload(f.guild, paired);
+  assert.deepEqual(payload.files[1].attachment, bytes);
+  assert.equal(payload.content, 'Pemain\n• Raka (Sky)\n• Dara | <@' + OTHER + '>');
+  const clear = edits[0].components.flatMap(row => row.toJSON().components).find(b => b.label === 'Lepas semua tag');
+  f.guild.members.fetch = async () => null;
+  await handleTagSelection({ ...actor, customId: clear.custom_id });
+  const cleared = store.getDraft(draft.id);
+  assert.deepEqual(cleared.appreciationTags.memberIds, []);
+  assert.equal(cleared.body, draft.body);
+  assert.deepEqual(cleared.appreciationCertificate, draft.appreciationCertificate);
+  assert.equal(f.sent.length, 2);
 });
 
 test('cancel, edit, expired preview and unresolved uploads cannot forward a file or create a draft', async () => {
@@ -195,7 +226,7 @@ test('native upload form is actor/revision-bound and accepts exactly one file', 
   assert.equal(upload.required, true);
   const buttons = approvalRow(draft).flatMap(row => row.toJSON().components);
   assert.ok(buttons.some(button => button.custom_id === `ops:certificate:${draft.id}`));
-  const name = appreciationModal(OWNER).toJSON().components[0].component;
+  const name = appreciationModal(OWNER).toJSON().components[1].component;
   assert.match(name.placeholder, /Hengs Family\nRaka/);
 });
 
@@ -204,7 +235,7 @@ test('copy uses separate points, literal names, and no semicolon or long dash', 
   assert.match(text, /• Penerima Hengs Family/); assert.doesNotMatch(text, /Tim Hengs|[;\u2013\u2014]/);
   assert.match(text, /Pemain\n• Henry \(StarGod\)\n• Sam/);
   const guide = buildOperationQuestions('appreciation');
-  assert.match(guide, /Sertifikat/); assert.match(guide, /Tidak perlu/);
+  assert.match(guide, /Sertifikat.*kolom pertama/); assert.match(guide, /Tidak perlu/);
   assert.doesNotMatch(guide, /[;\u2013\u2014]/);
 });
 

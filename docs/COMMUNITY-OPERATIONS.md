@@ -1,6 +1,6 @@
 # Hengs Community Operations Dashboard
 
-## Hengs Discord v1.108.0 | 2026-12-24
+## Hengs Discord v1.109.0 | 2026-12-25
 
 The live home layout separates 🏆・hengs-hall-of-fame and 🌟・member-achievements
 under 🏅 Honors & Achievements. Existing team history stays in the renamed channel.
@@ -10,8 +10,8 @@ configuration. The original notification switches and bot-settings permissions r
 All home members including editors and owner can mention Hengs with
 `mau upload achievement` or use a private ask in bot-commands. Intake prefers a unique
 bot-commands and falls back to tanya-hengs only when bot-commands is absent. The first
-field combines the recipient with optional roster lines. The fifth accepts a single
-optional PNG/JPEG, at most 8 MiB, 8 million pixels, 8192 pixels per edge.
+field accepts a single optional PNG/JPEG, at most 8 MiB, 8 million pixels, 8192 pixels
+per edge. The second combines the recipient with optional roster lines.
 Discord receives the upload on form submission. The bot retains bounded metadata in
 the private preview for five minutes, then discards it on cancellation or expiry.
 Choosing Ubah consumes the old preview. Select the file again in the new form.
@@ -46,7 +46,8 @@ Alternatif langsung: `bikin apresiasi Tim Orion karena juara 1 turnamen kampus; 
 17 Oktober 2026; pemain Raka (Sky), Dara`. Hengs tidak mengubah hasil yang sudah terjadi
 menjadi jadwal event. Tidak perlu provider/model untuk membangun template atau gambar.
 
-Draft menggunakan announcement Ops biasa, format state tidak berubah. Review ada di
+Draft menggunakan announcement Ops biasa. Pilihan tag v1 bisa menyimpan urutan pemain
+di `playerIndexes`. Draf lama tetap terbaca tanpa migrasi. Review ada di
 `achievement-review`. Owner memilih galeri, pengumuman, jadwal atau Discard.
 Tidak membuat channel, role, poin, leaderboard, riwayat penghargaan baru, atau pengumuman
 otomatis. Hengs memeriksa keanggotaan pengirim lampiran dan akun yang ditag. URL bebas ditolak.
@@ -56,11 +57,15 @@ ditampilkan literal, roster berupa poin per orang. Preview selalu tanpa notifika
 Edit membuka form lima isian yang terisi dari draft. Submit lama, beda peminta/server,
 akses selain owner, dan draft yang sudah diproses ditolak. Poster baru harus direview
 lagi sebelum Publish. Draft legacy yang sudah menjadi teks bebas tetap memakai editor teks.
-Tombol **Tag anggota (opsional)** membuka pilihan akun Discord, maksimal delapan anggota non-bot
-di server yang sama. **Tanpa tag** menghapus pilihan; nama dan nickname di poster tidak berubah.
-Tidak perlu mengetik mention di form pemain. Edit fakta menghapus pilihan tag, jadi pilih ulang.
-Owner tetap satu-satunya yang boleh Publish/Jadwalkan. Akun diperiksa lagi saat publikasi;
-preview tidak menandai siapa pun. Bila pengiriman bertag tidak pasti, klaim ditahan untuk review
+Tombol **Tag anggota** membuka satu pilihan akun Discord untuk setiap pemain, maksimal delapan
+anggota non-bot di server yang sama. Pemain 1 sampai 5 dan 6 sampai 8 memakai tombol terpisah
+jika roster melebihi lima. Kosongkan baris yang tidak perlu tag. Pratinjau owner dan teks
+publik menampilkan nama sesuai urutan, misalnya `Raka (Sky) | @raka`. Poster tetap memakai
+nama yang diisi pengaju. **Lepas semua tag** menghapus seluruh pilihan di kedua halaman.
+Tanpa roster, gunakan pemilih akun umum atau **Tanpa tag**. Daftar lama tetap terpisah
+sampai owner menyimpan pasangan baru. Edit fakta menghapus pilihan tag, jadi pilih ulang.
+Hanya owner yang boleh menerbitkan atau menjadwalkan. Akun diperiksa lagi saat publikasi.
+Pratinjau tidak mengirim notifikasi. Bila pengiriman bertag tidak pasti, klaim ditahan untuk review
 operator tanpa pengiriman ulang otomatis, termasuk setelah restart.
 
 Hall of Fame dan Member Achievements khusus galeri. Ajukan kartu lewat `bot-commands`.

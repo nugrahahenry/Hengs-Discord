@@ -132,7 +132,7 @@ async function preview(f, id = member) {
   const form = f.replies.at(-1);
   assert.equal(form.components.length, 5);
   assert.ok(form.components.every(row => row.label.length <= 45));
-  assert.equal(form.components[4].component.type, 19);
+  assert.equal(form.components[0].component.type, 19);
   await hub.handleModal({ ...base, customId: form.custom_id, isModalSubmit: () => true, isButton: () => false });
   const response = f.replies.at(-1);
   assert.equal(response.ephemeral, true);
@@ -145,7 +145,8 @@ test('member confirmation is private, bound, cancelable, one-use and never grant
   const f = fixture();
   const [stale, edit] = await preview(f);
   await hub.handleButton(edit);
-  assert.equal(f.replies.at(-1).components[0].component.value, input.recipient + '\n' + input.players);
+  assert.equal(f.replies.at(-1).components[0].component.custom_id, 'certificate');
+  assert.equal(f.replies.at(-1).components[1].component.value, input.recipient + '\n' + input.players);
   const [old, , cancel] = await preview(f);
   await hub.handleButton(stale);
   await hub.handleButton(cancel);
@@ -243,7 +244,7 @@ test('private slash entry needs no editor role, provider or access to the review
   const customId = f.replies.at(-1).components[0].toJSON().components[0].custom_id;
   assert.equal(customId, 'ops:awardopen:' + member);
   await hub.handleButton({ ...ask, customId });
-  assert.equal(f.replies.at(-1).components[4].label, 'Sertifikat (opsional)');
+  assert.equal(f.replies.at(-1).components[0].label, 'Sertifikat (opsional)');
   f.room(snow(53), 'bot-commands');
   await hub.handleButton({ ...ask, customId });
   assert.equal(f.replies.at(-1).components, undefined);
