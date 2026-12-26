@@ -42,7 +42,8 @@ function hallGuide(guild) {
     '🏆 **Hengs Hall of Fame** untuk tim Hengs.\n🌟 **Member Achievements** untuk prestasi anggota di luar tim Hengs.',
     `Keduanya khusus galeri. Di ${achievementChannel(guild)}, ketik **@Hengs Bot pengen upload achievement** atau gunakan **/hengs ask** dengan kalimat yang sama.`,
     'Lampirkan sertifikat PNG/JPG di kolom pertama jika ada. Tulis nama tim atau pemain di baris pertama kolom nama. Tambahkan roster di bawahnya, satu per baris, misalnya Raka (Sky). Isi hasil, turnamen dan tanggal.',
-    'Cek pratinjau privat lalu pilih **Kirim ke owner**. Hanya owner yang meninjau, memasangkan akun Discord per pemain dan menerbitkan.',
+    'Di pratinjau privat, pilih **Tag pemain** untuk memasangkan akun per baris jika perlu. Pilih **Kirim ke owner** dalam 10 menit.',
+    'Owner punya 24 jam untuk meninjau. Buka **Cek status** untuk melihat hasil dan alasan jika ditolak. Kamu bisa mengajukan lagi setelah ditolak atau kedaluwarsa.',
   ].join('\n\n');
 }
 
@@ -72,7 +73,7 @@ function buildCommunityHelp({ home = false, manager = false, editor = false, gui
       '• News terpisah: `atur berita 2 berita 1 meme ke #hengs-news, meme ke #hengs-memes`. Preview dulu; jeda otomatis minimal satu jam.'] : []),
     ...(home && manager ? ['• Rancang struktur server, preview opsi lalu konfirmasi. Contoh: "rancang server gaming".',
       '• Fitur privat: "ingatkan aku besok jam 7 pagi", "catat ...", "fokus belajar", atau "ubah welcome" lewat `/hengs ask`.'] : []),
-    ...(home && editor ? ['• Khusus owner di ruang review, pilih Tag anggota untuk memasangkan akun per pemain. Kosongkan jika tidak perlu tag.'] : []));
+    ...(home && editor ? ['• Pengaju memilih tag di pratinjau. Owner bisa menerbitkan atau menolak dengan alasan di ruang review.'] : []));
   return lines.join('\n');
 }
 

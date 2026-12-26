@@ -708,11 +708,14 @@ client.on(Events.MessageCreate, async (msg) => {
       : promptRoute.kind === 'focus_action'
         ? applyFocusAction({ route: promptRoute, state })
         : promptRoute.content;
-    await msg.reply({
+    const promptReply = await msg.reply({
       content,
       components: require('./ops/appreciation-form').appreciationRows(promptRoute, msg.author.id),
       allowedMentions: { parse: [] },
     });
+    if (promptRoute.kind === 'achievement_request' && promptReply?.edit) {
+      require('./ops/achievement-session').trackOffer(promptRoute.offerExpires, payload => promptReply.edit(payload));
+    }
     return;
   }
 

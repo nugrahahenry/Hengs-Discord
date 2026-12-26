@@ -5,6 +5,15 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.110.0] - 2026-12-26
+
+### Hengs Discord v1.110.0
+
+- Pengaju memilih tag per pemain di pratinjau privat. Pilihan kosong tetap di urutan semula. Hanya publikasi yang memberi notifikasi pemain.
+- Undangan dan pratinjau punya hitung mundur 10 menit. Setelah habis, pesan berubah menjadi petunjuk untuk mulai ulang.
+- Owner bisa menolak dengan alasan wajib. Hengs mencoba mengirim satu DM ke pengaju. **Cek status** menampilkan hasil secara privat jika DM tertutup.
+- Pengajuan baru yang belum diputuskan ditutup setelah 24 jam. Pengaju bisa mencoba lagi setelah penolakan atau kedaluwarsa. Draf lama, jadwal yang disetujui dan publikasi yang sedang diproses tetap berlaku.
+
 ## [1.109.0] - 2026-12-25
 
 ### Hengs Discord v1.109.0

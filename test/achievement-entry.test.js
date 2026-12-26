@@ -125,7 +125,7 @@ function fixture() {
 
 async function preview(f, id = member) {
   const open = appreciationRows(route('mau upload achievement', id), id)[0].toJSON().components[0].custom_id;
-  const base = { ...f.i, channel: f.commands, channelId: f.commands.id, user: { id }, customId: open };
+  const base = { ...f.i, id: snow(1000 + Number(id.slice(-4))), channel: f.commands, channelId: f.commands.id, user: { id }, customId: open };
   await hub.handleButton({ ...base, user: { id: snow(13) } });
   assert.equal(f.replies.at(-1).ephemeral, true);
   await hub.handleButton(base);
@@ -145,8 +145,9 @@ test('member confirmation is private, bound, cancelable, one-use and never grant
   const f = fixture();
   const [stale, edit] = await preview(f);
   await hub.handleButton(edit);
-  assert.equal(f.replies.at(-1).components[0].component.custom_id, 'certificate');
-  assert.equal(f.replies.at(-1).components[1].component.value, input.recipient + '\n' + input.players);
+  assert.deepEqual(f.replies.at(-1).components, []);
+  assert.equal(f.replies.at(-2).components[0].component.custom_id, 'certificate');
+  assert.equal(f.replies.at(-2).components[1].component.value, input.recipient + '\n' + input.players);
   const [old, , cancel] = await preview(f);
   await hub.handleButton(stale);
   await hub.handleButton(cancel);
@@ -235,6 +236,7 @@ test('a missing room or editor read grant blocks intake, with no fallback to bot
 
 test('private slash entry needs no editor role, provider or access to the review room', async () => {
   const f = fixture();
+  const member = snow(57);
   const hengs = require('../src/commands/hengs');
   const ask = { ...f.i, channel: f.commands, channelId: f.commands.id, inGuild: () => true,
     options: { getSubcommand: () => 'ask', getString: () => 'mau upload achievement' }, user: { id: member } };
@@ -353,4 +355,167 @@ test('legacy claims keep announcement behavior, invalid targets fail closed, rel
   assert.equal(Object.hasOwn(store.releasePublish(draft.id), 'publishTarget'), false);
   assert.equal(Object.hasOwn(store.claimPublish(draft.id, owner), 'publishTarget'), false);
   assert.equal(store.finalizeDraft(draft.id, 'published', owner, { channelId: announce, messageId: 'old' }).publication.channelId, announce);
+});
+
+test('public invitation and private preview retire in place at ten minutes, even with a late click', async t => {
+  const session = require('../src/ops/achievement-session');
+  const start = Date.now();
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: start });
+  const f = fixture();
+  const applicant = snow(60);
+  const routeResult = route('mau upload achievement', applicant);
+  assert.equal(routeResult.offerExpires, start + 600000);
+  const edits = [];
+  session.trackOffer(routeResult.offerExpires, payload => edits.push(payload));
+  const [click] = await preview(f, applicant);
+  const previewMessage = f.replies.at(-1);
+  assert.ok(previewMessage.content.includes(session.deadline(start + 600000)));
+  t.mock.timers.tick(599999);
+  assert.equal(edits.length, 0);
+  assert.equal(f.replies.at(-1), previewMessage);
+  t.mock.timers.tick(1);
+  assert.equal(edits.length, 1);
+  for (const closed of [edits[0], f.replies.at(-1)]) {
+    assert.deepEqual(closed.components, []);
+    assert.deepEqual(closed.embeds, []);
+    assert.match(closed.content, /mulai lagi/);
+    assert.doesNotMatch(closed.content, /Orion/);
+  }
+  await hub.handleButton(click);
+  await hub.handleButton({ ...click, customId: 'ops:awardopen:' + applicant, message: { createdTimestamp: start } });
+  assert.match(f.replies.at(-1).content, /kedaluwarsa/);
+  assert.equal(f.sent.length, 0);
+});
+
+async function submitted(f, applicant) {
+  const [confirm] = await preview(f, applicant);
+  await hub.handleButton(confirm);
+  const receipt = f.replies.at(-1);
+  assert.match(receipt.content, /24 jam.*<t:\d+:R>/);
+  const status = { ...confirm, customId: receipt.components[0].toJSON().components[0].custom_id };
+  const draft = store.applicantStatus(applicant).current;
+  const buttons = hub.approvalRow(draft).flatMap(row => row.toJSON().components);
+  assert.ok(!buttons.some(b => b.custom_id.startsWith('ops:discard:')));
+  const reject = { ...f.i, customId: buttons.find(b => b.custom_id.startsWith('ops:rejectaward:')).custom_id };
+  await hub.handleButton(reject);
+  const modal = f.replies.at(-1);
+  assert.equal(modal.components[0].components[0].required, true);
+  const decide = reason => ({ ...reject, customId: modal.custom_id, isButton: () => false,
+    isModalSubmit: () => true, fields: { getTextInputValue: () => reason } });
+  return { draft, status, reject, decide };
+}
+
+for (const blocked of [false, true]) test('owner rejection is final and private with DM ' + (blocked ? 'closed' : 'open'), async () => {
+  const f = fixture();
+  const applicant = snow(blocked ? 61 : 62);
+  const dms = [];
+  const edits = [];
+  f.panel.edit = async payload => edits.push(payload);
+  f.guild.members = { fetch: async ({ user }) => ({ id: user, guild: f.guild,
+    user: { id: user, bot: false, send: async payload => {
+      dms.push({ user, payload });
+      if (blocked) throw new Error('DM_BLOCKED');
+    } } }) };
+  const { draft, status, reject, decide } = await submitted(f, applicant);
+  const reason = 'Tanggal di sertifikat berbeda';
+  const decision = decide(reason);
+  const open = { ...status, customId: 'ops:awardopen:' + applicant };
+  await hub.handleButton(open);
+  assert.match(f.replies.at(-1).content, /pengajuan aktif/);
+  for (const change of [{ user: { id: applicant } }, { guildId: snow(79) }, { channelId: f.commands.id },
+    { message: null }, { message: { ...f.panel, id: snow(78) } }, { message: { ...f.panel, author: { id: member } } }]) {
+    await hub.handleButton({ ...reject, ...change });
+    assert.equal(f.replies.at(-1).ephemeral, true);
+    await hub.handleModal({ ...decision, ...change });
+  }
+  for (const invalid of [' ', 'OK', 'a'.repeat(301), '@everyone', 'http://example.com', '<@' + member + '>']) {
+    await hub.handleModal(decide(invalid));
+  }
+  assert.equal(store.finalizeDraft(draft.id, 'discarded', owner), null);
+  assert.equal(store.getDraft(draft.id).status, 'pending');
+  assert.equal(dms.length, 0);
+  await Promise.all([hub.handleModal(decision), hub.handleModal(decision)]);
+  assert.match(f.replies.at(-1).content, blocked ? /Cek status/ : /terkirim lewat DM/);
+  assert.equal(dms.length, 1);
+  assert.equal(dms[0].user, applicant);
+  assert.ok(dms[0].payload.content.includes(reason));
+  assert.deepEqual(dms[0].payload.allowedMentions, { parse: [] });
+  assert.equal(dms[0].payload.enforceNonce, true);
+  assert.equal(edits.length, 1);
+  assert.deepEqual(edits[0].components, []);
+  assert.deepEqual(edits[0].attachments, []);
+  const { history, audit } = JSON.parse(fs.readFileSync(path.join(dir, 'ops-state.json'), 'utf8'));
+  assert.ok(!JSON.stringify([f.sent, f.replies, edits, history, audit]).includes(reason));
+  assert.equal(audit.filter(e => e.action === 'award_rejected' && e.draftId === draft.id).length, 1);
+  assert.equal(store.claimPublish(draft.id, owner), null);
+  for (const other of [{ ...status, user: { id: member } }, { ...status, user: { id: member },
+    customId: 'ops:awardstatus:' + member + ':' + draft.id }, { ...status, channelId: review }]) {
+    await hub.handleButton(other);
+    assert.ok(!f.replies.at(-1).content.includes(reason));
+  }
+  for (const customId of [status.customId, 'ops:awardstatus:' + applicant]) {
+    await hub.handleButton({ ...status, customId });
+    assert.equal(f.replies.at(-1).ephemeral, true);
+    assert.ok(f.replies.at(-1).content.includes(reason));
+  }
+  await hub.handleButton(open);
+  assert.equal(f.replies.at(-1).custom_id, 'ops:awardpreview:' + applicant);
+  assert.equal(f.sent.length, 1);
+  assert.equal(dms.length, 1);
+});
+
+test('a stale rejection cannot override corrected facts or publication already in progress', async () => {
+  const f = fixture();
+  const { draft, decide } = await submitted(f, snow(63));
+  const decision = decide('Periksa kembali tanggal');
+  store.updatePendingDraft(draft.id, buildAppreciationDraft({ ...input, date: '18 Oktober 2026' }), owner);
+  await hub.handleModal(decision);
+  assert.equal(store.getDraft(draft.id).status, 'pending');
+  const next = store.getDraft(draft.id);
+  decision.customId = 'ops:rejectawardform:' + draft.id + ':' + appreciationRevision(next);
+  assert.ok(store.claimPublish(draft.id, owner));
+  await hub.handleModal(decision);
+  assert.equal(store.getDraft(draft.id).status, 'publishing');
+});
+
+test('24-hour cutoff applies before the sweep and on recovery, only to new unclaimed proposals', async t => {
+  const { expireReviews } = require('../src/ops/achievement-review');
+  const f = fixture();
+  const applicant = snow(64);
+  const { draft, status, decide } = await submitted(f, applicant);
+  const deadline = Date.parse(draft.createdAt) + 86400000;
+  const legacy = store.createDraft({ ...buildAppreciationDraft(input), createdBy: snow(65),
+    externalId: 'member-award:' + snow(65), memberReview: { version: 1, guildId: home } }).draft;
+  assert.equal(legacy.memberReview, undefined);
+  const scheduled = store.createDraft({ ...buildAppreciationDraft(input), createdBy: snow(66),
+    externalId: 'member-award:' + snow(66) }, { guildId: home }).draft;
+  const later = new Date(deadline + 3600000).toISOString();
+  store.scheduleDraft(scheduled.id, owner, later);
+  assert.equal(store.applicantStatus(applicant, null, deadline - 1).current.id, draft.id);
+  t.mock.timers.enable({ apis: ['Date'], now: deadline });
+  assert.equal(store.applicantStatus(applicant).current, undefined);
+  assert.equal(store.claimPublish(draft.id, owner), null);
+  assert.equal(store.claimRevision(draft.id, owner, 'certificate'), null);
+  assert.equal(store.scheduleDraft(draft.id, owner, later), null);
+  await hub.handleModal(decide('Alasan sudah telat'));
+  assert.equal(store.getDraft(draft.id).status, 'pending');
+  await hub.handleButton(status);
+  assert.match(f.replies.at(-1).content, /24 jam sudah habis/);
+  const client = { guilds: { cache: new Map([[home, f.guild]]) } };
+  const edits = [];
+  const edit = async (guild, final) => {
+    if (final.id === draft.id && guild === f.guild) edits.push(await hub.draftPayload(final));
+    return true;
+  };
+  await Promise.all([expireReviews(client, edit), expireReviews(client, edit)]);
+  assert.equal(edits.length, 1);
+  assert.deepEqual(edits[0].components, []);
+  assert.deepEqual(edits[0].embeds, []);
+  assert.equal(store.getDraft(draft.id).memberReview.decision, 'expired');
+  assert.equal(store.getDraft(legacy.id).status, 'pending');
+  assert.equal(store.getDraft(scheduled.id).status, 'scheduled');
+  const [again] = await preview(f, applicant);
+  await hub.handleButton({ ...again, id: snow(2000) });
+  assert.equal(f.sent.length, 2);
+  assert.notEqual(store.applicantStatus(applicant).current.id, draft.id);
 });

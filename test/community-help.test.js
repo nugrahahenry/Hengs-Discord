@@ -14,7 +14,7 @@ test('member help is short and truthful; managers/editors see only applicable co
   assert.match(publicHelp, /\/setup/); assert.doesNotMatch(publicHelp, /Hall of Fame|fokus belajar|bot-settings/);
   assert.doesNotMatch(publicHelp, /\/caster/);
   const admin = buildCommunityHelp({ home: true, manager: true, editor: true, guild });
-  assert.match(admin, /Tag anggota.*akun per pemain/);
+  assert.match(admin, /Pengaju memilih tag.*menolak dengan alasan/);
   assert.match(hallGuide(guild), /sertifikat PNG\/JPG di kolom pertama/);
   for (const text of [member, publicHelp, admin]) { assert.ok(text.length <= 2000); assert.doesNotMatch(text, /[\u2013\u2014]/); }
   assert.match(hallGuide(guild), /khusus galeri/);

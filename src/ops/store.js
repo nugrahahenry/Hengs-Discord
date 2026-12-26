@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { validReview, reviewBlocked, overdue, rejectionReason, isProposal } = require('./achievement-policy');
 
 const DATA_DIR = process.env.OPS_DATA_DIR
   ? path.resolve(process.env.OPS_DATA_DIR)
@@ -72,7 +73,7 @@ function appendAudit(state, draftId, action, actor, details = null) {
   state.audit = state.audit.slice(0, MAX_AUDIT);
 }
 
-function createDraft({ title, body, brief = null, source = 'discord', createdBy = null, externalId = null, kind = 'announcement' }) {
+function createDraft({ title, body, brief = null, source = 'discord', createdBy = null, externalId = null, kind = 'announcement' }, proposal) {
   const state = readState();
   const normalizedExternalId = externalId ? String(externalId).trim().slice(0, 200) : null;
   if (normalizedExternalId) {
@@ -105,6 +106,19 @@ function createDraft({ title, body, brief = null, source = 'discord', createdBy 
     schedule: null,
     lastSchedule: null,
   };
+  // Only the validated intake can supply this argument. Never trust input JSON for tags or review state.
+  if (proposal) {
+    draft.memberReview = { version: 1, guildId: proposal.guildId };
+    if (!validReview(draft)) throw new Error('AWARD_REVIEW_INVALID');
+    if (proposal.tags) {
+      const { validIds, validatePositions, contentHash } = require('./appreciation-tags');
+      const { ids, indexes } = proposal.tags;
+      if (!validIds(ids)) throw new Error('APPRECIATION_TAGS_INVALID');
+      validatePositions(draft, ids, indexes);
+      draft.appreciationTags = { version: 1, selectedBy: draft.createdBy, contentHash: contentHash(draft),
+        memberIds: [...ids], playerIndexes: [...indexes] };
+    }
+  }
   state.drafts.unshift(draft);
   // Jangan pernah membuang draft aktif hanya demi batas arsip. Yang dipangkas hanya
   // draft finalized lama; pending/publishing selalu dipertahankan.
@@ -125,6 +139,14 @@ function getDraft(id) {
 
 function listDraftsByStatus(status) {
   return readState().drafts.filter(draft => draft.status === status);
+}
+
+function applicantStatus(userId, draftId, now = Date.now()) {
+  const entries = readState().drafts.filter(d => Object.hasOwn(d, 'memberReview') ? validReview(d) : isProposal(d));
+  const active = entries.filter(d => ['pending', 'publishing', 'revising', 'scheduled'].includes(d.status) && !overdue(d, now));
+  const own = d => d.createdBy === userId;
+  return { current: active.find(own), full: active.length >= 30,
+    latest: entries.find(d => own(d) && (!draftId || draftId === d.id)) };
 }
 
 function setPanel(id, panel) {
@@ -160,7 +182,7 @@ function claimPublish(id, userId, { allowScheduled = false, target, revision } =
   ) {
     return null;
   }
-  if (Object.hasOwn(draft, 'publishTarget')) return null;
+  if (Object.hasOwn(draft, 'publishTarget') || reviewBlocked(draft)) return null;
   if (target !== undefined) {
     if (draft.status !== 'pending' || !require('./achievement-gallery').validTarget(target)
       || !require('./appreciation').readAppreciationDraft(draft)
@@ -215,7 +237,7 @@ function scheduleDraft(id, userId, scheduledAt, nowMs = Date.now()) {
   }
   const state = readState();
   const draft = state.drafts.find(item => item.id === id);
-  if (!draft || draft.status !== 'pending') return null;
+  if (!draft || draft.status !== 'pending' || reviewBlocked(draft, nowMs)) return null;
   const now = new Date().toISOString();
   draft.status = 'scheduled';
   draft.schedule = {
@@ -266,7 +288,7 @@ function claimScheduledPublish(id, nowMs = Date.now()) {
   const state = readState();
   const draft = state.drafts.find(item => item.id === id);
   const dueAt = Date.parse(draft?.schedule?.nextAttemptAt || draft?.schedule?.at);
-  if (!draft || draft.status !== 'scheduled' || !Number.isFinite(dueAt) || dueAt > nowMs) {
+  if (!draft || draft.status !== 'scheduled' || reviewBlocked(draft, nowMs) || !Number.isFinite(dueAt) || dueAt > nowMs) {
     return null;
   }
   draft.publishOriginStatus = 'scheduled';
@@ -352,7 +374,7 @@ function normalizeRevisionInput({ title, body }) {
 function updatePendingDraft(id, input, userId, kind = 'edit') {
   const state = readState();
   const draft = state.drafts.find(item => item.id === id);
-  if (!draft || draft.status !== 'pending') return null;
+  if (!draft || draft.status !== 'pending' || reviewBlocked(draft)) return null;
   const normalized = normalizeRevisionInput(input);
   pushRevision(draft, kind, userId);
   draft.title = normalized.title;
@@ -375,7 +397,7 @@ function claimRevision(id, userId, kind) {
   }
   const state = readState();
   const draft = state.drafts.find(item => item.id === id);
-  if (!draft || draft.status !== 'pending') return null;
+  if (!draft || draft.status !== 'pending' || reviewBlocked(draft)) return null;
   draft.status = 'revising';
   draft.actionStartedAt = new Date().toISOString();
   draft.actionBy = String(userId);
@@ -434,7 +456,7 @@ function recoverRevisingDrafts() {
   return revising.map(draft => draft.id);
 }
 
-function finalizeDraft(id, status, userId, publication = null) {
+function finalizeDraft(id, status, userId, publication = null, decision = null) {
   if (!['published', 'discarded'].includes(status)) {
     throw new Error(`Status final Ops Hub tidak valid: ${status}`);
   }
@@ -445,6 +467,19 @@ function finalizeDraft(id, status, userId, publication = null) {
     ? draft?.status === 'publishing'
     : ['pending', 'scheduled'].includes(draft?.status);
   if (!draft || !validStatus) return null;
+  if (status === 'discarded' && (decision || Object.hasOwn(draft, 'memberReview'))) {
+    if (!validReview(draft) || draft.status !== 'pending' || draft.memberReview.decision
+      || Object.hasOwn(draft, 'publishTarget')) return null;
+    if (decision?.kind === 'expired' && userId === 'system' && overdue(draft, decision.now)) {
+      draft.memberReview.decision = 'expired';
+    } else if (decision?.kind === 'rejected' && userId === process.env.OWNER_ID && !overdue(draft)
+      && decision.revision === require('./appreciation-form').appreciationRevision(draft)) {
+      const reason = rejectionReason(decision.reason);
+      if (!reason) return null;
+      draft.memberReview.decision = 'rejected';
+      draft.memberReview.reason = reason;
+    } else return null;
+  }
   if (Object.hasOwn(draft, 'publishTarget') && (!require('./achievement-gallery').validTarget(draft.publishTarget)
     || draft.publishTarget.channelId !== publication?.channelId || !publication.messageId)) return null;
   delete draft.publishTarget;
@@ -477,7 +512,9 @@ function finalizeDraft(id, status, userId, publication = null) {
     schedule: draft.lastSchedule,
   });
   state.history = state.history.slice(0, MAX_HISTORY);
-  appendAudit(state, draft.id, status === 'published' ? 'draft_published' : 'draft_discarded', userId);
+  const action = draft.memberReview?.decision ? 'award_' + draft.memberReview.decision
+    : status === 'published' ? 'draft_published' : 'draft_discarded';
+  appendAudit(state, draft.id, action, userId);
   writeState(state);
   return draft;
 }
@@ -489,7 +526,7 @@ function setAppreciationTags(id, memberIds, userId, expectedRevision, playerInde
   if (!validIds(memberIds) || !/^\d{17,20}$/.test(userId || '')) throw new Error('APPRECIATION_TAGS_INVALID');
   const state = readState();
   const draft = state.drafts.find(item => item.id === id);
-  if (!draft || draft.status !== 'pending' || !readAppreciationDraft(draft)
+  if (!draft || Object.hasOwn(draft, 'memberReview') || draft.status !== 'pending' || !readAppreciationDraft(draft)
     || appreciationRevision(draft) !== expectedRevision) return null;
   if (playerIndexes !== undefined) validatePositions(draft, memberIds, playerIndexes);
   draft.appreciationTags = { version: 1, memberIds: [...memberIds], selectedBy: userId, contentHash: contentHash(draft),
@@ -543,6 +580,7 @@ function getAuditHistory(limit = 10, { hideAchievements = false } = {}) {
 }
 
 module.exports = {
+  applicantStatus,
   createDraft,
   getDraft,
   listDraftsByStatus,

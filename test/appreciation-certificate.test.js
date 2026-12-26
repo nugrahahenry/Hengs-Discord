@@ -118,35 +118,82 @@ test('member certificate waits for confirmation and only enters the owner room o
   assert.equal(draft.appreciationTags, undefined);
 });
 
-test('owner pairs and clears tags on a member card without changing the certificate or sending a new message', async () => {
+test('applicant pairs optional tags in roster order before confirmation, owner cannot replace them', async () => {
   const f = intake(105);
   await handleModal(f.i);
-  await handleButton(f.button(0));
-  const [draft] = f.drafts();
-  const edits = [];
-  f.message.edit = async payload => edits.push(payload);
-  const actor = { ...f.i, user: { id: OWNER }, channel: f.channel, channelId: CHANNEL };
-  await handleButton({ ...actor, customId: 'ops:tags:' + draft.id });
+  const stale = f.button(0);
+  const pick = { ...stale, customId: f.i.result.components[1].toJSON().components[0].custom_id };
+  await handleButton({ ...pick, user: { id: OWNER } });
+  assert.equal(f.i.modal, undefined);
+  await handleButton(pick);
   const modal = f.i.modal.toJSON();
   const fields = new ModalSubmitFields(modal.components.map(({ component }, i) => ({
     component: { type: component.type, customId: component.custom_id, values: i ? [OTHER] : [] },
-  })));
-  await handleTagSelection({ ...actor, customId: modal.custom_id, fields });
-  const paired = store.getDraft(draft.id);
-  assert.deepEqual(paired.appreciationCertificate, draft.appreciationCertificate);
-  assert.deepEqual(edits[0].allowedMentions, { parse: [] });
-  assert.ok(edits[0].embeds[0].data.description.includes('• Dara | <@' + OTHER + '>'));
+  })).reverse());
+  await handleModal({ ...f.i, customId: modal.custom_id, fields });
+  assert.deepEqual(f.i.result.allowedMentions, { parse: [] });
+  assert.ok(f.i.result.content.includes('• Dara | <@' + OTHER + '>'));
+  const confirm = f.button(0);
+  await handleButton(stale);
+  assert.equal(f.sent.length, 0);
+  await handleButton(confirm);
+  const [paired] = f.drafts();
+  assert.equal(paired.appreciationTags.selectedBy, f.i.user.id);
+  assert.deepEqual(paired.appreciationTags.playerIndexes, [1]);
+  assert.ok(f.sent[1].embeds[0].data.description.includes('• Dara | <@' + OTHER + '>'));
   const payload = await publicationPayload(f.guild, paired);
   assert.deepEqual(payload.files[1].attachment, bytes);
   assert.equal(payload.content, 'Pemain\n• Raka (Sky)\n• Dara | <@' + OTHER + '>');
-  const clear = edits[0].components.flatMap(row => row.toJSON().components).find(b => b.label === 'Lepas semua tag');
-  f.guild.members.fetch = async () => null;
-  await handleTagSelection({ ...actor, customId: clear.custom_id });
-  const cleared = store.getDraft(draft.id);
-  assert.deepEqual(cleared.appreciationTags.memberIds, []);
-  assert.equal(cleared.body, draft.body);
-  assert.deepEqual(cleared.appreciationCertificate, draft.appreciationCertificate);
+  const buttons = approvalRow(paired).flatMap(row => row.toJSON().components);
+  assert.ok(!buttons.some(b => /^ops:tag/.test(b.custom_id)));
+  const actor = { ...f.i, user: { id: OWNER }, channel: f.channel, channelId: CHANNEL };
+  await handleButton({ ...actor, customId: 'ops:tags:' + paired.id });
+  const rev = appreciationRevision(paired);
+  await handleTagSelection({ ...actor, customId: 'ops:tagclear:' + OWNER + ':' + paired.id + ':' + rev });
+  assert.equal(store.setAppreciationTags(paired.id, [], OWNER, rev), null);
+  assert.deepEqual(store.getDraft(paired.id), paired);
+  for (const change of [{ selectedBy: OWNER }, { playerIndexes: undefined }]) {
+    await assert.rejects(publicationPayload(f.guild, { ...paired, appreciationTags: { ...paired.appreciationTags, ...change } }));
+  }
   assert.equal(f.sent.length, 2);
+});
+
+test('member tag pages keep empty slots, reject cross-page duplicates and recheck before upload', async () => {
+  const f = intake(106);
+  const players = ['Ayu', 'Bayu', 'Cara', 'Dani', 'Eka', 'Fara', 'Gita', 'Hadi'];
+  f.i.fields.getField('participants').value = ['Orion 106', ...players].join('\n');
+  const warnings = [];
+  f.i.followUp = async p => warnings.push(p);
+  await handleModal(f.i);
+  const pick = async (page, values) => {
+    const button = f.i.result.components[1].toJSON().components[page];
+    await handleButton({ ...f.button(0), customId: button.custom_id });
+    const modal = f.i.modal.toJSON();
+    const fields = new ModalSubmitFields(modal.components.map(({ component }, i) => ({
+      component: { type: component.type, customId: component.custom_id, values: values[i] ? [values[i]] : [] },
+    })).reverse());
+    await handleModal({ ...f.i, customId: modal.custom_id, fields });
+    return modal;
+  };
+  await pick(1, [null, null, OWNER]);
+  const last = f.i.result;
+  await pick(0, [OWNER]);
+  assert.equal(warnings.at(-1).ephemeral, true);
+  assert.equal(f.i.result, last);
+  await pick(0, [null, OTHER]);
+  const text = f.i.result.content;
+  assert.ok(text.includes('• Bayu | <@' + OTHER + '>'));
+  assert.ok(text.includes('• Hadi | <@' + OWNER + '>'));
+  const page = await pick(1, []);
+  assert.equal(page.components[2].component.default_values[0].id, OWNER);
+  assert.ok(!f.i.result.content.includes('<@' + OWNER + '>'));
+  assert.ok(f.i.result.content.includes('<@' + OTHER + '>'));
+  f.guild.members.fetch = async () => null;
+  await handleButton(f.button(0));
+  assert.deepEqual([f.sent.length, f.drafts().length], [0, 0]);
+  assert.match(f.i.result.content, /belum terkonfirmasi/);
+  await handleButton({ ...f.i, customId: 'ops:awardopen:' + f.i.user.id });
+  assert.match(f.i.result.content, /lima menit/);
 });
 
 test('cancel, edit, expired preview and unresolved uploads cannot forward a file or create a draft', async () => {
@@ -165,7 +212,7 @@ test('cancel, edit, expired preview and unresolved uploads cannot forward a file
     await handleModal(f.i);
     if (['cancel', 'edit', 'expired'].includes(variant)) {
       const confirm = f.button(0);
-      if (variant === 'expired') await handleRequest(confirm, {}, Date.now() + 301000);
+      if (variant === 'expired') await handleRequest(confirm, {}, Date.now() + 601000);
       else await handleButton(f.button(variant === 'edit' ? 1 : 2));
       await handleButton(confirm);
       assert.match(f.i.result.content, /kedaluwarsa/);

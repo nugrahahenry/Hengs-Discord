@@ -647,8 +647,12 @@ function achievementEntry(actor, guild) {
     if (isOwner((actor?.user || actor?.author)?.id)) return null; // Owner's guided draft outside intake.
     if (here) return { handled: true, kind: 'achievement_guide', content: hallGuide(guild) };
   }
-  return { handled: true, kind: 'achievement_request',
-    content: '🏅 Klik **Ajukan prestasi** untuk mengisi formulir privat. Roster dan sertifikat opsional. Cek pratinjau lalu pilih **Kirim ke owner**. Hanya owner yang meninjau dan menerbitkan.' };
+  const { TTL, deadline } = require('./ops/achievement-session');
+  const offerExpires = Date.now() + TTL;
+  return { handled: true, kind: 'achievement_request', offerExpires,
+    content: '🏅 Klik **Ajukan prestasi** untuk mengisi formulir privat. Sertifikat dan roster opsional. '
+      + 'Di pratinjau, pilih tag pemain jika perlu, lalu **Kirim ke owner**. Sudah mengajukan? Pilih **Cek status**.\n'
+      + '⏳ Tombol aktif 10 menit, berakhir ' + deadline(offerExpires) + '.' };
 }
 
 function resolvePrompt({ prompt, scopeKind, actor, guild, privateReply = false, personalPending = false, communityDraft = null } = {}) {

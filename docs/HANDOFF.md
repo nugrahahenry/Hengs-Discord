@@ -1,6 +1,38 @@
 # Hengs Discord Bot - Handoff
 
-Updated: 2026-12-25
+Updated: 2026-12-26
+
+## Hengs Discord v1.110.0 - applicant tags, review decisions and expiry
+
+- Checkpoint `feat(assistant): Hengs Discord v1.110.0 - let applicants tag players and track review decisions`.
+- Candidate only. Last deployment recorded in the preceding session was v1.109.0
+  at `3884e82ca446`. This checkpoint ran offline. No live bot, Discord draft,
+  certificate, DM, publication, WA service or Canox contract was changed.
+- In bot-commands the applicant pairs optional accounts in the private preview.
+  The roster keeps empty rows and page order. Account changes rotate the
+  confirmation code and retain the selected certificate. No pings before publication.
+  The new review panel has no owner controls for adding or changing player tags.
+  Editing facts unlinks tags and proof. Reject with a reason to request a new pairing.
+- Offers and previews each expire in ten minutes. A single edit removes the controls
+  and points to a new prompt. Edit handles stay in memory and cannot survive restart.
+  Active reviews are detected before a second upload. Uncertain intake attempts
+  retain a five-minute cooldown.
+- Only new proposals have optional v1 memberReview. No historical rewrite.
+  A pending review closes after 24 hours from creation. Claims check the deadline
+  synchronously. Startup and the Ops loop reconcile the stored decision and panel.
+  Scheduled and publishing drafts keep their protections. The private certificate
+  receipt remains separate. Resolve new pending reviews before downgrading.
+- Rejection requires the owner, current private panel and matching revision.
+  A terminal decision precedes one DM attempt to the applicant. Cek status reads
+  the reason privately while retained, including when the DM is closed. No retry.
+  Rejection and expiry allow another submission immediately.
+- Node 22 offline tests passed 118/118 focused and 1281/1281 full, zero skipped.
+  Covered cross-page pairing, stale actions, missing members, single transfer,
+  duplicate rejection, DM failure, status isolation, deadline races and legacy state.
+- After a separately authorized deployment, use a synthetic applicant with no active
+  draft. Try a roster with an empty middle tag and confirm the countdown. Cancel
+  before submission unless testing owner rejection explicitly. Never publish a
+  dogfood card or alter an existing real draft as part of verification.
 
 ## Hengs Discord v1.109.0 - certificate first and ordered roster mentions
 

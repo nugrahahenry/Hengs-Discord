@@ -373,6 +373,9 @@ async function execute(interaction, {
     }
     if (promptRoute.kind !== 'community_plan') {
       await replyPrivate(interaction, promptRoute.content, appreciationRows(promptRoute, interaction.user.id));
+      if (promptRoute.kind === 'achievement_request') {
+        require('../ops/achievement-session').trackOffer(promptRoute.offerExpires, payload => interaction.editReply(payload));
+      }
       return;
     }
     const review = issueReview({

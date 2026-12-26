@@ -1,6 +1,6 @@
 # Hengs Community Operations Dashboard
 
-## Hengs Discord v1.109.0 | 2026-12-25
+## Hengs Discord v1.110.0 | 2026-12-26
 
 The live home layout separates 🏆・hengs-hall-of-fame and 🌟・member-achievements
 under 🏅 Honors & Achievements. Existing team history stays in the renamed channel.
@@ -13,10 +13,13 @@ bot-commands and falls back to tanya-hengs only when bot-commands is absent. The
 field accepts a single optional PNG/JPEG, at most 8 MiB, 8 million pixels, 8192 pixels
 per edge. The second combines the recipient with optional roster lines.
 Discord receives the upload on form submission. The bot retains bounded metadata in
-the private preview for five minutes, then discards it on cancellation or expiry.
-Choosing Ubah consumes the old preview. Select the file again in the new form.
+the private preview for ten minutes. Invitations and previews have independent relative
+deadlines. Expiry replaces each output with a retry hint. Edit handles are volatile,
+so an old message can stay visible after restart. Expired previews cannot be used.
+Choosing Ubah consumes the old preview. Select the file and player tags again.
 Only Kirim ke owner triggers a download and transfer to the private room. One open
-proposal per member, at most 30 active, two simultaneous transfers, five-minute cooldown.
+proposal per member, at most 30 active, two simultaneous transfers. A failed or uncertain
+submission has a five-minute cooldown. Rejection and expiry allow immediate resubmission.
 Failed proof validation stops the card. Check the owner room before retrying unclear sends.
 No attachment bytes or signed links enter Ops storage. Original images in Discord can
 outlive replacement or removal from a card. Owner edits clear linked proof and selected tags.
@@ -24,7 +27,20 @@ The dedicated 🔒・achievement-review room shares the configured bot-settings 
 Keep it private to the owner and bot. Server administrators have their normal access.
 Missing or multiple review rooms and unsafe permissions block intake. Bot-settings is
 never a substitute destination. Editors retain normal announcement access. Only the owner
-may review cards, choose accounts, edit a submitted card or replace a certificate.
+may review cards, edit a submitted card or replace a certificate. Only the applicant
+can select accounts for new proposals. The owner can reject with a private reason
+of 3 to 300 characters. One DM attempt follows the committed decision. Cek status
+provides the same reason privately to the applicant even if DMs are disabled.
+
+New confirmed member drafts use the optional v1 memberReview record with guildId.
+Pending reviews close 24 hours after creation. The cutoff applies synchronously to
+claims. Startup and the 15-second Ops loop close the stored review and attempt to
+replace its panel. The private certificate message is separate and stays intact.
+Rejected and expired drafts use the existing discarded state and store their decision
+on the retained draft. The reason stays out of logs, audit and public content. The
+existing limit of 250 finalized drafts bounds status history. Scheduled and in-flight
+publications keep their claims. Resolve open new reviews before a downgrade to an
+older bot that cannot enforce these rules. Legacy cards keep their previous controls.
 
 Only the owner publishes a pending card through the current private panel. The two gallery
 buttons are immediate. Other announcements and schedules retain their existing destination.
@@ -48,7 +64,7 @@ menjadi jadwal event. Tidak perlu provider/model untuk membangun template atau g
 
 Draft menggunakan announcement Ops biasa. Pilihan tag v1 bisa menyimpan urutan pemain
 di `playerIndexes`. Draf lama tetap terbaca tanpa migrasi. Review ada di
-`achievement-review`. Owner memilih galeri, pengumuman, jadwal atau Discard.
+`achievement-review`. Owner memilih galeri, pengumuman, jadwal atau **Tolak dan beri alasan**.
 Tidak membuat channel, role, poin, leaderboard, riwayat penghargaan baru, atau pengumuman
 otomatis. Hengs memeriksa keanggotaan pengirim lampiran dan akun yang ditag. URL bebas ditolak.
 
@@ -57,13 +73,13 @@ ditampilkan literal, roster berupa poin per orang. Preview selalu tanpa notifika
 Edit membuka form lima isian yang terisi dari draft. Submit lama, beda peminta/server,
 akses selain owner, dan draft yang sudah diproses ditolak. Poster baru harus direview
 lagi sebelum Publish. Draft legacy yang sudah menjadi teks bebas tetap memakai editor teks.
-Tombol **Tag anggota** membuka satu pilihan akun Discord untuk setiap pemain, maksimal delapan
+Pengaju memilih **Tag pemain** di pratinjau. Setiap pemain punya satu pilihan akun, maksimal delapan
 anggota non-bot di server yang sama. Pemain 1 sampai 5 dan 6 sampai 8 memakai tombol terpisah
 jika roster melebihi lima. Kosongkan baris yang tidak perlu tag. Pratinjau owner dan teks
 publik menampilkan nama sesuai urutan, misalnya `Raka (Sky) | @raka`. Poster tetap memakai
-nama yang diisi pengaju. **Lepas semua tag** menghapus seluruh pilihan di kedua halaman.
-Tanpa roster, gunakan pemilih akun umum atau **Tanpa tag**. Daftar lama tetap terpisah
-sampai owner menyimpan pasangan baru. Edit fakta menghapus pilihan tag, jadi pilih ulang.
+nama yang diisi pengaju. Untuk memperbaiki tag setelah konfirmasi, owner bisa menolak
+dengan alasan agar pengaju dapat mengirim ulang. Edit fakta melepas tag dan sertifikat.
+Hanya kartu langsung dan draf lama yang tetap memiliki kontrol **Tag anggota** untuk owner.
 Hanya owner yang boleh menerbitkan atau menjadwalkan. Akun diperiksa lagi saat publikasi.
 Pratinjau tidak mengirim notifikasi. Bila pengiriman bertag tidak pasti, klaim ditahan untuk review
 operator tanpa pengiriman ulang otomatis, termasuk setelah restart.

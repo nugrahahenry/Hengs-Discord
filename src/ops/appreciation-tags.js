@@ -24,6 +24,7 @@ function tagSelection(draft) {
   const empty = { memberIds: [], byPlayer: new Map() };
   if (!tags) return empty;
   if (tags.version !== 1 || !validIds(tags.memberIds) || !validId(tags.selectedBy)
+    || (Object.hasOwn(draft, 'memberReview') && (tags.selectedBy !== draft.createdBy || !Array.isArray(tags.playerIndexes)))
     || !/^[a-f0-9]{64}$/.test(tags.contentHash)) throw new Error('APPRECIATION_TAGS_INVALID');
   // A factual edit requires a new explicit choice, never a guess based on roster names.
   if (tags.contentHash !== contentHash(draft) || !readAppreciationDraft(draft)) return empty;

@@ -28,11 +28,17 @@ function appreciationAskRow(requesterId, key, canCreate = true) {
     new ButtonBuilder().setCustomId(`ops:appreciationnow:${requesterId}:${key}`).setLabel('Bikin sekarang').setStyle(ButtonStyle.Secondary))];
 }
 
+function statusButton(userId, draftId) {
+  return new ButtonBuilder().setCustomId('ops:awardstatus:' + userId + (draftId ? ':' + draftId : ''))
+    .setStyle(ButtonStyle.Secondary).setLabel('Cek status');
+}
+
 // Components under a prompt reply: the ask buttons when details are missing, the form button for a bare request.
 function appreciationRows(route, requesterId) {
   if (route?.kind === 'achievement_request' && /^\d{17,20}$/.test(requesterId || '')) {
     return [new ActionRowBuilder().addComponents(new ButtonBuilder()
-      .setCustomId('ops:awardopen:' + requesterId).setLabel('Ajukan prestasi').setStyle(ButtonStyle.Primary))];
+      .setCustomId('ops:awardopen:' + requesterId).setLabel('Ajukan prestasi').setStyle(ButtonStyle.Primary),
+      statusButton(requesterId))];
   }
   if (route?.kind === 'appreciation_missing') return appreciationAskRow(requesterId, pending.remember(requesterId, route.data));
   return route?.kind === 'operation_questions' && route.operation === 'appreciation' ? appreciationFormRow(requesterId) : [];
@@ -44,7 +50,7 @@ function appreciationModal(requesterId, { data = {}, draft, key, proposal = fals
     ['achievement', 'Juara berapa atau apa pencapaiannya?', 220, true, 'Juara 1 turnamen MLBB'],
     ['occasion', 'Nama turnamen atau acara (opsional)', 100, false, 'Campus Cup Season 3'],
     ['date', 'Tanggal pencapaian (opsional)', 48, false, '17 Oktober 2026'],
-    ['players', 'Pemain dan nama game (opsional, maks. 8)', 480, false, 'Satu per baris, misalnya Raka (Sky). Tag Discord dipilih pengelola saat review.'],
+    ['players', 'Pemain dan nama game (opsional, maks. 8)', 480, false, 'Satu per baris, misalnya Raka (Sky). Mengubah detail akan melepas tag dan sertifikat.'],
   ];
   const modal = new ModalBuilder().setCustomId(proposal ? 'ops:awardpreview:' + requesterId : draft
     ? `ops:appreciationedit:${requesterId}:${draft.id}:${appreciationRevision(draft)}`
@@ -63,7 +69,9 @@ function appreciationModal(requesterId, { data = {}, draft, key, proposal = fals
       .setDescription('Satu PNG atau JPG, maks. 8 MiB dan 8 juta piksel. Hapus data pribadi sebelum mengunggah.')
       .setFileUploadComponent(new FileUploadBuilder().setCustomId('certificate').setMinValues(0).setMaxValues(1).setRequired(false)),
     new LabelBuilder().setLabel('Nama tim atau pemain')
-      .setDescription('Baris pertama untuk penerima. Roster opsional, maks. 8 pemain, satu per baris. Owner memilih tag.')
+      .setDescription(proposal
+        ? 'Baris pertama untuk penerima. Lalu maks. 8 pemain, satu per baris. Pilih tag di pratinjau.'
+        : 'Baris pertama untuk penerima. Roster opsional, maks. 8 pemain, satu per baris. Owner memilih tag.')
       .setTextInputComponent(new TextInputBuilder().setCustomId('participants').setStyle(TextInputStyle.Paragraph)
         .setMaxLength(561).setRequired(true).setPlaceholder('Hengs Family\nRaka (Sky)\nDara').setValue(participants)),
     ...fields.slice(1, 4).map(([id, label, max, required, placeholder]) =>
@@ -82,4 +90,4 @@ function readFormFields(fields) {
   return { ...details, recipient, players: players.join('\n') };
 }
 
-module.exports = { appreciationAskRow, appreciationFormRow, appreciationModal, appreciationRevision, appreciationRows, readFormFields };
+module.exports = { appreciationAskRow, appreciationFormRow, appreciationModal, appreciationRevision, appreciationRows, readFormFields, statusButton };

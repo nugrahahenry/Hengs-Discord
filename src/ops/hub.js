@@ -23,6 +23,9 @@ const { renderAppreciationCard } = require('../utils/appreciation-card');
 const certificate = require('./appreciation-certificate');
 const { inspectPublishHistory } = require('./publish-recovery');
 const { handleRequest } = require('./achievement-request');
+const review = require('./achievement-review');
+const { validReview, reviewBlocked, overdue, deadlineMs } = require('./achievement-policy');
+const { deadline } = require('./achievement-session');
 const { galleryChannel, validTarget } = require('./achievement-gallery');
 const { slugOf } = require('../guilds/channel-style');
 
@@ -158,6 +161,9 @@ function publicEmbed(draft) {
 }
 
 async function draftPayload(draft, { publicView = false, edit = false, renderCard = renderAppreciationCard, logger = console } = {}) {
+  if (!publicView && draft.status === 'discarded' && validReview(draft) && draft.memberReview.decision) {
+    return review.closedPanel(draft);
+  }
   const embed = publicView ? publicEmbed(draft) : draftEmbed(draft);
   const payload = {
     embeds: [embed],
@@ -177,6 +183,10 @@ async function draftPayload(draft, { publicView = false, edit = false, renderCar
       else if (memberIds.length) {
         tagNote = memberIds.map(id => `<@${id}>`).join(' ') + '\nNotifikasi hanya saat Publish.';
         if (appreciation.players) tagNote += ' Tag lama belum berpasangan. Menyimpan pasangan baru mengganti daftar ini.';
+      }
+      if (validReview(draft)) {
+        tagNote = byPlayer.size ? 'Pengaju memilih akun di atas. Notifikasi hanya saat terbit.' : 'Tanpa tag. Hanya pengaju yang memilih akun.';
+        if (draft.status === 'pending') embed.addFields({ name: 'Batas review 24 jam', value: deadline(deadlineMs(draft)) });
       }
       embed.addFields({ name: 'Tag anggota (opsional)', value: tagNote });
       const ref = draft.appreciationCertificate;
@@ -227,10 +237,22 @@ async function publicationPayload(guild, draft, options) {
   return payload;
 }
 
+function ownerTagButtons(draft) {
+  if (Object.hasOwn(draft, 'memberReview')) return [];
+  const count = roster(draft).length;
+  const button = (id, label) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(ButtonStyle.Secondary);
+  const buttons = [button('ops:tags:' + draft.id,
+    count > PAGE_SIZE ? 'Tag anggota 1-' + PAGE_SIZE : 'Tag anggota (opsional)')];
+  if (count > PAGE_SIZE) buttons.push(button('ops:tags:' + draft.id + ':1', 'Tag anggota ' + (PAGE_SIZE + 1) + '-' + count));
+  if (count && draft.appreciationTags?.memberIds?.length && /^\d{17,20}$/.test(process.env.OWNER_ID || '')) {
+    buttons.push(button('ops:tagclear:' + process.env.OWNER_ID + ':' + draft.id + ':' + appreciationRevision(draft), 'Lepas semua tag'));
+  }
+  return buttons;
+}
+
 function approvalRow(draft) {
+  if (reviewBlocked(draft)) return [];
   if (draft.status === 'pending') {
-    const count = roster(draft).length;
-    const canClear = count && draft.appreciationTags?.memberIds?.length && /^\d{17,20}$/.test(process.env.OWNER_ID || '');
     return [
       new ActionRowBuilder().addComponents(
         new ButtonBuilder()
@@ -257,18 +279,13 @@ function approvalRow(draft) {
           .setCustomId(`ops:schedule:${draft.id}`)
           .setLabel('Jadwalkan')
           .setStyle(ButtonStyle.Primary),
-        new ButtonBuilder()
+        validReview(draft) ? review.rejectionButton(draft) : new ButtonBuilder()
           .setCustomId(`ops:discard:${draft.id}`)
           .setLabel('Discard')
           .setStyle(ButtonStyle.Danger),
       ),
       ...(readAppreciationDraft(draft) ? [new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId(`ops:tags:${draft.id}`)
-          .setLabel(count > PAGE_SIZE ? 'Tag anggota 1-' + PAGE_SIZE : 'Tag anggota (opsional)').setStyle(ButtonStyle.Secondary),
-        ...(count > PAGE_SIZE ? [new ButtonBuilder().setCustomId(`ops:tags:${draft.id}:1`)
-          .setLabel('Tag anggota ' + (PAGE_SIZE + 1) + '-' + count).setStyle(ButtonStyle.Secondary)] : []),
-        ...(canClear ? [new ButtonBuilder().setCustomId(`ops:tagclear:${process.env.OWNER_ID}:${draft.id}:${appreciationRevision(draft)}`)
-          .setLabel('Lepas semua tag').setStyle(ButtonStyle.Secondary)] : []),
+        ...ownerTagButtons(draft),
         new ButtonBuilder().setCustomId(`ops:certificate:${draft.id}`).setLabel(draft.appreciationCertificate ? 'Ganti sertifikat' : 'Sertifikat').setStyle(ButtonStyle.Secondary),
         ...(draft.appreciationCertificate ? [new ButtonBuilder().setCustomId(`ops:certclear:${draft.id}:${appreciationRevision(draft)}`)
           .setLabel('Lepas sertifikat').setStyle(ButtonStyle.Secondary)] : []),
@@ -290,10 +307,10 @@ function approvalRow(draft) {
         .setCustomId(`ops:cancelschedule:${draft.id}`)
         .setLabel('Batalkan Jadwal')
         .setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder()
+      ...(draft.memberReview ? [] : [new ButtonBuilder()
         .setCustomId(`ops:discard:${draft.id}`)
         .setLabel('Discard')
-        .setStyle(ButtonStyle.Danger),
+        .setStyle(ButtonStyle.Danger)]),
     )];
   }
   return [];
@@ -301,12 +318,13 @@ function approvalRow(draft) {
 
 async function editStoredPanel(guild, draft) {
   const latest = draft?.id ? store.getDraft(draft.id) : null;
-  if (!latest?.panel) return false;
+  if (!latest?.panel || !guild) return false;
+  if (latest.memberReview && (!validReview(latest) || findAchievementReview(guild)?.id !== latest.panel.channelId)) return false;
   const channel = guild.channels.cache.get(latest.panel.channelId)
     || await guild.channels.fetch(latest.panel.channelId).catch(() => null);
   if (!channel?.messages?.fetch) return false;
   const message = await channel.messages.fetch(latest.panel.messageId).catch(() => null);
-  if (!message) return false;
+  if (!message || (latest.memberReview && (message.author?.id !== guild.client.user.id || message.id !== latest.panel.messageId))) return false;
   const payload = await draftPayload(latest, { edit: true });
   if (readAppreciationDraft(latest) && findAchievementReview(guild)?.id !== channel.id) return false;
   const current = store.getDraft(latest.id);
@@ -339,9 +357,11 @@ async function createDraftPanel(guild, input, submission) {
     throw new Error('Channel bot-settings tidak ditemukan. Isi BOT_SETTINGS_CHANNEL_ID atau cek nama channel.');
   }
   // Generic Ops commands must not mint an unconfirmed proposal by copying the card template.
-  if (appreciation && input.source === 'discord' && !isOwner(input.createdBy) && input.createdBy !== guild.client?.user?.id) {
+  const proposal = appreciation && input.source === 'discord' && input.externalId?.startsWith('member-award:');
+  if (proposal || (appreciation && input.source === 'discord' && !isOwner(input.createdBy) && input.createdBy !== guild.client?.user?.id)) {
     const actor = submission?.interaction;
-    if (!submission?.confirmed || actor?.guild !== guild || actor.user?.id !== input.createdBy
+    if (!submission?.confirmed || actor?.guild !== guild || actor.user?.id !== input.createdBy || !actor.member || actor.user.bot
+      || actor.guildId !== guild.id || require('../community-help').achievementRoom(guild)?.id !== actor.channelId
       || input.externalId !== 'member-award:' + actor.id) throw new Error('AWARD_CONFIRMATION_REQUIRED');
   }
   // A repeated natural-language request must point at the existing pending card instead of creating a confusing
@@ -349,12 +369,12 @@ async function createDraftPanel(guild, input, submission) {
   if (input?.createdBy && appreciation) {
     const active = ['pending', 'scheduled', 'publishing', 'revising']
       .flatMap(status => store.listDraftsByStatus(status))
-      .find(draft => draft.createdBy === String(input.createdBy)
+      .find(draft => !overdue(draft) && draft.createdBy === String(input.createdBy)
         && readAppreciationDraft(draft)
         && draft.title === input.title && draft.body === input.body);
     if (active) return { draft: active, created: false, duplicate: true };
   }
-  const result = store.createDraft(input);
+  const result = store.createDraft(input, proposal ? { guildId: guild.id, tags: submission.tags } : undefined);
   if (!result.created) return result;
   let proof;
   try {
@@ -578,6 +598,10 @@ async function handleAiRevision(interaction, draftId, kind, agent) {
 
 async function handleButton(interaction, { agent } = {}) {
   if (!interaction.isButton?.() || !interaction.customId.startsWith('ops:')) return false;
+  if (interaction.customId.startsWith('ops:rejectaward:')) {
+    await review.reject(interaction, { findAchievementReview, editStoredPanel });
+    return true;
+  }
   if (interaction.customId.startsWith('ops:award')) {
     await handleRequest(interaction, { findAchievementReview, createDraftPanel });
     return true;
@@ -672,9 +696,11 @@ async function handleTagPicker(interaction) {
   const match = interaction.customId.match(/^ops:tags:([a-f0-9]{12}|[a-f0-9]{16})(:1)?$/);
   const draft = match && reviewOwner(interaction) && store.getDraft(match[1]);
   const page = match?.[2] ? 1 : 0;
-  if (!draft || draft.status !== 'pending' || !readAppreciationDraft(draft)
+  if (!draft || draft.memberReview || draft.status !== 'pending' || !readAppreciationDraft(draft)
     || (page && roster(draft).length <= PAGE_SIZE)) {
-    await interaction.reply({ content: 'Pilihan tag hanya untuk owner di draf terbaru server utama.', ephemeral: true, allowedMentions: { parse: [] } });
+    const content = draft?.memberReview ? 'Hanya pengaju yang bisa memilih tag di pratinjau.'
+      : 'Pilihan tag hanya untuk owner di draf terbaru server utama.';
+    await interaction.reply({ content, ephemeral: true, allowedMentions: { parse: [] } });
     return true;
   }
   const revision = appreciationRevision(draft);
@@ -711,7 +737,7 @@ async function handleTagSelection(interaction) {
   try {
     if (!reviewOwner(interaction)) throw new Error('APPRECIATION_OWNER_REQUIRED');
     const draft = store.getDraft(draftId);
-    if (draft?.status !== 'pending' || !readAppreciationDraft(draft) || appreciationRevision(draft) !== revision
+    if (draft?.status !== 'pending' || draft.memberReview || !readAppreciationDraft(draft) || appreciationRevision(draft) !== revision
       || (action === 'tagselect' && roster(draft).length)) throw new Error('APPRECIATION_SELECTION_STALE');
     const { ids, indexes } = isRoster ? readRosterSelection(draft, Number(page), interaction.fields)
       : { ids: action === 'tagclear' ? [] : interaction.values };
@@ -738,6 +764,10 @@ async function handleTagSelection(interaction) {
 
 async function handleModal(interaction) {
   if (!interaction.isModalSubmit?.() || !interaction.customId.startsWith('ops:')) return false;
+  if (interaction.customId.startsWith('ops:rejectawardform:')) {
+    await review.reject(interaction, { findAchievementReview, editStoredPanel });
+    return true;
+  }
   if (interaction.customId.startsWith('ops:award')) {
     await handleRequest(interaction, { findAchievementReview, createDraftPanel });
     return true;
@@ -1166,14 +1196,17 @@ function startCanoxInbox(client) {
     console.error('⚠ Ops inbox recovery error:', error.message);
   }
   inboxTimer = setInterval(() => consumeCanoxInbox(client), 10_000);
+  const expireAwards = () => review.expireReviews(client, editStoredPanel).catch(() => console.warn('[ops] AWARD_EXPIRY_FAILED'));
   if (!scheduleTimer) {
     scheduleTimer = setInterval(() => {
+      expireAwards();
       processDueSchedules(client).catch(error =>
         console.error('⚠ Ops scheduler loop error:', error.message));
     }, 15_000);
   }
   recoverRevisingDrafts(client)
     .then(() => recoverPublishingDrafts(client))
+    .then(expireAwards)
     .then(() => refreshPendingDraftPanels(client))
     .then(() => consumeCanoxInbox(client))
     .then(() => processDueSchedules(client))

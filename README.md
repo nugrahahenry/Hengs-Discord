@@ -2,7 +2,7 @@
 
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.109.0** · Lampirkan sertifikat di bagian atas formulir prestasi jika ada. Saat review, owner bisa memasangkan nama pemain dengan akun Discord masing-masing. Lihat [panduan prestasi](#sertifikat-di-kartu-apresiasi).
+**Hengs Discord v1.110.0** · Pengaju bisa memasangkan akun Discord dengan nama pemain di pratinjau privat. Owner meninjau dan bisa menolak dengan alasan. Lihat [panduan prestasi](#sertifikat-di-kartu-apresiasi).
 
 Hengs menyesuaikan nada untuk obrolan santai, serius, dan koreksi pendek. Untuk permintaan seperti `@Hengs Bot sini merapat ke voice bareng kita`, Hengs bisa tanya dulu. Balas `join vc` atau `keluar vc` untuk menjalankan perintah. Tiap giliran perlu mention atau reply. Tebakan lokal tidak pernah menyambungkan VC atau menerbitkan kartu.
 
@@ -173,7 +173,7 @@ no test item was published. Native permissions were audited, not tested with ano
 
 Cloud-live since 2026-10-17: News sends one item at a time, at least one hour apart (for example
 08:00, 09:00, 10:00 WIB). `/hengs help` separates member features from privileged controls.
-The owner can pair up to eight roster names with Discord accounts in the private review.
+Applicants can pair up to eight roster names with Discord accounts in their private preview.
 Previews never notify players. Editing the facts clears selections.
 Existing Hall of Fame roster and pinned request instructions have already been updated live.
 
@@ -566,9 +566,10 @@ Tidak perlu mendaftarkan slash command baru.
 1. Di `bot-commands`, ketik `@Hengs Bot mau upload achievement` atau gunakan `/hengs ask` untuk respons privat. Jika server hanya memiliki `tanya-hengs`, gunakan channel itu.
 2. Klik **Ajukan prestasi**. Kolom pertama **Sertifikat (opsional)** menerima satu PNG atau JPG hingga 8 MiB, 8 juta piksel, dan 8192 piksel per sisi. Hapus data pribadi dahulu. Lampirkan lewat formulir agar gambar tidak muncul di chat umum.
 3. Di kolom nama, tulis nama tim atau pemain di baris pertama. Tambahkan roster opsional di bawahnya, maksimal delapan pemain, satu per baris. Nickname boleh ditulis seperti `Raka (Sky)`. Isi hasil, lalu turnamen dan tanggal jika ada. Hindari mention dan tautan.
-4. Periksa pratinjau privat dalam lima menit. **Ubah** membuka kembali teks dan kamu perlu memilih ulang gambar. Discord menerima berkas saat formulir dikirim. Hengs baru mengambil dan meneruskannya ke ruang privat setelah **Kirim ke owner**. **Batal** menghentikan pengajuan.
-5. Hanya owner yang meninjau kartu di `achievement-review`. Owner bisa mengganti atau melepas sertifikat. Di **Tag anggota**, pilih akun untuk setiap nama yang ingin ditandai. Hasilnya seperti `Raka (Sky) | @raka`. Pemain tanpa tag tetap di urutan semula. Pemain 6 sampai 8 punya tombol tersendiri. Hanya akun pilihan yang diberi tahu saat publikasi.
-6. Owner memilih **Hengs Hall of Fame** untuk tim Hengs atau **Member Achievements** untuk prestasi anggota lain. Tombol pengumuman dan jadwal tetap menuju channel pengumuman. Satu draf hanya diterbitkan sekali.
+4. Di pratinjau privat, pilih **Tag pemain** jika ada roster. Hanya pengaju yang bisa memilih akun pada pengajuan baru. Pasangkan akun per baris, misalnya `Raka (Sky) | @raka`. Lewati nama yang tidak ingin ditag. Pemain 6 sampai 8 punya tombol tersendiri. Mengganti tag tidak memperpanjang waktu. Pemain baru mendapat notifikasi saat kartu terbit.
+5. Undangan dan pratinjau masing-masing berlaku **10 menit**. Setelah waktu habis, Hengs mengganti tombol dengan petunjuk mulai ulang. **Batal** menghentikan pengajuan. **Ubah** membuka kembali teks dan kamu perlu memilih ulang gambar serta tag. Discord menerima berkas saat formulir dikirim. Hengs baru mengambil dan meneruskannya ke ruang privat setelah **Kirim ke owner**.
+6. Klik **Cek status** pada tanda terima atau minta formulir lagi dan klik tombol yang sama. Hasil hanya terlihat oleh pengaju. Satu pengajuan aktif per orang. Jika owner menolak, Hengs mencoba mengirim alasannya satu kali lewat DM. Jika DM tertutup, alasannya tetap bisa dibaca lewat **Cek status** selama draf tersimpan. Setelah ditolak atau **24 jam** tanpa keputusan, kamu bisa mengajukan ulang.
+7. Hanya owner yang meninjau di `achievement-review`. Pilih **Tolak dan beri alasan** jika perlu perbaikan. Owner bisa mengganti atau melepas sertifikat. Untuk menerbitkan, pilih **Hengs Hall of Fame** bagi tim Hengs atau **Member Achievements** bagi anggota lain. Tombol pengumuman dan jadwal tetap menuju channel pengumuman. Kartu yang sudah dijadwalkan atau sedang terbit tidak ikut kedaluwarsa.
 
 Gambar tidak diedit atau dibaca oleh AI. Hengs tidak menganggap unggahan sebagai bukti yang sudah diverifikasi.
 Ruang review harus privat. Mengedit detail kartu menghapus kaitan sertifikat, jadi pasang lagi setelah cocok.
