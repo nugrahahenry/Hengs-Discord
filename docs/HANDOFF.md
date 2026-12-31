@@ -2,6 +2,26 @@
 
 Updated: 2026-12-31
 
+## Hengs Discord v1.121.0
+
+- `feat(voice): Hengs Discord v1.121.0 - wait for unfinished thoughts and listen on request`.
+- Local main after c33be91. Henry handles push. No deployment, new dependencies, credentials,
+  persistent data, command schema changes, provider traffic, WhatsApp or Canox changes.
+- Solo manual and Hands-Free use adaptive capture pauses of 1.0, 1.4 or 1.6 seconds.
+  Local Indonesian cues classify validated transcripts. Every attempt still consumes quota.
+  No voice preference lookup, answer model or speech call when silent. Explicit listening
+  waits for an invitation, even after its temporary story expires. Stop ends all processing.
+- One fragment per session, 30 seconds from first part and 600 characters total. Recheck
+  after joining fragments. Use the released story once, keep only the invitation and spoken
+  reply in completed voice history. No raw text on the panel or in durable preferences.
+- Speaking activity can cancel processing before playback. No overlapping capture or replay.
+  Wait for ready and repeat. Previous voice consent and quotas remain mandatory.
+- Node 22 offline suite passed 1,395/1,395, zero skips. Release scan accepted 484 files.
+  110 focused checks passed. Synthetic Discord receiver run used five transcriptions and
+  two replies, correct joined questions and zero residual listeners or subscriptions.
+  Next verify timing with a real mic after separately approved rollout. Pending older slash
+  changes still need sync. This checkpoint does not enable voice or expand beyond solo VC.
+
 ## Hengs Discord v1.120.0
 
 - `feat(memory): Hengs Discord v1.120.0 - persist member preferences with separate voice consent`.

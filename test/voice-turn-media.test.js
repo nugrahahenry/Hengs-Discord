@@ -22,6 +22,46 @@ test('capture is scoped to one member, releases on abort and never accepts anoth
   assert.throws(() => capture({ receiver }, 'speaker', new AbortController().signal));
 });
 
+test('a short start and a natural pause extend the same capture without adding a subscription', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 100 });
+  t.mock.method(performance, 'now', () => Date.now());
+  for (const scenario of ['short', 'hesitant', 'steady', 'cap']) {
+    const stream = new Readable({ read() {} });
+    let subscriptions = 0;
+    const receiver = { subscriptions: new Map(), subscribe() { subscriptions++; return stream; } };
+    const captured = capture({ receiver }, 'speaker', new AbortController().signal);
+    const send = count => {
+      for (let i = 0; i < count; i++) stream.emit('data', Buffer.from([1, 2, 3]));
+    };
+    send(scenario === 'steady' ? 55 : 15);
+    if (scenario === 'hesitant') {
+      t.mock.timers.tick(1100);
+      assert.equal(stream.destroyed, false);
+      send(45);
+    }
+    if (scenario === 'cap') {
+      for (let i = 0; i < 9; i++) { t.mock.timers.tick(1000); send(10); }
+    }
+    const pause = { short: 1400, hesitant: 1600, steady: 1000, cap: 1000 }[scenario];
+    t.mock.timers.tick(pause - 1);
+    assert.equal(stream.destroyed, false);
+    stream.emit('data', Buffer.from([0xf8, 0xff, 0xfe]));
+    t.mock.timers.tick(1);
+    assert.equal(stream.destroyed, true);
+    assert.ok((await captured).includes('OpusHead'));
+    assert.equal(subscriptions, 1);
+  }
+});
+
+test('a protected value split across individually allowed fragments is rejected before the answer provider', async () => {
+  const fixture = fake();
+  const p = createVoiceProviders(fixture);
+  const signal = new AbortController().signal;
+  await assert.rejects(p.answer('api key', [], signal), /VOICE_PROVIDER/);
+  await assert.rejects(p.answer('a'.repeat(601), [], signal), /VOICE_PROVIDER/);
+  assert.equal(fixture.calls.length, 0);
+});
+
 test('media limits reject malformed frames and invalid audio before spawning FFmpeg', async () => {
   for (const frames of [[], [Buffer.alloc(0)], [Buffer.alloc(1280)], Array(501).fill(Buffer.alloc(1)),
     Array(500).fill(Buffer.alloc(1200))]) assert.throws(() => packOpus(frames));

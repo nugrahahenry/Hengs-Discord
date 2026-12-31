@@ -84,6 +84,7 @@ function capture(connection, memberId, signal) {
     let bytes = 0;
     let ended = false;
     let quiet;
+    let lastFrame, hesitant = false;
     const limit = setTimeout(() => finish(true), 10_000);
     function cancel() { finish(false); }
     function finish(ok) {
@@ -107,9 +108,14 @@ function capture(connection, memberId, signal) {
       bytes += packet.length;
       if (bytes > MAX_BYTES) return cancel();
       if (packet.length === 3 && packet.equals(Buffer.from([0xf8, 0xff, 0xfe]))) return;
+      const time = performance.now();
+      if (lastFrame !== undefined && time - lastFrame >= 350) hesitant = true;
+      lastFrame = time;
       frames.push(packet);
       clearTimeout(quiet);
-      quiet = setTimeout(() => finish(true), 1000);
+      // Give short starts and pauses for thought extra room within the same 10 s.
+      const pause = hesitant ? 1600 : frames.length < 50 ? 1400 : 1000;
+      quiet = setTimeout(() => finish(true), pause);
       if (frames.length === MAX_PACKETS) finish(true);
     });
   });

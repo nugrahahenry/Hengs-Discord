@@ -5,6 +5,14 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.121.0] - 2026-12-31
+
+### Hengs Discord v1.121.0
+
+- Sesuaikan jeda akhir ucapan dengan panjang dan ritme bicara. Beri kesempatan pengguna melanjutkan kalimat atau menyela saat Hengs masih berpikir.
+- Kenali permintaan untuk mendengarkan, potongan kalimat dan tanggapan singkat secara lokal. Tunggu permintaan tanggapan sebelum menjawab cerita. Hindari panggilan model jawaban dan suara yang tidak diperlukan.
+- Batasi potongan percakapan ke satu pembicara, maksimal 600 karakter di RAM selama 30 detik. Buang potongan saat ganti topik atau sesi ditutup.
+
 ## [1.120.0] - 2026-12-31
 
 ### Hengs Discord v1.120.0

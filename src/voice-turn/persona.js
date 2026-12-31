@@ -25,10 +25,14 @@ function speechStyle(key) {
   return 'Gunakan bahasa Indonesia. ' + STYLES[key];
 }
 
+function startsTopic(text) {
+  return NEW_TOPIC.test(cueText(text));
+}
+
 function voicePlan(question, recent, preferences) {
   const text = cueText(question);
   const pairs = recent.slice(-6);
-  const boundary = pairs.findLastIndex(m => m.role === 'user' && NEW_TOPIC.test(cueText(m.content)));
+  const boundary = pairs.findLastIndex(m => m.role === 'user' && startsTopic(m.content));
   const history = NEW_TOPIC.test(text) ? [] : pairs.slice(Math.max(0, boundary));
   const cues = classify(question, history);
   let topic = text;
@@ -73,4 +77,4 @@ function naturalReply(text, cues) {
   return polish(bare, cues).replace(/\bgw\b/gi, 'gue').replace(/\byg\b/gi, 'yang').replace(/\bdgn\b/gi, 'dengan');
 }
 
-module.exports = { voicePlan, speechStyle, naturalReply };
+module.exports = { voicePlan, speechStyle, naturalReply, startsTopic };

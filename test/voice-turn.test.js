@@ -110,6 +110,106 @@ test('automatic capture needs its own acknowledged unanimous consent, never an o
   assert.equal(r.events.at(-1), 'mute');
 });
 
+test('both solo modes wait, listen and answer exactly once without consulting private settings while silent', async () => {
+  for (const handsfree of [false, true]) {
+    let reads = 0;
+    const r = rig({ handsFreePolicy: fixturePolicy, voicePreferences: () => { reads++; } });
+    await r.start('a', handsfree ? auto : {});
+    await r.click(handsfree ? 'autoagree' : 'agree');
+    const say = async text => {
+      r.providers.transcribe = async () => text;
+      if (handsfree) activity(r, 'a');
+      else await r.click('talk');
+      await flush();
+      if (!handsfree) assert.equal(r.conn.joinConfig.selfDeaf, true);
+    };
+    await say('Dengerin dulu');
+    assert.match(r.panels.at(-1).content, /Aku dengerin dulu/);
+    await say('Latihan batal PRIVATE');
+    await say('kenapa sih?');
+    assert.equal(reads, 0);
+    assert.ok(!r.events.some(e => e.q || e === 'tts' || e === 'play'));
+    await say('Menurut lu gimana?');
+    assert.equal(reads, 1);
+    assert.equal(r.events.filter(e => e === 'play').length, 1);
+    assert.equal(r.events.find(e => e.q).q, 'Latihan batal PRIVATE kenapa sih? Menurut lu gimana?');
+    await say('Gue bingung karena');
+    assert.match(r.panels.at(-1).content, /tunggu lanjutannya/);
+    await say('banyak tugas');
+    const last = r.events.filter(e => e.q).at(-1);
+    assert.equal(last.q, 'Gue bingung karena banyak tugas');
+    assert.deepEqual(last.history.map(m => m.content), ['Menurut lu gimana?', 'answer']);
+    assert.equal(r.events.filter(e => e === 'spent-a').length, 6);
+    assert.equal(r.events.filter(e => e === 'play').length, 2);
+    assert.deepEqual(r.panels.at(-1).components, []);
+    assert.doesNotMatch(JSON.stringify([r.panels, r.logs]), /PRIVATE|banyak tugas/);
+    assert.equal(r.conn.receiver.speaking.listenerCount('start'), 0);
+  }
+});
+
+test('a silent session cannot bypass the attempt cap, resume after Stop or leak into the next session', async () => {
+  for (const end of ['stop', 'cap', 'reset', 'member']) {
+    const r = await automatic();
+    r.providers.transcribe = async () => 'Dengerin dulu, PRIVATE';
+    for (let i = 0; i < (end === 'cap' ? 7 : 1); i++) { activity(r, 'a'); await flush(); }
+    if (end === 'stop') await r.click('stop');
+    if (end === 'reset') r.sessions.reset('home', 'a');
+    if (end === 'member') {
+      r.sessions.voiceState({ channelId: null }, r.add('other').voice);
+      r.guild.voiceStates.cache.delete('other');
+    }
+    await flush();
+    assert.equal(r.conn.receiver.speaking.listenerCount('start'), 0);
+    assert.equal(r.events.filter(e => e === 'capture-a').length, end === 'cap' ? 6 : 1);
+    assert.ok(!r.events.includes('tts'));
+    r.panels.length = 0;
+    await r.ready();
+    r.providers.transcribe = async () => 'Sekarang jawab';
+    await r.click('talk');
+    assert.equal(r.events.find(e => e.q).q, 'Sekarang jawab');
+    r.sessions.cancel();
+  }
+});
+
+test('sustained speech before playback yields without reopening the mic or committing a stale answer', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const stage of ['transcribe', 'answer', 'stream']) {
+    const r = await automatic();
+    const gate = Promise.withResolvers(), started = Promise.withResolvers();
+    r.providers[stage] = (...args) => {
+      started.resolve(args.find(x => x instanceof AbortSignal));
+      return gate.promise;
+    };
+    activity(r, 'a');
+    const signal = await started.promise;
+    const speaking = r.conn.receiver.speaking;
+    speaking.users.set('b', true);
+    speaking.emit('start', 'b');
+    t.mock.timers.tick(500);
+    assert.equal(signal.aborted, false);
+    speaking.users.set('a', true);
+    speaking.emit('start', 'a');
+    t.mock.timers.tick(80);
+    speaking.users.delete('a');
+    speaking.emit('end', 'a');
+    t.mock.timers.tick(500);
+    assert.equal(signal.aborted, false);
+    speaking.users.set('a', true);
+    speaking.emit('start', 'a');
+    t.mock.timers.tick(310);
+    assert.equal(signal.aborted, true);
+    assert.equal(speaking.listenerCount('end'), 0);
+    gate.resolve('late');
+    await flush();
+    assert.equal(r.events.filter(e => e === 'capture-a').length, 1);
+    assert.ok(!r.events.includes('play'));
+    assert.match(r.panels.at(-1).content, /dipotong/);
+    assert.deepEqual(r.logs, []);
+    r.sessions.cancel();
+    assert.equal(speaking.listenerCount('start'), 0);
+  }
+});
+
 test('a second human prevents opening both modes, even with a music bot nickname', async () => {
   for (const options of [auto, {}]) {
     const r = rig({ handsFreePolicy: fixturePolicy });

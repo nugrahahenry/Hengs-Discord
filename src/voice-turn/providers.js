@@ -49,6 +49,8 @@ function createVoiceProviders({ groq, env = process.env, request = fetch }) {
 
   async function answer(question, recent, signal, preferences) {
     signal.throwIfAborted();
+    // Fragments can form protected data only after they are joined.
+    question = spokenText(question, 600);
     const { history, cues, delivery, guidance } = voicePlan(question, recent, preferences);
     const result = await router.complete({
       temperature: 0.5, max_tokens: 550,

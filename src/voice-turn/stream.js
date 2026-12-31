@@ -119,6 +119,7 @@ function watchSpeaker(speaking, { speakerId, onSpeech }, fail) {
   }
   speaking.on('start', start);
   speaking.on('end', end);
+  if (speaking.users.has(speakerId)) start(speakerId);
   return () => {
     end(speakerId);
     speaking.off('start', start);
@@ -132,7 +133,9 @@ async function playPackets(voice, connection, decoded, active, verify, interrupt
   const player = voice.createAudioPlayer({ behaviors: { maxMissedFrames: 20, noSubscriber: voice.NoSubscriberBehavior.Stop } });
   let link, unwatch, cancel, fail;
   function playing() {
-    if (!active.aborted) unwatch = watchSpeaker(connection.receiver?.speaking, interruption, fail);
+    if (active.aborted) return;
+    interruption.onPlaying?.();
+    unwatch = watchSpeaker(connection.receiver?.speaking, interruption, fail);
   }
   try {
     active.throwIfAborted();
@@ -171,4 +174,4 @@ async function playStream(voice, connection, body, signal, verify, interruption)
   });
 }
 
-module.exports = { audioChunks, withOpus, playPackets, playStream, INTERRUPT_MS };
+module.exports = { audioChunks, withOpus, playPackets, playStream, watchSpeaker, INTERRUPT_MS };

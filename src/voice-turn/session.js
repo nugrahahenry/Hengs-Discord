@@ -9,6 +9,8 @@ const { createCoachQuota } = require('../scrim/coach');
 const media = require('./media');
 const { watchStarts } = require('./hands-free');
 const { occupants } = require('./roster');
+const { createConversation } = require('./conversation');
+const { watchSpeaker } = require('./stream');
 
 const PREFIX = 'hengs-talk:';
 const NO_PINGS = { parse: [] };
@@ -19,7 +21,11 @@ const EXPIRED = 'Sesi ini sudah ditutup. Mulai lagi dengan /voice ngobrol.';
 const STATUS = {
   waiting: 'Semua peserta perlu menyetujui dulu. Belum ada suara yang diambil.',
   ready: 'Tekan Bicara lalu tunggu tanda 🎙. Hanya suara penekan tombol yang diproses.',
-  listening: '🎙 Silakan bicara sekarang, maksimal 10 detik. Jeda satu detik untuk selesai.',
+  listening: '🎙 Silakan bicara sekarang, maksimal 10 detik. Jeda 1 sampai 1,6 detik untuk selesai.',
+  waitingMore: 'Aku tunggu lanjutannya. Tekan Bicara lagi kalau sudah siap.',
+  quiet: 'Aku dengerin dulu. Tekan Bicara lalu bilang “sekarang jawab” untuk minta tanggapan.',
+  acknowledged: 'Tekan Bicara kalau mau lanjut.',
+  repeat: 'Aku sudah siap menjawab. Ceritanya belum ada atau sudah lewat. Tekan Bicara untuk mengulang intinya.',
   thinking: 'Pengambilan suara sudah berhenti. Pembicara bisa menekan Potong untuk membatalkan jawaban ini.',
   interrupted: 'Jawaban dipotong. Tekan Bicara lagi dan tunggu tanda 🎙 sebelum melanjutkan.',
   failed: 'Giliran gagal atau tidak terdengar jelas. Coba lagi dengan kalimat pendek.',
@@ -28,6 +34,10 @@ const AUTO_STATUS = {
   arming: 'Menyiapkan sesi. Tunggu tanda 🎙.',
   ready: '🎙 Siap. Mulai bicara satu per satu. Stop menutup sesi.',
   listening: '🎙 Satu pembicara sedang direkam. Tunggu sampai Hengs selesai.',
+  waitingMore: '🎙 Aku tunggu lanjutannya. Silakan sambung kalimatmu.',
+  quiet: '🎙 Aku dengerin dulu. Bilang “sekarang jawab” untuk minta tanggapan.',
+  acknowledged: '🎙 Lanjut kalau sudah siap.',
+  repeat: '🎙 Aku sudah siap menjawab. Ceritanya belum ada atau sudah lewat. Ulangi intinya ya.',
   interrupted: 'Jawaban dipotong. 🎙 Beri jeda lalu mulai bicara lagi.',
   failed: 'Giliran gagal atau suara terlalu singkat. 🎙 Beri jeda lalu coba lagi.',
 };
@@ -69,7 +79,8 @@ function render(session) {
       'Maksimal 5 menit, 6 giliran. ' + (auto ? 'Saat siap, aktivitas suara otomatis mengirim maksimal 10 detik audio' : 'Tombol Bicara mengirim maksimal 10 detik suaramu')
         + ' ke Groq untuk transkripsi dan jawaban. Gemini menerima teks jawaban dan arahan nada untuk dibacakan ke seluruh VC.',
       'Data yang sudah dikirim mengikuti kebijakan penyedia dan tidak bisa ditarik lewat Stop.',
-      'Saat Hengs bersuara, pembicara yang tadi bisa menyela dengan bicara lagi. Hanya tanda aktivitas suara Discord yang dipakai. '
+      '“Dengerin dulu” menahan jawaban sampai kamu minta tanggapan. Transkripsi tetap aktif. Potongan cerita ditahan di memori sesi hingga 30 detik untuk disambung.',
+      'Bicara lagi saat Hengs berpikir atau bersuara bisa memotong jawaban. Hanya tanda aktivitas suara Discord yang dipakai. '
         + (auto ? 'Tunggu tanda siap sebelum mulai lagi.' : 'Untuk merekam pertanyaan baru, tekan Bicara lagi.'),
       'Hanya satu orang. Bot lain di VC bisa mendengar jawaban. Preferensi /hengs memory dipakai jika kamu mengizinkan suara. Jangan sebut informasi pribadi. Sesi berhenti saat orang kedua masuk atau kamu menekan Stop.',
       (auto && AUTO_STATUS[session.status]) || STATUS[session.status],
@@ -113,6 +124,7 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
     clearTimeout(s.timer);
     s.connection.off('stateChange', s.stateChange);
     s.controller.abort();
+    s.flow.clear();
     s.history.clear();
     silence(s);
     void refresh(s);
@@ -161,6 +173,7 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
     const s = live = { guild: i.guild, room, connection, ids, consent: new Set(), nonce: randomBytes(12).toString('hex'),
       auto: automatic ? handsFreePolicy : null, opener: i.user.id,
       active: false, closed: false, busy: false, turns: 0, status: 'waiting', history: new Map(),
+      flow: createConversation({ speaker: i.user.id, now }),
       controller: new AbortController(), pending: Promise.resolve() };
     s.stateChange = (_, state) => { if (state.status !== voice.VoiceConnectionStatus.Ready) stop(s); };
     connection.on('stateChange', s.stateChange);
@@ -234,6 +247,12 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
     const turnController = new AbortController();
     const signal = AbortSignal.any([s.controller.signal, turnController.signal, AbortSignal.timeout(65_000)]);
     let interrupted = false;
+    let unwatch;
+    function disarm() {
+      unwatch?.();
+      unwatch = undefined;
+      signal.removeEventListener('abort', disarm);
+    }
     function interrupt() {
       if (signal.aborted || s.interrupt !== interrupt || s.speaker !== id || !s.consent.has(id) || !valid(s)) return false;
       interrupted = true;
@@ -256,28 +275,39 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
       s.interrupt = interrupt;
       s.status = 'thinking';
       void refresh(s);
-      const question = await providers.transcribe(audio, signal);
+      const control = {
+        speakerId: id,
+        onPlaying: disarm,
+        onSpeech() {
+          if (canSpeak(s, id)) interrupt();
+        },
+      };
+      // Yield while waiting on STT, chat or buffered speech. No second subscription.
+      unwatch = watchSpeaker(s.connection.receiver.speaking, control, () => stop(s));
+      signal.addEventListener('abort', disarm, { once: true });
+      const text = await providers.transcribe(audio, signal);
       check();
+      const decision = s.flow.decide(id, text);
+      if (decision.status !== 'answer') {
+        s.status = decision.status;
+        return;
+      }
+      const { question } = decision;
       const history = s.history.get(id) || [];
       const profile = voicePreferences?.(s.guild.id, id);
       const answer = await providers.answer(question, history, signal, profile?.voice === true ? profile : undefined);
       check();
       const body = await providers.stream(answer, signal);
       check();
-      await io.playStream(voice, s.connection, body, signal, check, {
-        speakerId: id,
-        onSpeech() {
-          const member = s.guild.members.cache.get(id);
-          if (member && !member.voice.mute && !member.voice.deaf) interrupt();
-        },
-      });
+      await io.playStream(voice, s.connection, body, signal, check, control);
       check();
-      s.history.set(id, [...history, { role: 'user', content: question }, { role: 'assistant', content: answer.text }].slice(-6));
+      s.history.set(id, [...history, { role: 'user', content: decision.historyText }, { role: 'assistant', content: answer.text }].slice(-6));
       s.status = 'ready';
     } catch {
       if (!s.closed && interrupted) s.status = 'interrupted';
       else if (!s.closed) { s.status = 'failed'; logger('TURN_FAILED'); }
     } finally {
+      disarm();
       s.interrupt = null;
       turnController.abort();
       if (!s.auto) silence(s);
