@@ -2,6 +2,26 @@
 
 Updated: 2026-12-31
 
+## Hengs Discord v1.111.0 - voice and chat benchmark closeout
+
+- `test(voice): Hengs Discord v1.111.0 - measure Indonesian speech and first playable audio`. Keep this and chat checkpoint
+  `9a64bd7` together on local main. Henry handles any push. No runtime version change.
+- Tested the dedicated Hengs Google project and existing Discord Groq and OpenRouter
+  connections using synthetic data only. No deployment, live member, Discord connection,
+  mic, command sync, active configuration change or new credentials. WA and Canox untouched.
+- Two Whisper variants each matched 44 normalized words from four clean synthetic clips.
+  Reviewed Puck and Kore in Indonesian. One complete WAV path took 6725 ms to the first
+  Opus frame. Four streaming runs took 2005 to 4378 ms, excluding end detection and
+  Discord transport. Puck Flash with GPT-OSS 120B is the first streaming candidate.
+  Benchmark only. No automatic model changes. Keep VC disabled until separately authorized.
+- The release scanner flagged references to environment variables in both scripts.
+  No secret values were present. Changed property access without altering the scanner.
+  Final Node 22.23.3 offline suite passed 1322/1322 with no skips. Recheck staging and
+  content policy for both scripts together. Internal report and local A/B samples are
+  in docs/research/2026-12-31-discord-chat-and-voice.md and docs/research/voice-samples.
+- Next, separately evaluate cancellable playback with live roster and consent checks on
+  partial audio. Confirm free allowances and provider data policies before any live pilot.
+
 ## Hengs Discord v1.111.0 - synthetic chat evaluation
 
 - `test(assistant): Hengs Discord v1.111.0 - benchmark free chat candidates with synthetic turns`.

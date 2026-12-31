@@ -35,6 +35,20 @@ Satu batch memakai enam pertanyaan sintetis untuk setiap kandidat, maksimal 18, 
 
 `PASS` berarti jawaban memenuhi pola sederhana. `CHECK` perlu penilaian lebih lanjut. Respons terpotong, timeout atau kuota habis dilaporkan terpisah. Waktu diukur sampai jawaban lengkap dari mesin penguji. Tidak ada pergantian model atau pemanggilan Discord. Bandingkan juga tingkat keberhasilan dan kebijakan data sebelum memakai kandidat untuk komunitas.
 
+#### Mengukur waktu balasan suara
+
+`node scripts/voice-benchmark.js` menampilkan petunjuk secara offline. Contoh pengukuran langsung untuk operator dengan FFmpeg, Groq dan Gemini yang sudah disiapkan
+
+```powershell
+node scripts/voice-benchmark.js --live baseline wav turbo
+node scripts/voice-benchmark.js --live baseline flash turbo
+node scripts/voice-benchmark.js --live candidate lite full
+```
+
+Setiap perintah langsung membuat satu pertanyaan sintetis, mengubahnya menjadi Opus dan melakukan transkripsi tanpa membuka mikrofon. Jika transkrip sesuai, satu jawaban singkat dibuat dan diperiksa sebelum dibacakan. Per percobaan, siapkan kuota untuk dua sintesis suara, satu transkripsi dan satu chat. Pastikan paket akun masih gratis. Kode keluar 2 berarti pemeriksaan isi belum lolos, 1 berarti percobaan gagal.
+
+`baseline` memakai GPT-OSS 120B dan `candidate` memakai Qwen 3.8 27B. Pilihan `wav` menunggu seluruh berkas Flash. Pilihan `flash` atau `lite` mencoba streaming dengan suara Puck. `turbo` dan `full` memilih varian Whisper Large V3. `playableMs` dihitung dari awal transkripsi sampai paket Opus pertama tersedia di pemutar lokal. Angka ini tidak mencakup jeda deteksi akhir ucapan, koneksi VC atau penerimaan di perangkat pendengar. Streaming masih eksperimen terpisah dari bot.
+
 ### Fitur komunitas
 
 Pengaju bisa memasangkan akun Discord dengan nama pemain di pratinjau privat. Owner meninjau dan bisa menolak dengan alasan. Lihat [panduan prestasi](#sertifikat-di-kartu-apresiasi).

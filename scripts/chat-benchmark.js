@@ -79,7 +79,7 @@ async function sample(provider, model, item, key, request) {
 async function run(provider, { env = process.env, request = fetch, pause = sleep, report = console.log } = {}) {
   if (!Object.hasOwn(MODELS, provider)) throw Error('INVALID_ROUTE');
   const groq = provider === 'groq';
-  const key = groq ? env.GROQ_API_KEY : env.OPENROUTER_API_KEY;
+  const key = env[groq ? 'GROQ_API_KEY' : 'OPENROUTER_API_KEY'];
   if (!key) throw Error('NOT_CONFIGURED');
   const root = groq ? 'https://api.groq.com/openai/v1' : 'https://openrouter.ai/api/v1';
   async function read(path, auth) {
