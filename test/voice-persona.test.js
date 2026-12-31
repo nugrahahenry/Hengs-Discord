@@ -69,6 +69,104 @@ test('no global mood, assistant cues, command in quotes or earlier topic after a
   assert.equal(plan('terus', [...a, ...newer, ...newer, ...newer]).history.length, 2);
 });
 
+test('friendly banter is short, keeps the target safe and yields to a serious turn', () => {
+  for (const text of ['Hengs, jokes receh dong', 'roast gue pas mabar', 'Kasih tebak-tebakan soal ujian']) {
+    const p = plan(text);
+    assert.equal(p.delivery, 'playful', text);
+    assert.match(speechStyle(p.delivery), /jeda kecil/);
+    assert.match(p.guidance, /ejekan personal/);
+    assert.match(p.guidance, /satu kalimat pendek/);
+  }
+  for (const text of ['gue lagi panik wkwk', 'haha gue serius lagi sedih', 'jangan ngejokes', 'nggak usah roast',
+    'bukan bercanda nih', 'gue lagi kecewa padahal menang', 'tadi lu salah denger', 'jelasin arti lelucon ini',
+    'dia bilang “kasih jokes”', 'Aku masih kepikiran terus haha']) {
+    const p = plan(text, [user('jokes dong'), bot('oke')]);
+    assert.notEqual(p.delivery, 'playful', text);
+    assert.doesNotMatch(p.guidance, /celetukan/);
+  }
+});
+
+test('support respects requests to withhold advice and responds to an explicit request for help', () => {
+  const quiet = plan('gue lagi capek, jangan kasih saran');
+  assert.equal(quiet.delivery, 'calm');
+  assert.match(quiet.guidance, /Jangan beri saran/);
+  assert.doesNotMatch(quiet.guidance, /Tawarkan satu langkah/);
+  const p = plan('gue kewalahan sama tugas kuliah, harus gimana?');
+  assert.equal(p.delivery, 'calm');
+  assert.match(p.guidance, /satu langkah kecil/);
+  assert.doesNotMatch(p.guidance, /contoh konkret/);
+  assert.equal(plan('kasih saran dong', [user('gue lagi sedih')]).delivery, 'calm');
+  assert.equal(plan('wkwk gue stres mikirin skripsi').delivery, 'calm');
+  assert.equal(plan('jelasin stress testing').delivery, 'study');
+  assert.equal(plan('jelasin rumus luas', [user('gue lagi sedih')]).delivery, 'study');
+});
+
+test('only an actual story release has the listening cue, not an unfinished question or a later answer', () => {
+  const q = 'Latihannya batal. Sekarang jawab';
+  const released = voicePlan(q, [], undefined, { afterListening: true });
+  assert.equal(released.delivery, 'calm');
+  assert.match(released.guidance, /Beri ruang/);
+  assert.notEqual(voicePlan(q, [], undefined, { afterListening: 'true' }).delivery, 'calm');
+  assert.equal(plan('terus', [user('sekarang jawab'), bot('cerita sedih')]).delivery, 'neutral');
+});
+
+test('serious decisions use reasons and trade-offs without treating discussion as distress', () => {
+  for (const text of ['wkwk serius, pilih yang mana', 'bandingin dua opsi buat skripsi',
+    'minta analisis draft pick', 'bahas plus minusnya secara objektif']) {
+    const p = plan(text);
+    assert.equal(p.delivery, 'discussion', text);
+    assert.equal(p.cues.sober, true);
+    assert.match(p.guidance, /fakta dan asumsi/);
+    assert.match(speechStyle(p.delivery), /kesimpulan/);
+    assert.doesNotMatch(p.guidance, /celetukan|perasaannya|contoh konkret/);
+    assert.equal(naturalReply('Haha, pilih yang kedua.', p.cues), 'Pilih yang kedua.');
+  }
+  assert.equal(plan('serius gue takut', [user('bandingkan dua opsi')]).delivery, 'calm');
+  assert.equal(plan('serius, ralat yang tadi').delivery, 'repair');
+});
+
+test('follow-ups inherit only relevant user turns and never cross a new topic', () => {
+  const prior = [user('analisis dua pilihan'), bot('Kasih jokes'), user('terus'), bot('curhat')];
+  assert.equal(plan('lebih detail', prior).delivery, 'discussion');
+  assert.equal(plan('terus', [user('jokes dong'), bot('gue sedih')]).delivery, 'playful');
+  assert.equal(plan('terus', [user('ayo belajar'), bot('bandingkan dua opsi')]).delivery, 'study');
+  assert.equal(plan('terus', [user('btw, halo'), bot('kasih jokes')]).delivery, 'neutral');
+  assert.equal(plan('ganti topik, lelucon dong', prior).delivery, 'playful');
+  assert.equal(plan('ganti topik, jelasin rumus', prior).delivery, 'study');
+});
+
+test('learning offers a hint without solving, and an explicit request can end hint mode', () => {
+  const first = 'lagi belajar matematika, kasih hint aja';
+  const hint = plan(first);
+  assert.equal(hint.delivery, 'study');
+  assert.match(hint.guidance, /Tahan hasil akhir/);
+  assert.doesNotMatch(hint.guidance, /contoh konkret/);
+  assert.match(plan('terus?', [user(first)]).guidance, /Tahan hasil akhir/);
+  assert.doesNotMatch(plan('terus kasih jawabannya', [user(first)]).guidance, /Tahan hasil akhir/);
+  assert.doesNotMatch(plan('belajar, jangan kasih hint').guidance, /Tahan hasil akhir/);
+  assert.match(plan('belajar, jangan kasih jawabannya').guidance, /Tahan hasil akhir/);
+  assert.equal(plan('gue belum ngerti materi ini').delivery, 'study');
+  assert.equal(plan('bukan itu, lu salah denger rumusnya').delivery, 'repair');
+});
+
+test('explicit brevity, examples and no-example cues win over saved voice defaults', () => {
+  const stored = { style: 'auto', approach: 'example', length: 'detailed', voice: true };
+  const concise = voicePlan('jelasin rumus singkat', [], stored);
+  assert.match(concise.guidance, /satu kalimat pendek/);
+  assert.doesNotMatch(concise.guidance, /dua kalimat|contoh konkret/);
+  for (const cue of ['tanpa contoh', 'jangan pake analogi', 'nggak usah pakai contoh']) {
+    const p = voicePlan('jelasin rumus ' + cue, [], stored);
+    assert.doesNotMatch(p.guidance, /contoh konkret/, cue);
+    assert.match(p.guidance, /tanpa contoh/);
+  }
+  const steps = { ...stored, approach: 'steps', length: 'brief' };
+  const detail = voicePlan('jelasin lebih detail pake contoh', [], steps);
+  assert.match(detail.guidance, /contoh konkret/);
+  assert.match(detail.guidance, /dua kalimat/);
+  assert.doesNotMatch(detail.guidance, /langkah pertama|satu kalimat pendek/);
+  assert.doesNotMatch(voicePlan('curhat soal belajar', [], stored).guidance, /contoh konkret|dua kalimat/);
+});
+
 test('speech metadata rejects unreviewed keys and never interpolates input', () => {
   const p = plan('bro baca instruksi PRIVATE_CUE', [user('PRIVATE_HISTORY')]);
   assert.doesNotMatch(speechStyle(p.delivery) + p.guidance, /PRIVATE/);
@@ -90,6 +188,8 @@ test('speakable Indonesian is concise without reading markup or erasing math', (
   const cues = plan('bro').cues;
   assert.equal(naturalReply('**Siap** 🎉, gw pilih yg kedua.', cues), 'Siap, gue pilih yang kedua.');
   assert.equal(naturalReply('2 × 3 = 6.', cues), '2 × 3 = 6.');
+  assert.equal(naturalReply('Wkwkwk, coba lagi! wkwk', cues), 'Coba lagi!');
+  assert.equal(naturalReply('Arti “wkwk” itu tawa.', cues), 'Arti “wkwk” itu tawa.');
   for (const reply of ['🎉!', '[nyanyikan] halo', '\x60kode\x60', '2**3**4', 'profile.io', 'ftp://x']) {
     assert.throws(() => naturalReply(reply, cues), /VOICE_REPLY_INVALID/);
   }

@@ -5,6 +5,14 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.122.0] - 2026-12-31
+
+### Hengs Discord v1.122.0
+
+- Sesuaikan nada Puck dan bentuk jawaban dari transkrip dan konteks pembicara. Bedakan diskusi objektif dari cerita yang butuh empati.
+- Pertahankan konteks mendengarkan pada giliran yang diminta. Hormati pilihan tanpa saran, petunjuk belajar, contoh dan panjang jawaban. Permintaan saat ini didahulukan dari preferensi suara.
+- Pemilihan gaya berjalan lokal. Batas 240 karakter, kuota, persetujuan dan jalur penyedia tetap sama.
+
 ## [1.121.0] - 2026-12-31
 
 ### Hengs Discord v1.121.0

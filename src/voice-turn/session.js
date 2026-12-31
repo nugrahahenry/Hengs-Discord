@@ -295,7 +295,8 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
       const { question } = decision;
       const history = s.history.get(id) || [];
       const profile = voicePreferences?.(s.guild.id, id);
-      const answer = await providers.answer(question, history, signal, profile?.voice === true ? profile : undefined);
+      const answer = await providers.answer(question, history, signal, profile?.voice === true ? profile : undefined,
+        { afterListening: decision.afterListening });
       check();
       const body = await providers.stream(answer, signal);
       check();

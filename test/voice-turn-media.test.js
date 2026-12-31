@@ -240,6 +240,34 @@ test('live speech is Puck Flash PCM with storage disabled and no retry to WAV on
   assert.equal(count, 2);
 });
 
+test('smart voice plans use one chat completion, fixed speech metadata and no extra profile or history disclosure', async () => {
+  for (const [prompt, afterListening, expected, guide, temperature] of [
+    ['kasih jokes receh', false, 'playful', /celetukan/, 0.65],
+    ['Latihan batal, menurut lu gimana', true, 'calm', /Beri ruang/, 0.3],
+    ['lagi belajar, kasih hint aja', false, 'study', /Tahan hasil akhir/, 0.3],
+    ['bandingin pilihan kita', false, 'discussion', /fakta dan asumsi/, 0.3],
+  ]) {
+    const fixture = fake();
+    const provider = createVoiceProviders(fixture);
+    const signal = new AbortController().signal;
+    const response = await provider.answer(prompt + ' PRIVATE_INPUT', [{ role: 'user', content: 'PRIVATE_PRIOR' }],
+      signal, undefined, { afterListening });
+    assert.equal(response.delivery, expected);
+    assert.equal(fixture.calls.length, 1);
+    const [[chat]] = fixture.calls;
+    assert.equal(chat.temperature, temperature);
+    assert.match(chat.messages[0].content, guide);
+    assert.match(chat.messages[0].content, /240 karakter/);
+    assert.doesNotMatch(chat.messages[0].content, /PRIVATE|afterListening/);
+    await provider.speak(response.text, signal, response.delivery);
+    assert.equal(fixture.calls.length, 2);
+    const body = JSON.parse(fixture.calls[1][1].body);
+    assert.equal(body.store, false);
+    assert.equal(body.generation_config.speech_config[0].voice, 'Puck');
+    assert.doesNotMatch(JSON.stringify(body), /PRIVATE|afterListening/);
+  }
+});
+
 test('only voice context goes to Groq and only the final answer goes to speech synthesis', async () => {
   const fixture = fake();
   const { transcribe, answer, speak } = createVoiceProviders(fixture);

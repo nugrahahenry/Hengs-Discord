@@ -114,6 +114,9 @@ test('both solo modes wait, listen and answer exactly once without consulting pr
   for (const handsfree of [false, true]) {
     let reads = 0;
     const r = rig({ handsFreePolicy: fixturePolicy, voicePreferences: () => { reads++; } });
+    const contexts = [];
+    const original = r.providers.answer;
+    r.providers.answer = (...args) => { contexts.push(args[4]); return original(...args); };
     await r.start('a', handsfree ? auto : {});
     await r.click(handsfree ? 'autoagree' : 'agree');
     const say = async text => {
@@ -138,6 +141,7 @@ test('both solo modes wait, listen and answer exactly once without consulting pr
     await say('banyak tugas');
     const last = r.events.filter(e => e.q).at(-1);
     assert.equal(last.q, 'Gue bingung karena banyak tugas');
+    assert.deepEqual(contexts, [{ afterListening: true }, { afterListening: false }]);
     assert.deepEqual(last.history.map(m => m.content), ['Menurut lu gimana?', 'answer']);
     assert.equal(r.events.filter(e => e === 'spent-a').length, 6);
     assert.equal(r.events.filter(e => e === 'play').length, 2);

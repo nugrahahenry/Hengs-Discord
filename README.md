@@ -2,7 +2,7 @@
 
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.121.0** · Natural Conversation Flow untuk sesi suara berdua.
+**Hengs Discord v1.122.0** · Smart Voice Persona untuk bercanda, curhat, belajar dan diskusi serius.
 
 ### Smart Memory untuk anggota
 
@@ -53,7 +53,20 @@ Interupsi memakai tanda aktivitas suara Discord dari pembicara terakhir selama s
 
 Setiap orang punya konteks sendiri sampai tiga pasang tanya jawab di RAM, terpisah dari riwayat chat. Tidak ada rekaman di disk atau transkrip di panel.
 
-Puck menyesuaikan tempo dan pilihan kata untuk tiap pembicara. Coba “gimana cara menang waktu mabar”, “maksud gue pas draft pick” lalu “ganti topik, jelasin rumus luas lingkaran”. Koreksi mempertahankan topik. Pergantian topik yang jelas di awal ucapan memisahkan riwayat yang dipakai untuk menjawab. Saat curhat, Hengs diarahkan untuk mendengarkan dulu. Pilihan gaya mengikuti petunjuk bahasa dari transkrip dan bisa keliru.
+#### Smart Voice Persona
+
+Hengs memilih cara menjawab dari kata-kata pembicara dan konteks sesi. Puck mendapat arahan tempo dan intonasi untuk tiap giliran. Kamu bisa langsung ganti gaya tanpa memilih mode.
+
+| Coba ucapkan | Respons yang dituju |
+| --- | --- |
+| “Hengs, kasih jokes receh soal mabar.” | Satu celetukan ringan tentang situasinya, tanpa menyerang orang. |
+| “Gue kewalahan sama tugas, jangan kasih saran.” | Menanggapi satu detail dengan tenang. Pakai “dengerin dulu” kalau ingin Hengs diam sampai diminta menjawab. |
+| “Gue belajar peluang. Kasih hint aja.” | Satu petunjuk supaya kamu bisa mencoba sendiri. Lanjutkan dengan “terus kasih jawabannya” kalau sudah siap. |
+| “Bandingin dua pilihan ini secara serius.” | Menimbang konsekuensi, menjelaskan alasan dan membedakan fakta dari asumsi. |
+
+“Terus gimana?” bisa mengikuti topik sebelumnya. Awali dengan “ganti topik” untuk memisahkan konteks. “Satu kalimat” atau “tanpa contoh” diutamakan di atas preferensi VC yang tersimpan. Jawaban dibatasi 240 karakter. Jumlah kalimat dan gaya merupakan arahan untuk model, sehingga hasilnya bisa bervariasi.
+
+Pemilihan gaya memakai aturan lokal pada transkrip. Suara asli tidak dianalisis untuk menebak emosi atau identitas. Tidak ada panggilan model tambahan untuk memilih gaya. Transkripsi, jawaban dan suara tetap memakai kuota penyedia.
 
 Gemini menerima teks jawaban beserta arahan nada dari daftar tetap. Jawaban mengalir dari Gemini Flash TTS melalui FFmpeg. Saat sesi berhenti, Hengs membuang sisa audio. Kalimat yang sudah terdengar tidak bisa ditarik. Jika koneksi putus di tengah, Hengs tidak mengulangi permintaan dan tidak menambahkan jawaban terputus ke riwayat.
 

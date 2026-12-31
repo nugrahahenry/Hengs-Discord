@@ -98,11 +98,12 @@ function createConversation({ speaker, now = Date.now }) {
       return { status: 'repeat' };
     } else {
       const question = pending ? pending + ' ' + text : text;
+      const afterListening = listening && Boolean(pending);
       const historyText = listening ? text : question;
       clear();
       listening = false;
       if (question.length > MAX_TEXT) throw Error('VOICE_FLOW_TOO_LONG');
-      return { status: 'answer', question, historyText };
+      return { status: 'answer', question, historyText, afterListening };
     }
     return { status: listening ? 'quiet' : 'waitingMore' };
   }

@@ -2,6 +2,25 @@
 
 Updated: 2026-12-31
 
+## Hengs Discord v1.122.0
+
+- `feat(voice): Hengs Discord v1.122.0 - adapt spoken replies to humor, listening, study and serious discussion`.
+- Local main after 5701927. Henry handles push. No rollout, slash registration, external
+  calls, new dependencies, persistent state, WhatsApp or Canox changes.
+- Solo VC only. The local planner uses the speaker's transcript, relevant user follow-ups
+  within the existing three pairs and confirmed VC preferences. No acoustic profiling.
+  A released story carries a one-turn listening flag. No new history field or durable data.
+- Distinguish playful banter, listening, study and objective discussion. Keep explicit
+  brevity, no examples, no advice, hints and corrections ahead of defaults. Target one
+  or two sentences without truncating speech. Reject responses beyond 240 characters.
+- Same single Groq completion attempt and Puck voice. Only approved style instructions
+  plus answer are sent to speech. Test actual delivery, pauses and Indonesian ASR after
+  a separately approved rollout. Older slash changes still require registration.
+- Node 22 offline suite passed 1,403/1,403 with zero skips. Release scan accepted 485
+  files. Counterexamples cover negation, distress plus laughter, hints and their release,
+  competing voice preferences, role and topic boundaries, one-turn listening, fixed TTS
+  instructions and one completion per answer. No live model or microphone test.
+
 ## Hengs Discord v1.121.0
 
 - `feat(voice): Hengs Discord v1.121.0 - wait for unfinished thoughts and listen on request`.
