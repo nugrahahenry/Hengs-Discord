@@ -47,9 +47,9 @@ function createVoiceProviders({ groq, env = process.env, request = fetch }) {
     return spokenText(result?.text, 600);
   }
 
-  async function answer(question, recent, signal) {
+  async function answer(question, recent, signal, preferences) {
     signal.throwIfAborted();
-    const { history, cues, delivery, guidance } = voicePlan(question, recent);
+    const { history, cues, delivery, guidance } = voicePlan(question, recent, preferences);
     const result = await router.complete({
       temperature: 0.5, max_tokens: 550,
       messages: [{ role: 'system', content: [

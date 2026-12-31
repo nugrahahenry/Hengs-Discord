@@ -64,7 +64,8 @@ const setupCommand = require('./commands/setup');
 const packageMetadata = require('../package.json');
 const personalAssistant = createPersonalAssistant();
 const { createSmartMemory, PREFIX: preferencePrefix } = require('./smart-memory/service');
-const smartMemory = createSmartMemory({ home: process.env.DISCORD_GUILD_ID, agent });
+const smartMemory = createSmartMemory({ home: process.env.DISCORD_GUILD_ID, agent,
+  onVoiceChange: (guild, user) => voiceSessions.reset(guild, user) });
 const { createNewsService } = require('./news/service');
 const { createEsportsService } = require('./esports/service');
 const { createVoiceRooms } = require('./voice-rooms/service');
@@ -520,6 +521,7 @@ const { handsFreePolicy } = require('./voice-turn/hands-free');
 const voiceSessions = createVoiceSessions({
   home: process.env.DISCORD_GUILD_ID, voice: require('@discordjs/voice'), chatQuota: homeChatQuota,
   handsFreePolicy: handsFreePolicy(process.env.HENGS_HANDSFREE_SCOPE ?? 'participants'),
+  voicePreferences: smartMemory.forVoice,
   providers: createVoiceProviders({ groq: agent.groq }),
 });
 client.on(Events.ShardDisconnect, voiceSessions.cancel);

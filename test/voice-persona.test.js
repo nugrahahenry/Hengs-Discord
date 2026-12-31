@@ -19,6 +19,20 @@ test('the current speaker can be casual, polite, studying, celebrating or playin
   }
 });
 
+test('only confirmed VC preferences shape delivery, never raw text or a private profile', () => {
+  const prefs = { style: 'polite', approach: 'steps', length: 'detailed', voice: true, raw: 'PRIVATE' };
+  for (const voice of [false, 'yes', 1, undefined]) {
+    assert.deepEqual(voicePlan('apa itu tabel', [], { ...prefs, voice }), plan('apa itu tabel'));
+  }
+  const active = voicePlan('apa itu tabel', [], prefs);
+  assert.equal(active.delivery, 'polite');
+  assert.match(active.guidance, /langkah pertama/);
+  assert.doesNotMatch(JSON.stringify(active), /PRIVATE|penjelasan rinci/);
+  assert.equal(voicePlan('jawab santai bro', [], prefs).delivery, 'casual');
+  assert.equal(voicePlan('aku panik', [], prefs).delivery, 'calm');
+  assert.doesNotMatch(voicePlan('aku panik', [], prefs).guidance, /langkah pertama/);
+});
+
 test('voice does not celebrate uncertainty, a negative, a goal or a quote', () => {
   for (const text of ['belum menang', 'gimana biar menang', 'menang gak', 'semoga juara',
     'kapan kita menang', 'enggak juara', 'ingin menang', 'dia bilang “juara”', 'menang?']) {

@@ -2,6 +2,26 @@
 
 Updated: 2026-12-31
 
+## Hengs Discord v1.120.0
+
+- `feat(memory): Hengs Discord v1.120.0 - persist member preferences with separate voice consent`.
+- Follows 3d6c984 for single-human voice. Local main only. Henry handles push.
+  No deployment, command registration, live voice or provider call. No WhatsApp or Canox changes.
+- Smart Memory v1 is a separate file under the private personal data root, single writer,
+  created on first confirmed save. No migration of existing files. Rollback ignores v1.
+  Member removal clears that member's preferences. Old backups can contain old grants.
+- Private asks use saved enums. Only the consenting speaker's own settings with explicit
+  voice permission may affect the voice plan. Voice-related changes close the live session.
+  No private history sent to VC. Disk failure suspends the profile in memory only. Retry
+  before restart because previous permissions can remain on disk. Reconcile file conflicts
+  offline before restarting. Do not blindly restore old grants.
+- Node 22 offline suite passed 1,381/1,381 with zero skips. Release scan accepted 482 files.
+  Covered fresh/legacy state, reload, duplicate and invalid records, stale writes, failed
+  revocation, scope isolation, consent races, model payloads and cancellation.
+- Local synthetic Discord receiver check passed with simultaneous bot activity, one turn
+  and zero remaining listeners or subscriptions. Next, separately approve deployment and
+  slash sync for /voice and /hengs. Keep 2-5 person calls out of scope until reviewed.
+
 ## Hengs Discord v1.119.0
 
 - `feat(voice): Hengs Discord v1.119.0 - restrict voice to one human alongside other bots`.

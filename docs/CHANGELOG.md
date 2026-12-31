@@ -5,6 +5,14 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.120.0] - 2026-12-31
+
+### Hengs Discord v1.120.0
+
+- Simpan gaya, panjang, cara menjelaskan dan izin suara per anggota setelah pratinjau privat dan konfirmasi. Data tetap ada setelah restart dan bisa dihapus. Tidak ada riwayat chat atau transkrip di profil.
+- Pemakaian preferensi di VC perlu izin eksplisit melalui `/hengs memory suara:true`. Persetujuan sesi tetap wajib. Perubahan yang menyangkut izin suara menutup sesi aktif pengguna tersebut.
+- Tolak berkas rusak dan konflik penulisan. Jika pencabutan gagal disimpan, hentikan pemakaian profil saat ini dan beri tahu pengguna untuk mencoba lagi.
+
 ## [1.119.0] - 2026-12-31
 
 ### Hengs Discord v1.119.0

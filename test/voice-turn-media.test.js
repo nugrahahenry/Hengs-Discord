@@ -246,6 +246,19 @@ test('one spoken reply binds the correct speaker style without sending their que
   assert.doesNotMatch(JSON.stringify(bodies), /PRIVATE|OLD/);
 });
 
+test('speech provider receives fixed style and answer only, never private preferences or the member key', async () => {
+  const fixture = fake();
+  const provider = createVoiceProviders(fixture);
+  const signal = new AbortController().signal;
+  const answer = await provider.answer('apa itu indeks', [], signal,
+    { style: 'polite', length: 'brief', approach: 'example', voice: true, key: 'PRIVATE_KEY_FIXTURE' });
+  await provider.speak(answer.text, signal, answer.delivery);
+  const [[llm], [, tts]] = fixture.calls;
+  assert.match(llm.messages[0].content, /contoh konkret/);
+  assert.doesNotMatch(JSON.stringify(llm), /PRIVATE_KEY_FIXTURE/);
+  assert.doesNotMatch(tts.body, /PRIVATE_KEY_FIXTURE|contoh konkret|indeks/);
+});
+
 test('a formatted secret, stage direction or expansion over the speech limit never reaches TTS', async () => {
   const fixture = fake();
   const p = createVoiceProviders(fixture);

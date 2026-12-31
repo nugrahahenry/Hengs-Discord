@@ -7,7 +7,7 @@ const { setImmediate: flush } = require('node:timers/promises');
 const { createVoiceSessions, SESSION_MS, CONSENT_MS } = require('../src/voice-turn/session');
 const { handsFreePolicy } = require('../src/voice-turn/hands-free');
 
-function rig({ disabled = false, handsFreePolicy } = {}) {
+function rig({ disabled = false, handsFreePolicy, voicePreferences } = {}) {
   let now = 100;
   const events = [], panels = [], replies = [], logs = [];
   const panel = { id: 'panel', edit: async payload => { panels.push(payload); } };
@@ -48,7 +48,7 @@ function rig({ disabled = false, handsFreePolicy } = {}) {
   };
   const quota = { allows: () => true, spend: id => events.push('spent-' + id) };
   const sessions = createVoiceSessions({ home: 'home', providers: disabled ? null : providers,
-    voice, chatQuota: quota, handsFreePolicy, now: () => now, io, logger: code => logs.push(code) });
+    voice, chatQuota: quota, handsFreePolicy, voicePreferences, now: () => now, io, logger: code => logs.push(code) });
   const start = (id = 'a', props = {}) => sessions.start({ guild, guildId: 'home', user: { id }, ...props });
   const click = (action, id = 'a', props = {}) => sessions.button({
     customId: action === 'talk' ? panels.at(-1).components[0]?.components[0]?.custom_id.replace(/agree$/, 'talk-0') || 'closed'
@@ -178,6 +178,45 @@ test('stop, member change, disconnect and reset during hands-free capture discar
     await flush();
     assert.equal(r.conn.receiver.speaking.listenerCount('start'), 0);
     assert.ok(!r.events.includes('stt'));
+    assert.deepEqual(r.panels.at(-1).components, []);
+  }
+});
+
+test('voice recall uses the consenting speaker only and revocation drops a pending response', async () => {
+  for (const automatic of [false, true]) {
+    const reads = [], args = [];
+    let enabled = false;
+    const r = rig({ handsFreePolicy: fixturePolicy, voicePreferences(guild, id) {
+      reads.push([guild, id]);
+      return { style: 'polite', length: 'brief', approach: 'auto', voice: enabled };
+    } });
+    await r.start('a', automatic ? auto : {});
+    activity(r, 'a');
+    assert.deepEqual(reads, []);
+    await r.click(automatic ? 'autoagree' : 'agree');
+    const start = () => automatic ? activity(r, 'a') : r.click('talk');
+    const gate = Promise.withResolvers();
+    r.providers.answer = async (_, history, signal, profile) => {
+      args.push({ signal, profile });
+      if (enabled) await gate.promise;
+      return { text: 'reply' };
+    };
+    await start();
+    await flush();
+    assert.equal(args[0].profile, undefined);
+    enabled = true;
+    const pending = start();
+    await flush();
+    assert.equal(args[1].profile.style, 'polite');
+    assert.deepEqual(reads, [['home', 'a'], ['home', 'a']]);
+    r.sessions.reset('home', 'b');
+    assert.equal(args[1].signal.aborted, false);
+    r.sessions.reset('home', 'a');
+    assert.equal(args[1].signal.aborted, true);
+    gate.resolve();
+    await pending;
+    await flush();
+    assert.equal(r.events.filter(x => x === 'play').length, 1);
     assert.deepEqual(r.panels.at(-1).components, []);
   }
 });
@@ -371,7 +410,7 @@ test('the original roster is binding during consent, recording, transcription, a
     const gate = Promise.withResolvers();
     const started = Promise.withResolvers();
     const target = Object.hasOwn(r.io, stage) ? r.io : r.providers;
-    target[stage] = (...args) => { started.resolve(args.at(stage === 'playStream' ? 3 : -1)); return gate.promise; };
+    target[stage] = (...args) => { started.resolve(args.find(arg => arg instanceof AbortSignal)); return gate.promise; };
     const attempt = r.click('talk');
     const signal = await started.promise;
     await r.click('talk');

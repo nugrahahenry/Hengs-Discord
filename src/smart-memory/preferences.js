@@ -14,11 +14,13 @@ function validPreferences(p) {
 
 function describe(p) {
   if (!validPreferences(p)) throw Error('PREFERENCE_INVALID');
-  return Object.entries(CHOICES).map(([key, choices]) => choices[p[key]]).join(' · ');
+  const options = Object.entries(CHOICES).map(([key, choices]) => choices[p[key]]);
+  if (typeof p.voice === 'boolean') options.push(p.voice ? 'VC diizinkan' : 'VC tidak diizinkan');
+  return options.join(' · ');
 }
 
 function guidance(p, cues, { voice = false } = {}) {
-  if (!validPreferences(p) || cues.sober) return '';
+  if (!validPreferences(p) || cues.sober || (voice && p.voice !== true)) return '';
   const lines = [];
   if (!cues.style && p.style === 'polite') lines.push('Gunakan bahasa sopan tanpa slang.');
   if (!cues.style && p.style === 'casual') lines.push('Gunakan bahasa santai yang wajar.');

@@ -65,7 +65,7 @@ function buildCommunityHelp({ home = false, manager = false, editor = false, gui
       `Ketik “@Hengs Bot mau upload achievement” di ${achievementChannel(guild)}. Sertifikat opsional. Cek pratinjau dan kirim ke owner.`] : []),
     '', '**Tombol bantuanmu**',
     '• `/hengs reset`: hapus konteks percakapanmu, bukan catatan tersimpan.',
-    ...(home ? ['• `/hengs memory` untuk mengatur preferensi jawaban privat.'] : []),
+    ...(home ? ['• `/hengs memory` untuk mengatur preferensi privat dan izin pemakaian di VC.'] : []),
     '• `/hengs privacy`: lihat penggunaan data. Jangan kirim password atau OTP.',
     '• `/hengs invite`: undang Hengs ke server yang kamu kelola.',
   ];

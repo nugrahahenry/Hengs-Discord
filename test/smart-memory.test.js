@@ -7,6 +7,10 @@ const { describe, guidance, validPreferences } = require('../src/smart-memory/pr
 const { createPreviews, TTL } = require('../src/smart-memory/preview');
 const { MessageFlags } = require('discord.js');
 const { createSmartMemory } = require('../src/smart-memory/service');
+const { createPreferenceStore, FILE } = require('../src/smart-memory/store');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
 const casual = { style: 'casual', length: 'detailed', approach: 'example' };
 const polite = { style: 'polite', length: 'brief', approach: 'direct' };
@@ -75,18 +79,19 @@ test('superseded, cancelled, expired, reset and failed previews cannot be reused
 });
 
 const home = '1'.repeat(18), first = '2'.repeat(18), second = '3'.repeat(18);
-function service(limit = 10) {
+function service(limit = 10, options = {}) {
   const cleared = [];
   const agent = {
     buildConversationKey: (guild, id) => guild + ':' + id,
     preferencesChanged(key) { cleared.push(key); },
-    privatePreferenceHints: key => key === home + ':' + first ? { ...casual, unexpected: 'PRIVATE' } : {},
+    privatePreferenceHints: key => key === home + ':' + first ? { ...casual, voice: true, unexpected: 'PRIVATE' } : {},
   };
-  return { ...createSmartMemory({ home, agent, limit }), cleared };
+  return { ...createSmartMemory({ home, agent, limit, profiles: new Map(), ...options }), cleared };
 }
 
 async function open(s, id, fields = {}, guild = home) {
-  const i = { ...request(id), guildId: guild, options: { getString: key => fields[key] ?? null } };
+  const i = { ...request(id), guildId: guild, options: {
+    getString: key => fields[key] ?? null, getBoolean: key => fields[key] ?? null } };
   await s.command(i);
   assert.equal(i.data.flags, MessageFlags.Ephemeral);
   return i;
@@ -107,22 +112,23 @@ test('private suggestion is opt-in and confirmed, no raw input, no cross-account
   assert.equal(a.followed.flags, MessageFlags.Ephemeral);
   assert.equal(s.get(home, first), undefined);
   await click(s, a);
-  assert.deepEqual(s.get(home, first), casual);
+  assert.deepEqual(s.get(home, first), { ...casual, voice: false });
+  assert.equal(s.forVoice(home, first), undefined);
   assert.deepEqual(a.edited.components, []);
   await click(s, a);
   assert.equal(s.cleared.length, 1);
   const b = await open(s, second, { gaya: 'polite', panjang: 'brief', cara: 'direct' });
   assert.equal(s.get(home, second), undefined);
   await click(s, b);
-  assert.deepEqual(s.get(home, second), polite);
+  assert.deepEqual(s.get(home, second), { ...polite, voice: false });
   assert.equal(s.get(second, first), undefined);
   assert.doesNotMatch((await open(s, second)).data.content, /Santai/);
   const forget = await open(s, first, { aksi: 'forget' });
   await click(s, forget, 1);
-  assert.deepEqual(s.get(home, first), casual);
+  assert.deepEqual(s.get(home, first), { ...casual, voice: false });
   await click(s, await open(s, first, { aksi: 'forget' }));
   assert.equal(s.get(home, first), undefined);
-  assert.deepEqual(s.get(home, second), polite);
+  assert.deepEqual(s.get(home, second), { ...polite, voice: false });
   assert.deepEqual(s.cleared, [home + ':' + first, home + ':' + second, home + ':' + first]);
 });
 
@@ -146,7 +152,7 @@ test('limits never evict another member, edits preserve untouched fields, depart
   await click(s, await open(s, second, { gaya: 'polite' }));
   assert.equal(s.get(home, second), undefined);
   await click(s, await open(s, first, { panjang: 'brief' }));
-  assert.deepEqual(s.get(home, first), { ...casual, length: 'brief' });
+  assert.deepEqual(s.get(home, first), { ...casual, length: 'brief', voice: false });
   const pending = await open(s, first, { gaya: 'polite' });
   s.remove(home, first);
   await click(s, pending);
@@ -154,4 +160,111 @@ test('limits never evict another member, edits preserve untouched fields, depart
   await click(s, await open(s, second, { gaya: 'casual' }));
   assert.equal(s.get(home, second).style, 'casual');
   assert.equal(service().get(home, second), undefined);
+});
+
+function folder(t) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'hengs-prefs-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  return directory;
+}
+
+test('fresh install, upgrade and restart preserve only confirmed per-user settings and explicit VC permission', async t => {
+  const directory = folder(t);
+  const changed = [];
+  const load = () => service(10, { profiles: createPreferenceStore({ directory }),
+    onVoiceChange: (guild, id) => changed.push([guild, id]) });
+  const legacy = path.join(directory, 'personal-memory-state.json');
+  const state = path.join(directory, FILE);
+  const s = load();
+  assert.equal(s.get(home, first), undefined);
+  assert.deepEqual(fs.readdirSync(directory), []);
+  fs.writeFileSync(legacy, '{"version":1}');
+  const old = load();
+  const a = await open(old, first, { aksi: 'suggest' });
+  assert.match(a.data.content, /VC tidak diizinkan/);
+  assert.equal(fs.existsSync(state), false);
+  await click(old, a);
+  await click(old, await open(old, second, { gaya: 'polite' }));
+  const restarted = load();
+  assert.deepEqual(restarted.get(home, first), { ...casual, voice: false });
+  assert.equal(restarted.forVoice(home, first), undefined);
+  const optIn = await open(restarted, first, { suara: true });
+  assert.match(optIn.data.content, /VC diizinkan/);
+  assert.equal(restarted.forVoice(home, first), undefined);
+  await click(restarted, optIn, 0, { user: { id: second } });
+  assert.equal(restarted.forVoice(home, first), undefined);
+  await click(restarted, optIn);
+  const next = load();
+  assert.deepEqual(next.forVoice(home, first), { ...casual, voice: true });
+  assert.equal(next.forVoice(home, second), undefined);
+  assert.equal(next.forVoice(second, first), undefined);
+  const data = fs.readFileSync(state, 'utf8');
+  assert.doesNotMatch(data, /PRIVATE|unexpected|prompt|history|transcript/);
+  assert.equal(JSON.parse(data).version, 1);
+  await click(next, await open(next, first, { suara: false }));
+  assert.equal(load().forVoice(home, first), undefined);
+  assert.deepEqual(changed, [[home, first], [home, first]]);
+  await click(next, await open(next, first, { aksi: 'forget' }));
+  assert.equal(load().get(home, first), undefined);
+  assert.equal(load().get(home, second).style, 'polite');
+  next.remove(home, second);
+  assert.equal(load().get(home, second), undefined);
+  assert.equal(fs.readFileSync(legacy, 'utf8'), '{"version":1}');
+});
+
+test('invalid version, duplicate keys, extra fields and fake consent never load or overwrite the original', async t => {
+  const directory = folder(t);
+  const file = path.join(directory, FILE);
+  const entry = { key: home + ':' + first, updatedAt: 1, ...casual, voice: true };
+  for (const data of ['{', { version: 2, records: [entry] }, { version: 1, records: [entry, entry] },
+    { version: 1, records: [{ ...entry, voice: 'yes' }] }, { version: 1, records: [{ ...entry, raw: 'PRIVATE' }] },
+    { version: 1, records: [{ ...entry, key: '__proto__' }] }, { version: 1, records: [{ ...entry, style: 'injected' }] }]) {
+    const raw = typeof data === 'string' ? data : JSON.stringify(data);
+    fs.writeFileSync(file, raw);
+    const profiles = createPreferenceStore({ directory });
+    const logs = [];
+    const s = service(10, { profiles, log: code => logs.push(code) });
+    assert.equal(s.forVoice(home, first), undefined);
+    assert.match((await open(s, first, { gaya: 'polite' })).data.content, /bermasalah/);
+    assert.throws(() => profiles.set(entry.key, { ...casual, voice: false }), /UNAVAILABLE/);
+    assert.equal(fs.readFileSync(file, 'utf8'), raw);
+    assert.deepEqual(logs, ['READ_FAILED', 'READ_FAILED']);
+  }
+});
+
+test('stale writers cannot restore old consent or clobber a changed file', t => {
+  const directory = folder(t);
+  const key = home + ':' + first;
+  const stale = createPreferenceStore({ directory });
+  stale.set(key, { ...casual, voice: true });
+  const active = createPreferenceStore({ directory });
+  active.set(key, { ...casual, voice: false });
+  assert.throws(() => stale.set(home + ':' + second, { ...polite, voice: false }), /UNAVAILABLE/);
+  assert.throws(() => stale.get(key), /UNAVAILABLE/);
+  const fresh = createPreferenceStore({ directory });
+  assert.equal(fresh.get(key).voice, false);
+  assert.equal(fresh.size, 1);
+  assert.deepEqual(fs.readdirSync(directory), [FILE]);
+});
+
+test('failed atomic revocation reports failure, silences voice and leaves the original file intact for retry', async t => {
+  const directory = folder(t);
+  const io = Object.create(fs);
+  const logs = [], changes = [];
+  const s = service(10, { profiles: createPreferenceStore({ directory, io }), log: code => logs.push(code),
+    onVoiceChange: (_, id) => changes.push(id) });
+  await click(s, await open(s, first, { suara: true }));
+  const old = fs.readFileSync(path.join(directory, FILE));
+  io.renameSync = () => { throw Error('PRIVATE'); };
+  const revoke = await open(s, first, { suara: false });
+  await click(s, revoke);
+  assert.match(revoke.edited.content, /bermasalah.*restart/);
+  assert.deepEqual(logs, ['WRITE_FAILED']);
+  assert.equal(s.forVoice(home, first), undefined);
+  assert.deepEqual(changes, [first, first]);
+  assert.deepEqual(fs.readdirSync(directory), [FILE]);
+  assert.deepEqual(fs.readFileSync(path.join(directory, FILE)), old);
+  delete io.renameSync;
+  await click(s, await open(s, first, { suara: false }));
+  assert.equal(s.get(home, first).voice, false);
 });

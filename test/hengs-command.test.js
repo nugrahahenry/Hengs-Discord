@@ -178,6 +178,9 @@ test('/hengs exposes bounded chat, self-service, privacy, and caller-only reset'
   assert.equal(prompt.required, true);
   assert.ok(prompt.max_length <= 1800);
   assert.deepEqual(json.options[1].options || [], []);
+  const voice = json.options.find(o => o.name === 'memory').options.find(o => o.name === 'suara');
+  assert.equal(voice.type, 5);
+  assert.ok(!voice.required);
 });
 
 test('member memory is home-only and reaches only that caller’s private ask', async () => {

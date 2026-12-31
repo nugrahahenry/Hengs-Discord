@@ -1,6 +1,6 @@
 {
   "name": "discord-bot-henzzz",
-  "version": "1.119.0",
+  "version": "1.120.0",
   "type": "commonjs",
   "scripts": {
     "start": "node src/index.js",

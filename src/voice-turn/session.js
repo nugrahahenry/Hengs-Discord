@@ -71,14 +71,14 @@ function render(session) {
       'Data yang sudah dikirim mengikuti kebijakan penyedia dan tidak bisa ditarik lewat Stop.',
       'Saat Hengs bersuara, pembicara yang tadi bisa menyela dengan bicara lagi. Hanya tanda aktivitas suara Discord yang dipakai. '
         + (auto ? 'Tunggu tanda siap sebelum mulai lagi.' : 'Untuk merekam pertanyaan baru, tekan Bicara lagi.'),
-      'Hanya satu orang. Bot lain di VC bisa mendengar jawaban. Jangan sebut informasi pribadi. Orang kedua masuk atau kamu menekan Stop akan menutup sesi.',
+      'Hanya satu orang. Bot lain di VC bisa mendengar jawaban. Preferensi /hengs memory dipakai jika kamu mengizinkan suara. Jangan sebut informasi pribadi. Sesi berhenti saat orang kedua masuk atau kamu menekan Stop.',
       (auto && AUTO_STATUS[session.status]) || STATUS[session.status],
     ].filter(Boolean).join('\n'),
     components: [{ type: 1, components: buttons }], allowedMentions: NO_PINGS,
   };
 }
 
-function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolicy, now = Date.now, io = media,
+function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolicy, voicePreferences, now = Date.now, io = media,
   logger = code => console.warn('[voice-turn] ' + code) }) {
   const daily = createCoachQuota({ limit: 12, now });
   const openings = createCoachQuota({ limit: 5, now });
@@ -259,7 +259,8 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
       const question = await providers.transcribe(audio, signal);
       check();
       const history = s.history.get(id) || [];
-      const answer = await providers.answer(question, history, signal);
+      const profile = voicePreferences?.(s.guild.id, id);
+      const answer = await providers.answer(question, history, signal, profile?.voice === true ? profile : undefined);
       check();
       const body = await providers.stream(answer, signal);
       check();

@@ -1,6 +1,7 @@
 'use strict';
 
 const { classify, cueText, buildGuidance, polish } = require('../adaptive-persona');
+const { guidance: preferenceGuidance, validPreferences } = require('../smart-memory/preferences');
 
 const NEW_TOPIC = /^(?:oke[ ,]+|eh[ ,]+)?(?:btw|ganti topik|ngomong[- ]ngomong|topik (?:lain|baru)|bahas yang lain)\b/;
 const GAME = /\b(?:mabar|ranked?|push rank|scrim|jungler|jungling|roam|ganking|draft pick|team fight|war|lord|turtle)\b/;
@@ -24,7 +25,7 @@ function speechStyle(key) {
   return 'Gunakan bahasa Indonesia. ' + STYLES[key];
 }
 
-function voicePlan(question, recent) {
+function voicePlan(question, recent, preferences) {
   const text = cueText(question);
   const pairs = recent.slice(-6);
   const boundary = pairs.findLastIndex(m => m.role === 'user' && NEW_TOPIC.test(cueText(m.content)));
@@ -42,6 +43,8 @@ function voicePlan(question, recent) {
     cues.tone = 'neutral';
   }
   cues.sober = ['serious', 'listen', 'repair'].includes(cues.tone);
+  const saved = preferences?.voice === true && validPreferences(preferences) && !cues.sober ? preferences : null;
+  if (saved && !cues.style && saved.style !== 'auto') cues.style = saved.style;
 
   let delivery = 'neutral';
   if (cues.tone === 'repair') delivery = 'repair';
@@ -53,6 +56,7 @@ function voicePlan(question, recent) {
   else if (cues.style === 'casual' || cues.tone === 'banter') delivery = 'casual';
 
   const guide = [buildGuidance({ ...cues, detail: null })];
+  if (saved) guide.push(preferenceGuidance(saved, cues, { voice: true }));
   if (delivery === 'game') guide.push('Mulai dari satu saran praktis bila diminta. Jangan menebak posisi pemain atau keadaan pertandingan.');
   if (delivery === 'study' || (cues.detail === 'expand' && !cues.sober)) guide.push('Pilih satu contoh konkret bila perlu penjelasan. Hindari daftar panjang.');
   if (cues.detail === 'brief') guide.push('Langsung ke inti dalam satu kalimat.');

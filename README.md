@@ -2,7 +2,7 @@
 
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.119.0** · Satu orang bisa ngobrol dengan Hengs sambil bot musik ikut di VC.
+**Hengs Discord v1.120.0** · Preferensi pribadi tersimpan setelah restart dan bisa dipakai saat ngobrol di VC dengan izin terpisah.
 
 ### Smart Memory untuk anggota
 
@@ -10,13 +10,17 @@ Di server utama, jalankan `/hengs memory` untuk melihat preferensimu secara priv
 
 Pilihan **Sarankan dari chat privat** mencari petunjuk bahasa pada enam pasang percakapan privat terbaru yang masih aktif. Permintaan seperti “jelasin pakai contoh” bisa menghasilkan saran **Contoh dulu**. Pemeriksaan dilakukan lokal, tanpa permintaan model tambahan. Kamu bisa memeriksa hasilnya sebelum menekan **Simpan**. Pratinjau berlaku lima menit, satu kali, untuk akun dan kanal yang sama.
 
-Preferensi yang dikonfirmasi berlaku untuk jawaban AI privat `/hengs ask` milikmu. Permintaan terbaru dan kehati-hatian pada topik sensitif tetap diutamakan. Tidak ada pemakaian profil ini di VC, mention publik, coach atau server lain. Profil berisi pilihan tetap di RAM sampai proses dimulai ulang, pengguna keluar atau preferensi dihapus. Kapasitas 1.000 profil dan 500 pratinjau aktif.
+Preferensi yang dikonfirmasi berlaku untuk jawaban AI privat `/hengs ask` milikmu dan tetap tersimpan setelah restart. Permintaan terbaru dan kehati-hatian pada topik sensitif tetap diutamakan. Profil tidak dipakai untuk mention publik, coach atau server lain. Saat Hengs menerima pemberitahuan bahwa kamu keluar dari server, profil dihapus.
+
+Pemakaian di VC awalnya mati. Jika ingin memakai pilihanmu saat ngobrol, jalankan `/hengs memory suara:true`, periksa pratinjau lalu tekan **Simpan**. Cabut lewat `/hengs memory suara:false` dan **Simpan**. Mengubah profil dengan izin suara aktif atau mengubah izin tersebut menutup sesi suara yang sedang berjalan. Kamu tetap perlu menyetujui setiap sesi baru. Isi chat privat tidak dibawa ke VC. Bot lain yang hadir bisa mendengar jawaban.
 
 **Hapus** meminta konfirmasi. Menyimpan atau menghapus preferensi mengosongkan riwayat tanya jawab privat yang lama. `/hengs reset` menghapus konteks dan membatalkan pratinjau, dengan preferensi yang dikonfirmasi tetap berlaku. Ingatan owner, catatan dan pengingat dikelola terpisah.
 
+Untuk operator, gunakan satu proses penulis dan direktori privat `PERSONAL_DATA_DIR` yang bertahan di luar rilis. `smart-memory-v1.json` dibuat setelah penyimpanan pertama. Berkas ini memuat identitas server dan anggota, waktu perubahan, tiga pilihan jawaban dan izin suara. Tidak memuat chat, audio atau transkrip. Batasnya 1.000 profil dan 500 pratinjau aktif di RAM. Jika penyimpanan gagal, izin lama dapat kembali setelah restart. Periksa penyimpanan dan konfirmasi ulang pencabutan sebelum memakai VC. Salinan cadangan lama bisa tetap berisi preferensi lama.
+
 ### Hands-Free Voice
 
-Mode manual tetap bawaan. Opsi `/voice ngobrol handsfree:true` memerlukan pengaktifan operator terpisah dan persetujuan baru dari seluruh peserta di chat VC. Jika tersedia, baca cakupan pada panel lalu tekan **Setuju Hands-Free**. Siapa pun bisa menolak atau menekan **Stop**. Pindah, putus koneksi, anggota masuk atau keluar, panel dihapus, maupun reset peserta menutup sesi.
+Mode manual tetap bawaan. Setelah `/voice join`, jalankan `/voice ngobrol handsfree:true` saat kamu satu-satunya orang di VC. Baca cakupan pada panel di chat VC lalu tekan **Setuju Hands-Free** untuk sesi ini. Tekan **Stop** kapan saja. Pindah, putus koneksi, orang kedua masuk, panel dihapus atau reset akan menutup sesi.
 
 Setelah tanda 🎙 muncul, bicara bergiliran. **Tanpa kata pemicu, obrolan biasa bisa ikut dikirim.** Aliran pertama yang memenuhi izin diproses hingga 10 detik. Jeda satu detik mengakhiri giliran. Ucapan bersamaan, saat pemrosesan dan saat pemutaran tidak masuk antrean. Setelah menyela, berhenti sejenak lalu mulai bicara lagi setelah panel siap. Batas enam upaya atau lima menit tetap berlaku. Bunyi terlalu singkat dibuang sebelum transkripsi tetapi tetap memakan satu upaya.
 
