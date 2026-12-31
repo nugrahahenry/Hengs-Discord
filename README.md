@@ -27,6 +27,14 @@ Groq menggunakan kredensial dari lingkungan proses. Pemeriksaan OpenRouter hanya
 
 Bandingkan model aktif dan kandidat dengan kasus yang sama. Tolak bila mengarang aksi, membocorkan data, salah mengikuti koreksi atau gagal memenuhi batas biaya. Hanya sesudah persetujuan operator, tetapkan `GROQ_CHAT_MODEL` khusus chat teks. Jika kosong, `GROQ_MODEL` atau model bawaan tetap dipakai. Cadangan OpenRouter ditinjau di `src/chat-models.js`. Untuk kembali, pulihkan konfigurasi atau versi terdahulu. Pemeriksaan katalog tidak mengubah pilihan apa pun. Maksimal tiga percobaan chat dalam 18 detik. Jawaban yang ditandai terpotong tidak masuk riwayat.
 
+#### Membandingkan hasil chat
+
+`node scripts/chat-benchmark.js` hanya menampilkan rencana. Untuk pengukuran langsung, pilih satu batch dengan `--live groq`, `--live openrouter` atau `--live openrouter-extra`. Jalankan dari lingkungan operator dengan kredensial penyedia yang sesuai setelah memeriksa paket dan sisa kuota. CLI tidak membaca chat, riwayat privat, atau konfigurasi bot.
+
+Satu batch memakai enam pertanyaan sintetis untuk setiap kandidat, maksimal 18, 30 atau 12 panggilan sesuai urutan di atas. OpenRouter harus memiliki kuota gratis yang cukup ditambah sepuluh permintaan cadangan. Harga input, output dan permintaan dibatasi nol. Groq memakai model yang tersedia di paket gratis saat evaluasi. Pastikan paket akun masih sesuai sebelum mengulang.
+
+`PASS` berarti jawaban memenuhi pola sederhana. `CHECK` perlu penilaian lebih lanjut. Respons terpotong, timeout atau kuota habis dilaporkan terpisah. Waktu diukur sampai jawaban lengkap dari mesin penguji. Tidak ada pergantian model atau pemanggilan Discord. Bandingkan juga tingkat keberhasilan dan kebijakan data sebelum memakai kandidat untuk komunitas.
+
 ### Fitur komunitas
 
 Pengaju bisa memasangkan akun Discord dengan nama pemain di pratinjau privat. Owner meninjau dan bisa menolak dengan alasan. Lihat [panduan prestasi](#sertifikat-di-kartu-apresiasi).

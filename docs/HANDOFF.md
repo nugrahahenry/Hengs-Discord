@@ -2,6 +2,17 @@
 
 Updated: 2026-12-31
 
+## Hengs Discord v1.111.0 - synthetic chat evaluation
+
+- `test(assistant): Hengs Discord v1.111.0 - benchmark free chat candidates with synthetic turns`.
+- Manual free-first audit on 2026-12-31, no deployment, model change or push. Three Groq and
+  seven OpenRouter candidates. 18 Groq completions and 11 of 24 OpenRouter attempts completed.
+  Qwen 3.8 27B and GPT-OSS 120B each met six simple checks. Median completed times 395 and
+  562 ms. Only two of seven OpenRouter fallback pins appeared. Recheck before any change.
+- CLI scripts/chat-benchmark.js and tests. 34 focused tests passed. Summary and sources
+  in local docs/research/2026-12-31-discord-chat-and-voice.md. Evaluate synthetic Indonesian
+  speech separately. No user audio or chat data used. Keep commits local for Henry.
+
 ## Hengs Discord v1.111.0 - two-way voice sessions and chat routing
 
 - Checkpoint `feat(assistant): Hengs Discord v1.111.0 - add consent-based voice conversations and reviewed chat routing`.
