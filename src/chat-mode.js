@@ -21,7 +21,7 @@ const isDirectOperationRoute = route => Boolean(route?.handled && WAVE_OPERATION
 
 const hasTanyaHengs = guild => [...(guild?.channels?.cache?.values?.() || [])].some(c => c?.type === 0 && named(c.name, 'tanya-hengs'));
 
-// chat: full chat mode. coach: hasil-scrim (and its threads). silent: the gallery. wave: everywhere else gets 👋.
+// Wave is the low-noise default. Two shared surfaces may clarify a direct request locally.
 function chatPlacement(channel) {
   const base = channel?.isThread?.() ? channel.parent : channel;
   const name = base?.name;
@@ -83,6 +83,46 @@ function createIntentClassifier({ complete } = {}) {
 
 const askScrimSlots = () => 'Lawannya siapa, dan hasilnya apa? Kalau kalah, karena apa: early, objective, teamfight, draft atau lainnya. Contoh: "catat scrim lawan RRQ kalah draft". Lampirkan SS kalau ada.';
 
+const privateAsk = '`/hengs ask`';
+
+// Match the whole social turn, never just a greeting at the start of a request.
+const social = new Set(('halo hallo hai hi hey helo hello oi woi pagi siang sore malam malem selamat good morning night ' +
+  'makasih makasi thanks thank you thx tq trims banyak kembali ya iya iyap yoi ok oke okay sip siap ' +
+  'mantap mantab keren bagus nice mantul haha wkwk hehe hengs bot bang kak min bro gan dong deh nih').split(' '));
+
+function isSocial(word) {
+  // Repeated letters are common, but preserve meaningful doubles (e.g. "good").
+  return social.has(word) || social.has(word.replace(/([a-z])\1+/g, '$1')) || /^(?:wk|ha|he){2,}$/.test(word);
+}
+
+// Called after addressing, home placement, voice and operation checks. Return only
+// reviewed public hints. Never echo the input, forward it or reuse an editor's guide.
+function sharedClarification(msg, text, route) {
+  const { channel, guild } = msg;
+  const voice = channel?.type === 2 && channel.guildId === guild?.id;
+  const shared = channel?.type === 0 && named(channel.name, 'bot-commands');
+  if ((!voice && !shared) || msg.author?.bot || msg.mentions?.everyone) return null;
+  if (msg.attachments?.size) return 'Ada lampiran. Kamu mau pakai buat apa? Kalau itu sertifikat juara, bilang mau ajukan achievement.';
+  const plain = text.normalize('NFKC').toLowerCase().replace(/<a?:\w+:\d+>/g, ' ');
+  const words = plain.replace(/\b(?:terima\s*kasih+|sama[ -]sama)\b/g, 'makasih').match(/[\p{L}\p{N}]+/gu) || [];
+  if (!/[?❓❔]/.test(plain) && words.every(isSocial)) return null;
+  if (route?.kind === 'permission') return 'Aku belum bisa menjalankan itu di sini. Coba pakai ' + privateAsk + ' supaya aku bisa jelaskan aksesnya secara privat.';
+  if (route?.kind === 'help' || /\b(?:fitur|bisa apa|bantuannya|cara pakai)\b/.test(plain)) return guideFor('help', guild);
+  if (/\b(?:vc|voice|vois|mic|mute|unmute|hands ?free|ruang suara)\b/.test(plain)) {
+    return 'Aku belum yakin maksudmu soal VC. Mau aku masuk, mulai ngobrol, keluar, atau kamu lagi ada kendala suara?';
+  }
+  if (/\b(?:kirim|upload|share|bagi)\b/.test(plain) && /\b(?:meme|berita)\b/.test(plain)) return guideFor('kirim', guild);
+  if (/\b(?:lapor|report)\b/.test(plain)) return guideFor('lapor', guild);
+  if (/\b(?:tadi|maksud\w*|bukan|gitu|salah|ulang|ralat)\b/.test(plain)) {
+    return 'Bagian mana yang kamu maksud tadi? Sebut topiknya sama apa yang perlu aku ubah ya.';
+  }
+  if (/\b(?:jelasin|jelaskan|belajar|kenapa|gimana|bagaimana|siapa|berapa|kapan)\b/.test(plain)) {
+    return 'Mau bahas pertanyaan itu lebih jauh? Tanya aku di ' + botCommands(guild) + ' atau pakai ' + privateAsk + ' buat jawaban privat.';
+  }
+  return voice ? 'Aku belum nangkep. Kamu mau ngobrol pakai suara di sini atau butuh bantuan lain?'
+    : 'Aku belum nangkep. Kamu mau aku bantu ngapain? Kalau mau tanya sesuatu secara privat, pakai ' + privateAsk + '.';
+}
+
 function channelRef(guild, label) {
   const found = [...(guild?.channels?.cache?.values?.() || [])].filter(c => c?.type === 0 && named(c.name, label));
   return found.length === 1 && /^\d{17,20}$/.test(found[0].id) ? `<#${found[0].id}>` : null;
@@ -135,4 +175,4 @@ async function postChatGuide(channel) {
 }
 
 module.exports = { INTENTS, CLASSIFIER, chatPlacement, isChatChannelName, isDirectOperationRoute, parseIntent, parseRoute, createIntentClassifier,
-  guideFor, askScrimSlots, chatGuide, postChatGuide };
+  guideFor, sharedClarification, askScrimSlots, chatGuide, postChatGuide };

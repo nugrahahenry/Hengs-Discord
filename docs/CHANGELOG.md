@@ -5,6 +5,14 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.125.0] - 2027-01-01
+
+### Hengs Discord v1.125.0
+
+- Ask a local follow-up for unresolved requests in shared bot-commands and voice chats. Leave simple greetings and thanks to the wave reaction. Preserve moderation, gallery silence and existing full chat placement.
+- Explain the current consent or speaking step to participants in the same VC. Short local invitations can offer the existing confirmation buttons without calling a model. A reply to a pending choice can ask for guidance or cancel but never approve it.
+- Keep the same command schema, provider boundaries, expiry and per-participant consent.
+
 ## [1.124.1] - 2027-01-01
 
 ### Hengs Discord v1.124.1

@@ -76,6 +76,40 @@ async function automatic(policy = fixturePolicy) {
   return r;
 }
 
+test('voice guidance is a scoped read-only view, from pending consent to closed', async () => {
+  const r = rig({ handsFreePolicy: fixturePolicy });
+  const explain = (actor = 'a', room = 'vc') => r.sessions.guidance(r.guild, room, actor);
+  assert.equal(explain(), null);
+  r.add('c');
+  await r.start('a', auto);
+  assert.match(explain(), /Setuju Hands-Free/);
+  for (const actor of ['b', 'stranger']) assert.equal(explain(actor), null);
+  assert.equal(explain('a', 'other'), null);
+  assert.equal(r.sessions.guidance({ id: 'elsewhere' }, 'vc', 'a'), null);
+  await r.click('autoagree');
+  assert.match(explain(), /menunggu|nunggu/);
+  assert.match(explain('c'), /Setuju Hands-Free/);
+  assert.deepEqual(r.events, []);
+  await r.click('autoagree', 'c');
+  assert.match(explain(), /🎙/);
+  const before = r.events.slice();
+  r.add('new');
+  assert.equal(explain(), null);
+  assert.deepEqual(r.events, before);
+  r.sessions.cancel();
+  assert.equal(explain(), null);
+});
+
+test('manual guidance respects the actual session deadline without arming capture', async () => {
+  const r = rig();
+  await r.ready();
+  assert.match(r.sessions.guidance(r.guild, 'vc', 'a'), /Bicara/);
+  r.tick(SESSION_MS);
+  assert.equal(r.sessions.guidance(r.guild, 'vc', 'a'), null);
+  assert.deepEqual(r.events, []);
+  r.sessions.cancel();
+});
+
 test('automatic capture needs its own acknowledged unanimous consent, never an old manual click', async () => {
   const off = rig();
   assert.match(await off.start('a', auto), /belum aktif/);

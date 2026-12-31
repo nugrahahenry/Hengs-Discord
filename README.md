@@ -2,9 +2,13 @@
 Setelah `/voice join`, balas pesan Hengs dengan `gw mau ngobrol, coba stop mute` atau jalankan `/voice ngobrol handsfree:true`. Untuk langsung meminta keduanya, tulis `@Hengs Bot sini join vc buat ngobrol`. Buka chat VC dan baca cakupannya. Semua orang perlu menekan **Setuju Hands-Free** sebelum mikrofon dan pendengaran Hengs aktif. Setiap orang bisa menekan **Stop**. Jika ada yang masuk, keluar atau pindah, mulai lagi dengan persetujuan baru.
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.124.1** · Ajakan masuk dari chat VC, termasuk singkatan DC dan permintaan ngobrol dalam satu kalimat.
+**Hengs Discord v1.125.0** · Hengs menanyakan bagian yang belum jelas dan bisa menjelaskan kenapa mic masih mati di chat VC.
 
 ### Panggil Hengs ke VC
+
+Kalau kamu menyapa atau bilang terima kasih, Hengs cukup melambai 👋. Kalau kamu minta bantuan di chat VC atau di `bot-commands` yang dipakai bersama, Hengs bisa tanya balik atau mengarahkanmu ke fitur yang tepat. Untuk percakapan teks lengkap, gunakan `tanya-hengs` atau `/hengs ask` untuk jawaban privat.
+
+Kalau Hengs diam, balas pesannya di chat VC dengan pertanyaan seperti "kok masih mute?". Hengs bisa menjelaskan langkah yang belum selesai, mulai dari persetujuan sampai giliran bicara. Pertanyaan ini tidak membuka mic. Untuk memilih tindakan, tekan tombolnya. Membalas "iya" ke pilihan hanya memberi petunjuk. Balas "gak jadi" untuk menutup pilihanmu.
 
 Di chat VC yang sedang kamu ikuti, kamu juga bisa membalas pesan Hengs dengan `masuk` atau `masuk DC, gue mau ngobrol`. Kata DC dalam ajakan berarti Discord. Kalau Hengs sudah di sana, ajakan ngobrol langsung membuka panel persetujuan. Untuk memutus sambungan, gunakan `keluar VC` atau `/voice leave`.
 
@@ -28,7 +32,7 @@ Untuk operator, gunakan satu proses penulis dan direktori privat `PERSONAL_DATA_
 
 ### Hands-Free Voice
 
-Mode manual tetap bawaan. Setelah `/voice join`, jalankan `/voice ngobrol handsfree:true` saat kamu satu-satunya orang di VC. Baca cakupan pada panel di chat VC lalu tekan **Setuju Hands-Free** untuk sesi ini. Tekan **Stop** kapan saja. Pindah, putus koneksi, orang kedua masuk, panel dihapus atau reset akan menutup sesi.
+Mode manual tetap bawaan. Setelah `/voice join`, jalankan `/voice ngobrol handsfree:true` di VC berisi 1 sampai 5 orang. Semua peserta perlu membaca cakupan pada panel di chat VC lalu menekan **Setuju Hands-Free** untuk sesi ini. Tekan **Stop** kapan saja. Pindah, putus koneksi, perubahan peserta, panel dihapus atau reset akan menutup sesi.
 
 Setelah tanda 🎙 muncul, bicara bergiliran. **Tanpa kata pemicu, obrolan biasa bisa ikut dikirim.** Aliran pertama yang memenuhi izin diproses hingga 10 detik. Hengs menunggu jeda 1 detik pada ucapan lancar, 1,4 detik pada awal yang singkat dan 1,6 detik jika sebelumnya sudah sempat ada jeda. Ucapan saat pemrosesan atau pemutaran bisa memotong jawaban dan tidak masuk antrean. Setelah menyela, ulangi lanjutanmu saat panel siap. Batas enam upaya atau lima menit tetap berlaku. Bunyi terlalu singkat dibuang sebelum transkripsi tetapi tetap memakan satu upaya.
 
@@ -255,10 +259,10 @@ Owner channels (home server, v1.85.0):
 Chat mode (home server, phase 1): mention Hengs in its own `🤖・tanya-hengs` or in `bot-settings` to chat.
 `/admin setup` with the Hengs package creates the channel in the Hengs category (an existing `BOT CENTER` counts),
 with members on the server's own permissions and a pinned guide. `bot-commands` stays shared with other bots: Hengs' slash commands work there, but
-once `tanya-hengs` exists ordinary chat there gets 👋. Explicit achievement requests still open the form. Until then Hengs still chats in `bot-commands`. Keyword rules go first; otherwise a small Groq model (gpt-oss-20b, JSON, only the
+once `tanya-hengs` exists greetings there get 👋 and unresolved requests receive local guidance. Explicit achievement requests still open the form. Until then Hengs still chats in `bot-commands`. Keyword rules go first; otherwise a small Groq model (gpt-oss-20b, JSON, only the
 message text) picks an intent. Feature intents (news, memes, analis, scrim, kirim, lapor, caster, event, help) get
 a fixed guide with channel links and the slash command, never posted feature content, and team data stays in
-`hasil-scrim`. In `hasil-scrim` only the coach answers. Anywhere else a mention gets one 👋 and nothing more.
+`hasil-scrim`. In `hasil-scrim` only the coach answers. Voice chats can answer a direct request or a verified reply. Ordinary social channels keep the wave and galleries stay silent.
 `@everyone`, `@here` and role pings no longer wake Hengs. Each member gets 40 LLM chats per WIB day; the owner is
 exempt. No DM chat.
 

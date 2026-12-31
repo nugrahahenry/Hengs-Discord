@@ -15,7 +15,7 @@ const {
 const fs   = require('node:fs');
 const path = require('node:path');
 const agent = require('./agent');
-const { chatPlacement, isDirectOperationRoute, createIntentClassifier, guideFor, askScrimSlots, postChatGuide } = require('./chat-mode');
+const { chatPlacement, isDirectOperationRoute, sharedClarification, createIntentClassifier, guideFor, askScrimSlots, postChatGuide } = require('./chat-mode');
 const { createChatActions, firstImage, readKirim } = require('./chat-actions');
 const { createCoachQuota } = require('./scrim/coach');
 const state = require('./state');
@@ -553,6 +553,13 @@ client.on(Events.VoiceStateUpdate, (oldState, newState) => {
   voiceRooms.handleVoiceState(oldState, newState).catch(() => console.error('[voice-rooms] VOICE_STATE_FAILED'));
 });
 
+async function sharedReply(msg, text, route, wave = true) {
+  const content = sharedClarification(msg, text, route);
+  if (!content) return wave && msg.react('👋').catch(() => {});
+  return msg.reply({ content, allowedMentions: { parse: [], repliedUser: false } })
+    .catch(() => console.warn('[chat] CLARIFICATION_FAILED'));
+}
+
 // ── AI Chat via mention ──────────────────────────────────────────────────────
 client.on(Events.MessageCreate, async (msg) => {
   if (msg.author.bot) return;
@@ -591,21 +598,25 @@ client.on(Events.MessageCreate, async (msg) => {
   // A reply with notifications off must still point to Hengs in this channel.
   if (messageScope.kind === 'home' && !msg.mentions.repliedUser && msg.reference?.messageId
       && msg.reference.channelId === msg.channel.id && !msg.mentions.users?.has(client.user.id)
-      && msg.channel.messages?.cache?.get(msg.reference.messageId)?.author?.id === client.user.id
-      && await respondToVoice(msg, client.user.id)) return;
+      && msg.channel.messages?.cache?.get(msg.reference.messageId)?.author?.id === client.user.id) {
+    if (await respondToVoice(msg, client.user.id)) return;
+    if (chatPlacement(msg.channel) === 'wave' && msg.content.length <= MAX_PROMPT_LENGTH) {
+      await sharedReply(msg, msg.content.replace(/<@!?\d+>/g, '').trim(), null, false);
+    }
+    return;
+  }
   if (!msg.mentions.has(client.user, { ignoreEveryone: true, ignoreRoles: true })
       && msg.mentions.repliedUser?.id !== client.user.id) return;
-  // Home server: Hengs chats in tanya-hengs (or bot-commands) and bot-settings, coaches in hasil-scrim, and only waves
-  // elsewhere, so #ngobrol stays a place for people. Public servers keep their own channel policy.
+  // Full chat, coaching, gallery and shared-room policies remain distinct.
   const place = messageScope.kind === 'home' ? chatPlacement(msg.channel) : 'chat';
   if (place === 'silent') return;
   if (messageScope.kind === 'home' && await respondToVoice(msg, client.user.id)) return;
 
   // Pull the mention out before channel policy is applied. Explicit operations such as appreciation should answer
-  // even when they were typed in shared bot-commands; ordinary chat there still gets the wave-only behavior.
+  // even when they were typed in shared bot-commands, before the local clarification fallback.
   const text = msg.content.replace(/<@!?\d+>/g, '').trim();
   if (!text) {
-    if (place === 'wave') { await msg.react('👋').catch(() => {}); return; }
+    if (place === 'wave') { await sharedReply(msg, text); return; }
     await msg.reply({ content: 'Ada yang bisa aku bantu? Tulis apa yang mau kamu tanya 😊', allowedMentions: { parse: [] } });
     return;
   }
@@ -620,7 +631,7 @@ client.on(Events.MessageCreate, async (msg) => {
     if (!promptRoute.handled && promptRoute.kind === 'chat'
         && await require('./ops/appreciation-chat').offer(msg, client.user.id)) return;
     if (place === 'wave' && !isDirectOperationRoute(promptRoute)) {
-      await msg.react('👋').catch(() => {});
+      await sharedReply(msg, text, promptRoute);
       return;
     }
   }

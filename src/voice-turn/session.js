@@ -60,6 +60,8 @@ function roster(guild, room, connection, voice) {
   return humans;
 }
 
+const statusText = s => (s.auto && AUTO_STATUS[s.status]) || STATUS[s.status];
+
 function render(session) {
   if (session.closed) return { content: session.closedMessage || EXPIRED, components: [], allowedMentions: NO_PINGS };
   const button = (action, label, style, disabled = false) => ({
@@ -83,7 +85,7 @@ function render(session) {
       'Bicara lagi saat Hengs berpikir atau bersuara bisa memotong jawaban. Hanya tanda aktivitas suara Discord yang dipakai. '
         + (auto ? 'Tunggu tanda siap sebelum mulai lagi.' : 'Untuk merekam pertanyaan baru, tekan Bicara lagi.'),
       '1 sampai 5 orang, bicara bergantian. Jawaban terdengar oleh semua, termasuk bot lain. Riwayat tiap orang terpisah. Preferensi /hengs memory dipakai hanya dengan izin suara. Hindari data pribadi. Peserta berubah atau satu orang menekan Stop, sesi berakhir.',
-      (auto && AUTO_STATUS[session.status]) || STATUS[session.status],
+      statusText(session),
     ].filter(Boolean).join('\n'),
     components: [{ type: 1, components: buttons }], allowedMentions: NO_PINGS,
   };
@@ -140,13 +142,32 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
     s.timer.unref();
   }
 
-  function valid(s) {
-    if (live !== s || s.closed) return false;
+  function matchesSession(s) {
     const current = roster(s.guild, s.room, s.connection, voice);
     const speaker = s.speaker && s.guild.members.cache.get(s.speaker);
-    if (now() < s.started || now() >= s.until || !current || current.size !== s.ids.size
-        || (s.speaker && (!speaker || !s.room.permissionsFor(speaker)?.has(P.Speak)))
-        || [...current].some(id => !s.ids.has(id))) {
+    const time = now();
+    return time >= s.started && time < s.until && current && current.size === s.ids.size
+      && (!s.speaker || (speaker && s.room.permissionsFor(speaker)?.has(P.Speak)))
+      && [...current].every(id => s.ids.has(id));
+  }
+
+  // Only for a participant asking in this session's voice chat. Reading a
+  // status must never arm, refresh, consume or close a session.
+  function guidance(guild, roomId, actor) {
+    const s = live;
+    if (!s?.panel || s.closed || s.guild !== guild || roomId !== s.room.id ||
+        !s.ids.has(actor) || !matchesSession(s)) return null;
+    if (!s.active) {
+      if (s.consent.has(actor)) return 'Aku masih nunggu persetujuan peserta lain. Mic tetap mati sampai semua setuju.';
+      const button = s.auto ? 'Setuju Hands-Free' : 'Saya setuju';
+      return 'Mic masih mati. Baca panel di chat VC ini dan tekan **' + button + '** kalau kamu setuju. Semua peserta perlu setuju dulu.';
+    }
+    return (s.auto ? 'Hands-Free aktif. ' : 'Mode manual aktif. ') + statusText(s);
+  }
+
+  function valid(s) {
+    if (live !== s || s.closed) return false;
+    if (!matchesSession(s)) {
       stop(s);
       return false;
     }
@@ -392,7 +413,7 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
     if (live && resource.guild?.id === home) valid(live);
   }
 
-  return { start, button, voiceState, reset, recheck, removed, cancel: () => stop(live) };
+  return { start, guidance, button, voiceState, reset, recheck, removed, cancel: () => stop(live) };
 }
 
 module.exports = { createVoiceSessions, PREFIX, SESSION_MS, CONSENT_MS };

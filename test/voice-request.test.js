@@ -5,7 +5,7 @@ const { createVoiceResponder, voiceIntent } = require('../src/voice-call');
 const { chatPlacement } = require('../src/chat-mode');
 
 const ambiguous = 'bisa merapat ke voice sebentar buat bahas strategi?';
-function rig({ complete = async () => '{"intent":"join-talk"}', allowed = true } = {}) {
+function rig({ complete = async () => '{"intent":"join-talk"}', allowed = true, guidance } = {}) {
   const room = { id: 'room', type: 2, guildId: 'home', name: 'Lounge', permissionsFor: () => ({ has: () => true }) };
   const me = { id: '123', user: { id: '123', bot: true }, voice: { channelId: null } };
   const author = { id: 'a', bot: false };
@@ -23,6 +23,7 @@ function rig({ complete = async () => '{"intent":"join-talk"}', allowed = true }
     connect(me, action === 'join' ? room.id : null);
     return 'done';
   }, {
+    guidance,
     start({ user }, automatic) {
       assert.equal(user.id, author.id);
       assert.equal(automatic, true);
@@ -113,6 +114,86 @@ test('voice chat without a matching occupied room explains the missing step and 
     assert.deepEqual(r.calls, []);
     assert.deepEqual(r.inputs, []);
   }
+});
+
+test('short invitations in the current VC get local choices even without a room keyword', async () => {
+  for (const [text, variant] of [['eh sini dong', 'reply'], ['gw pengen ngobrol', 'cached'], ['merapat yuk', 'mention']]) {
+    const r = rig();
+    const m = inVoice(r, text, variant);
+    await Promise.all([r.respond(m, r.me.id), r.respond(m, r.me.id)]);
+    assert.equal(r.replies.length, 1, text);
+    assert.deepEqual(r.replies[0].components[0].components.map(b => b.label), ['Masuk VC', 'Masuk & ngobrol', 'Batal']);
+    assert.deepEqual([r.calls, r.spent, r.inputs], [[], [], []]);
+    await r.respond.button(r.button(1, { channelId: r.room.id }));
+    assert.deepEqual(r.calls, ['join', 'consent']);
+  }
+});
+
+test('voice troubleshooting uses current same-room guidance and never opens a second panel', async () => {
+  const r = rig({ guidance: (guild, room, actor) => {
+    assert.equal(guild, r.guild);
+    assert.equal(room, r.room.id);
+    assert.equal(actor, 'a');
+    return 'fixture-panel';
+  } });
+  r.connected();
+  for (const text of ['kok diem aja?', 'lah masih mute', 'kenapa lu ga ngomong sih', 'suaranya kok gak kedengeran?', 'kok cuma melambai?']) {
+    assert.equal(await r.respond(inVoice(r, text), r.me.id), true);
+    assert.equal(r.replies.at(-1).content, 'fixture-panel');
+    assert.equal(r.replies.at(-1).components, undefined);
+  }
+  await r.say('kok masih mute?');
+  assert.doesNotMatch(r.replies.at(-1).content, /fixture/);
+  r.me.voice.serverMute = true;
+  await r.respond(inVoice(r, 'kok masih mute?'), r.me.id);
+  assert.match(r.replies.at(-1).content, /moderator/);
+  assert.deepEqual([r.calls, r.spent, r.inputs], [[], [], []]);
+});
+
+test('an idle VC offers consent and explains mute, missing room and unavailable permissions', async () => {
+  const r = rig();
+  r.connected();
+  await r.respond(inVoice(r, 'kok masih diem?'), r.me.id);
+  assert.match(r.replies[0].content, /setuju/);
+  assert.match(r.button().customId, /:talk$/);
+  r.room.permissionsFor = () => null;
+  await r.respond(inVoice(r, 'kok ga ada suara'), r.me.id);
+  assert.match(r.replies.at(-1).content, /izin/);
+  r.member.voice.channelId = null;
+  await r.respond(inVoice(r, 'kenapa belum masuk vc?'), r.me.id);
+  assert.match(r.replies.at(-1).content, /Masuk.*dulu/);
+  assert.deepEqual([r.inputs, r.calls], [[], []]);
+});
+
+test('only an exact reply can query or cancel a suggestion without clicking, never approve it', async () => {
+  const r = rig();
+  await r.say(ambiguous);
+  const btn = r.button();
+  const answer = (content, id = btn.message.id) => r.say('', {
+    content, reference: { messageId: id, channelId: 'shared' }, mentions: { repliedUser: r.me },
+  });
+  assert.equal(await answer('iya', 'other'), false);
+  assert.equal(await answer('iya dong'), true);
+  assert.match(r.replies.at(-1).content, /tombol/);
+  assert.equal(r.edits.length, 0);
+  await answer('gak jadi');
+  assert.equal(r.edits.length, 1);
+  await r.respond.button(btn);
+  assert.deepEqual(r.calls, []);
+  assert.equal(r.inputs.length, 1);
+});
+
+test('voice hints cannot turn quotes, negation, mixed subjects or missing addressing into controls', async () => {
+  const r = rig();
+  for (const text of ['jangan sini', 'dia bilang merapat yuk', 'contoh ngobrol', 'gw mau ngobrol besok', 'sini kirim file', 'ayo ngobrol https://example.org', 'baca kode ini dong', '“sini dong”',
+    'gak usah ngomong', 'dia bilang kok ga ada suara', 'kok mic masih mute besok', 'contoh kok diem aja']) {
+    await r.respond(inVoice(r, text), r.me.id);
+  }
+  const other = inVoice(r, 'sini dong', 'cached');
+  other.reference.channelId = 'elsewhere';
+  assert.equal(await r.respond(other, r.me.id), false);
+  assert.ok(r.replies.every(p => !p.components));
+  assert.deepEqual([r.calls, r.inputs], [[], []]);
 });
 
 test('both reported word orders, goal before or after destination, and casual fillers work without inference', async () => {

@@ -2,6 +2,13 @@
 
 Updated: 2027-01-01
 
+## Hengs Discord v1.125.0
+
+- `feat(chat): Hengs Discord v1.125.0 - clarify unresolved requests before waving`.
+- Baseline e4deaf8 on main. Code only while Henry tests the live bot. No deployment, live provider call, command sync, WA or Canox changes.
+- Home shared bot-commands and voice chats now distinguish an addressed request from a greeting. A no-ping reply must reference a cached Hengs message in that channel. The VC status helper reads current session data without capturing audio or publishing a roster. Only existing buttons authorize suggestions.
+- Six voice regressions reproduced before implementation. The focused listener, invitation and session suites passed 53/53 with synthetic inputs. Full offline Node 22 suite passed 1,436/1,436, including 12 new tests. Verify the live conversation after a separately requested rollout.
+
 ## Hengs Discord v1.124.1
 
 - `fix(voice): Hengs Discord v1.124.1 - route Discord voice chat invitations before the wave reaction`.

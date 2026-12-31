@@ -8,7 +8,7 @@ const { statKind } = require('./utils/server-stats');
 const { doorType } = require('./voice-rooms/rules');
 const { suggest } = require('./semantic/suggest');
 const { occupants } = require('./voice-turn/roster');
-const { parseVoiceRequest, hasVoiceDestination } = require('./voice-turn/request');
+const { parseVoiceRequest, hasVoiceDestination, localVoiceCue } = require('./voice-turn/request');
 const { createChoices, eligibleText } = require('./voice-turn/choices');
 
 function voiceQuestion(msg, text, address) {
@@ -33,7 +33,7 @@ function voiceQuestion(msg, text, address) {
 }
 
 
-function voiceDecision(msg, botId, allowQuestion = false) {
+function voiceDecision(msg, botId, allowQuestion = false, choices) {
   if (!botId || !msg.guild || msg.author?.bot || msg.mentions?.everyone) return null;
   const here = msg.channel;
   if (!(here?.type === ChannelType.GuildText && ['bot-commands', 'tanya-hengs'].includes(slugOf(here.name)))
@@ -51,10 +51,13 @@ function voiceDecision(msg, botId, allowQuestion = false) {
   const botRoom = msg.guild.members?.me?.voice?.channelId;
   const voiceChat = here.type === ChannelType.GuildVoice;
   const together = Boolean(own && own === botRoom);
+  const followUp = choices?.followUp(msg, text);
+  if (followUp) return followUp;
   const direct = parseVoiceRequest(text, { together, connected: Boolean(botRoom), ownVoiceChat: voiceChat && here.id === own });
+  const cue = choices && (voiceChat || slugOf(here.name) === 'bot-commands') && localVoiceCue(text, voiceChat);
   if (voiceChat && here.id !== own) {
     if (direct === 'leave' && here.id === botRoom) return { action: direct };
-    if (allowQuestion && (direct === 'join' || direct === 'join-talk')) {
+    if (allowQuestion && (direct === 'join' || direct === 'join-talk' || cue)) {
       return { reply: own ? 'Panggil aku di chat VC yang sedang kamu pakai ya.' : 'Masuk ke VC ini dulu, lalu panggil aku lagi ya.' };
     }
     return null;
@@ -63,6 +66,7 @@ function voiceDecision(msg, botId, allowQuestion = false) {
   if (!allowQuestion) return null;
   const classic = hasVoiceDestination(text) && /\b(?:join|masuk|gabung|temenin|temani|keluar|kluar|leave|cabut)\b/.test(text);
   if (classic && /\b(?:jangan|jgn|gausah|batal)\b/.test(text)) return { reply: 'Oke, aku nggak mengubah apa pun di VC.' };
+  if (cue) return { cue };
   const reply = classic ? { reply: 'Mau aku masuk, ngobrol, atau keluar dari VC?' }
     : voiceQuestion(msg, text, mention ? 'mention' : 'reply');
   if (eligibleText(text, together)) {
@@ -90,7 +94,9 @@ function createVoiceResponder(call, sessions, options) {
   const choices = options && createChoices(options, execute);
   async function respond(msg, botId) {
     if (msg.id && Date.now() - handled.get(msg.id) < 300_000) return true;
-    const request = voiceDecision(msg, botId, true);
+    const local = options?.home && msg.guildId === options.home && msg.guild?.id === options.home &&
+      msg.author?.id && msg.author.id === msg.member?.id && msg.channelId === msg.channel?.id ? choices : null;
+    const request = voiceDecision(msg, botId, true, local);
     if (!request || (!request.action && !request.reply && !choices)) return false;
     // Discord snowflakes identify deliveries. Claim before awaiting the VC or reply.
     if (msg.id) {
@@ -98,7 +104,26 @@ function createVoiceResponder(call, sessions, options) {
       handled.set(msg.id, now);
       if (handled.size > 256) handled.delete(handled.keys().next().value);
     }
-    if (msg.guildId === options?.home && msg.author?.id) choices?.cancel(msg.author.id);
+    if (!request.keep && msg.guildId === options?.home && msg.author?.id) choices?.cancel(msg.author.id);
+    if (request.cue) {
+      const me = msg.guild.members?.me?.voice;
+      const room = msg.member.voice?.channelId;
+      if (!room) request.reply = 'Masuk VC dulu ya. Panggil aku dari chat VC itu supaya aku tahu kamu di mana.';
+      else if (msg.channel.type !== ChannelType.GuildVoice) request.reply = 'Cek panel di chat VC kamu. Kalau belum ada, panggil aku di sana dan bilang mau ngobrol.';
+      else if (me?.channelId && me.channelId !== room) request.reply = 'Aku belum ada di VC kamu. Kalau aku masih di ruang lain, minta admin bantu pindahkan dulu.';
+      else if (me?.serverMute || me?.serverDeaf) request.reply = 'Aku dibisukan atau ditulikan oleh server. Minta moderator membukanya dulu.';
+      else {
+        request.reply = sessions?.guidance?.(msg.guild, room, msg.author.id);
+        if (!request.reply) {
+          const explanation = me?.channelId
+            ? 'Aku sudah di VC. Mic masih mati sampai semua setuju. Mau mulai ngobrol?'
+            : 'Aku belum masuk. Mau aku temenin aja atau sekalian ngobrol?';
+          if (await local.offer(msg, null, explanation)) return true;
+          request.reply = occupants(msg.guild, msg.member.voice.channel).error ||
+            'Aku belum bisa buka pilihan di sini. Cek izin VC, kapasitas ruangan, lalu coba lagi ya.';
+        }
+      }
+    }
     if (request.candidate && choices && await choices.offer(msg, request.candidate)) return true;
     if (!request.action && !request.reply) return false;
     const content = request.reply ?? await execute(msg.guild, msg.member, msg.author, request.action);

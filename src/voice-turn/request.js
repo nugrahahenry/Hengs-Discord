@@ -88,4 +88,22 @@ function parseVoiceRequest(text, { together = false, connected = false, ownVoice
   return room && !together && !connected ? 'join-talk' : 'talk';
 }
 
-module.exports = { parseVoiceRequest, hasVoiceDestination };
+// These cues can only prompt a question. A short invitation in the caller's
+// own VC needs neither a channel name nor disclosure to a classifier.
+function localVoiceCue(text, voiceChat) {
+  if (/\b(?:jangan|jgn|gausah|batal\w*|(?:gak?|nggak|tidak) (?:usah|perlu|jadi)|dia|contoh\w*|bilang|misal\w*|besok|nanti)\b|["\x60“”]/.test(text)) return null;
+  const audio = /\b(?:mic|mik|mikrofon|mute|unmute|deaf|suara(?:nya|mu)?|kedeng[ae]ran|kedenger|denger|ngomong|bicara|hands ?free)\b/.test(text);
+  const silence = /\b(?:di[ae]m|melambai|lambai|bisu|senyap|nyaut|respon|responnya|jawab|ngebales)\b/.test(text);
+  const problem = /\b(?:kok|knp|kenapa|gimana|masih|terus|belum|blm|cuma|ga|gak|ngga|nggak|gk|tidak|status|kapan)\b/.test(text);
+  const scoped = voiceChat || hasVoiceDestination(text) || /\b(?:mute|unmute|mic|hands ?free)\b/.test(text);
+  if (scoped && (audio || silence || hasVoiceDestination(text)) && problem &&
+      !/\b(?:video|lagu|musik|teks|rekam\w*|file|catat|event|pengumuman|berita|voice note)\b/.test(text)) return 'status';
+  if (!voiceChat || !/^[a-z ,.?!]+$/.test(text)) return null;
+  const words = text.replace(/[,.?!]+/g, ' ').trim().split(/\s+/);
+  const cues = ['sini', 'merapat', 'nimbrung', 'mampir', 'ikutan', 'ikut', 'temenin', 'ngobrol', 'ngomong', 'bicara', 'unmute'];
+  return words.length <= 12 && words.some(word => cues.includes(word)) &&
+    words.every(word => cues.includes(word) || soft.has(word) || wants.has(word) || word === 'bisa' || word === 'boleh')
+    ? 'invite' : null;
+}
+
+module.exports = { parseVoiceRequest, hasVoiceDestination, localVoiceCue };

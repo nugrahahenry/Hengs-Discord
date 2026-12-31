@@ -63,7 +63,23 @@ function createChoices({ home, complete, quota, now = Date.now }, execute) {
       member?.id === entry.actor && samePlace(guild, member, entry.room, entry.botRoom);
   }
 
-  async function offer(msg, text) {
+  // A short reply is never approval. Only the requester replying directly to
+  // their still-valid panel can get a reminder or dismiss it by text.
+  function followUp(msg, text) {
+    const entry = pending.get(msg.author?.id);
+    if (!entry?.panel?.id || entry.claimed || msg.guildId !== home || msg.channelId !== entry.channel
+        || msg.reference?.channelId !== entry.channel || msg.reference.messageId !== entry.panel.id
+        || !current(entry, msg.guild, msg.member)) return null;
+    if (/^(?:batal(?:in)?|cancel|(?:ga|gak|nggak|tidak) ?jadi)(?: deh)?[!.]*$/.test(text)) {
+      return { reply: 'Oke, pilihannya aku tutup.' };
+    }
+    if (/^(?:ya|iya|iyah|yap|oke|ok|boleh|lanjut|gas|yang (?:itu|tadi)|maksudnya|gimana)(?: (?:dong|deh|aja|tuh))?[?!.]*$/.test(text)) {
+      return { reply: 'Tekan tombol di pesan yang kamu balas tadi ya. Aku tunggu pilihanmu di sana.', keep: true };
+    }
+    return null;
+  }
+
+  async function offer(msg, text, explanation) {
     const actor = msg.author?.id, member = msg.member, guild = msg.guild;
     const room = member?.voice?.channelId, botRoom = guild?.members?.me?.voice?.channelId ?? null;
     if (!home || !actor || !msg.id || !msg.channelId || !member || actor !== member.id || guild?.id !== home ||
@@ -74,7 +90,7 @@ function createChoices({ home, complete, quota, now = Date.now }, execute) {
     entry.timer = setTimeout(() => expire(entry), TTL);
     entry.timer.unref();
     let hint = 'unsure';
-    if (complete && quota?.allows(actor) && inflight < 2) {
+    if (text && complete && quota?.allows(actor) && inflight < 2) {
       inflight++;
       quota.spend(actor);
       try {
@@ -95,7 +111,7 @@ function createChoices({ home, complete, quota, now = Date.now }, execute) {
     buttons.push(button('cancel', 'Batal', 2));
     try {
       entry.panel = await msg.reply({
-        content: (suggested ? actions.get(hint)[1] : botRoom ? 'Aku sudah di VC. Mau ngobrol atau aku keluar?' : 'Mau aku temenin aja atau sekalian ngobrol?') +
+        content: (explanation || (suggested ? actions.get(hint)[1] : botRoom ? 'Aku sudah di VC. Mau ngobrol atau aku keluar?' : 'Mau aku temenin aja atau sekalian ngobrol?')) +
           ' Pilih sebelum <t:' + Math.floor(entry.until / 1000) + ':R>.',
         components: [{ type: 1, components: buttons }], allowedMentions: NO_PINGS,
       });
@@ -132,7 +148,7 @@ function createChoices({ home, complete, quota, now = Date.now }, execute) {
   function cancel(actor) {
     if (pending.has(actor)) expire(pending.get(actor));
   }
-  return { offer, button, voiceState, cancel };
+  return { offer, button, voiceState, cancel, followUp };
 }
 
 module.exports = { createChoices, eligibleText, PREFIX };
