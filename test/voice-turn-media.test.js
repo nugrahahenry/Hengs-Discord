@@ -264,6 +264,17 @@ test('Puck throttling returns a fixed limit code without retrying or exposing th
   assert.equal(calls, 1);
 });
 
+test('429 respects a bounded Retry-After hint and discards invalid hints and provider details', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2027, 0, 1) });
+  for (const [header, delay] of [['92', 92000], [new Date(Date.now() + 90000).toUTCString(), 90000],
+    ['0', 60000], ['private', 60000], ['-1', 60000], ['99999999999', 60000]]) {
+    const p = createVoiceProviders({ ...fake(), request: async () =>
+      new Response('sensitive', { status: 429, headers: { 'Retry-After': header } }) });
+    await assert.rejects(p.stream({ text: 'tes' }, new AbortController().signal), err =>
+      err.message === 'VOICE_TTS_LIMIT' && err.retryAfterMs === delay && !JSON.stringify(err).includes('sensitive'));
+  }
+});
+
 test('smart voice plans use one chat completion, fixed speech metadata and no extra profile or history disclosure', async () => {
   for (const [prompt, afterListening, expected, guide, temperature] of [
     ['kasih jokes receh', false, 'playful', /celetukan/, 0.65],

@@ -2,9 +2,19 @@
 
 Updated: 2027-01-01
 
+## Hengs Discord v1.131.0
+
+- `feat(voice): Hengs Discord v1.131.0 - wait for an empty room and back off on speech limits`. Source checkpoint. No deployment or external provider tests. The live release remains v1.130.0.
+- At 04:57:07 WIB, live TURN_TTS_LIMIT_FAILED confirmed Gemini throttling after successful transcription and answer generation. Discord reported Hengs still joined, self-muted and self-deaf, no server mute. The old UI did not retain a retry deadline.
+- A voice session still ends at five minutes, six turns, Stop, roster changes or safety boundaries. The connection may stay silent. Leave after 15 uninterrupted minutes without humans in ordinary VCs. Keep kick, explicit leave and transport disconnect immediate. Temporary room deletion policy unchanged.
+- No new state, credential, permission or slash schema. Retry-After is bounded in RAM with a one-minute local fallback. New session attempts during backoff do not spend quota. Do not automatically retry audio or send a public transcript.
+- Node 22 offline suite passed 1,497/1,497. Tests cover occupied silence, human return at the deadline, a stale or replaced connection, unknown members, manual leave, gateway reasons, cooldown and fresh consent. At the later 05:06 and 05:08 WIB checks the bot was no longer in voice. No second failure or process restart was logged. The prior release cannot identify that exit. After an authorized rollout, use LEFT_* and SILENCE_FAILED to distinguish transport, user request, removal, safety and empty-room exits. A 4014 alone does not establish who disconnected the bot.
+
 ## Hengs Discord v1.130.0
 
-- `feat(voice): Hengs Discord v1.130.0 - add opt-in solo hands-free and pinpoint failed turns`. Source checkpoint only. No deployment, slash schema change, new provider or persistent data.
+- Accepted at b7e1bea192c6683aab13f3e2717b8d8225bcd66a on 2027-01-01 WIB. Two advancing heartbeats, one consumer, zero restarts, no slash drift. The synthetic VC path passed with a previously generated question after an initial Gemini 429. Local QA 1,489 passed. Server 1,484 passed with five checkout-only skips. Previous v1.129.0 available.
+
+- `feat(voice): Hengs Discord v1.130.0 - add opt-in solo hands-free and pinpoint failed turns`. No slash schema change, new provider or persistent data.
 - From /voice ngobrol, first choose Cuma aku. Setuju keeps the manual button. Setuju Hands-Free is separate consent for the opener's mic only, without a wake word. The caller's mic can pick up nearby voices. Playback is audible to all. Everyone can veto. A human roster change closes the session. Group consent stays unanimous.
 - Live v1.129.0 logged two generic TURN_FAILED events around the reported test. One healthy consumer, no automatic restarts, self-muted and self-deaf between manual turns, no server mute. Old logs cannot locate the stage. Offline synthetic playback through FFmpeg and the real Discord player delivered 21 non-silence packets to a simulated connection on both hosts. This does not test real Discord audio.
 - Node 22 passed 1,489/1,489 offline. A local synthetic loop captured and decoded 21 packets and played 21 with mock providers. Checks covered stale consent, disabled auto, acknowledgment races, peer overlap, interruption, Stop, roster change, silent mic, short audio and rate limiting. No user audio was accessed. After an authorized rollout, check the fixed TURN_*_FAILED stage if the live test still fails. Use a separate approved synthetic provider probe to isolate upstream availability.

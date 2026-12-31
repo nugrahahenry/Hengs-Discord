@@ -174,11 +174,59 @@ function createVoiceResponder(call, sessions, options) {
   return Object.assign(respond, { button: choices?.button, voiceState: choices?.voiceState, reset, suggestBurst });
 }
 
-function createVoiceCalls(voice, store) {
+const EMPTY_VC_MS = 15 * 60_000;
+
+function createVoiceCalls(voice, store, logger = code => console.warn('[voice] ' + code)) {
   const busy = new Set();
   const status = voice.VoiceConnectionStatus;
+  const emptyTimers = new WeakMap();
+  function cancelEmpty(connection) {
+    const pending = emptyTimers.get(connection);
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    emptyTimers.delete(connection);
+  }
   function close(connection) {
+    cancelEmpty(connection);
     if (connection && connection.state.status !== status.Destroyed) connection.destroy();
+  }
+
+  function disconnectCode(state) {
+    const reasons = voice.VoiceConnectionDisconnectReason;
+    if (state?.closeCode === 4014) return 'LEFT_WS_4014';
+    if (reasons && state?.reason != null) {
+      if (state.reason === reasons.AdapterUnavailable) return 'LEFT_ADAPTER_UNAVAILABLE';
+      if (state.reason === reasons.EndpointRemoved) return 'LEFT_ENDPOINT_REMOVED';
+      if (state.reason === reasons.Manual) return 'LEFT_LOCAL_DISCONNECT';
+    }
+    return 'LEFT_DISCONNECTED';
+  }
+
+  function empty(guild, connection, channelId) {
+    if (!channelId || voice.getVoiceConnection(guild.id) !== connection
+        || connection.state.status !== status.Ready || connection.joinConfig.channelId !== channelId
+        || guild.members.me?.voice?.channelId !== channelId) return false;
+    const people = occupants(guild, { id: channelId, guildId: guild.id });
+    return !people.error && people.bots.has(guild.members.me.id) && people.humans.size === 0;
+  }
+
+  // Count people, including muted members, never speaking activity or time since a command.
+  function checkEmpty(guild, connection) {
+    const channelId = connection.joinConfig.channelId;
+    if (!empty(guild, connection, channelId)) return cancelEmpty(connection);
+    if (emptyTimers.get(connection)?.channelId === channelId) return;
+    cancelEmpty(connection);
+    const timer = setTimeout(() => {
+      if (emptyTimers.get(connection)?.timer !== timer) return;
+      emptyTimers.delete(connection);
+      try {
+        if (!empty(guild, connection, channelId)) return;
+        close(connection);
+        logger('LEFT_EMPTY');
+      } catch { logger('EMPTY_LEAVE_FAILED'); }
+    }, EMPTY_VC_MS);
+    timer.unref();
+    emptyTimers.set(connection, { channelId, timer });
   }
   function dropOrphan(guild) {
     // Only the bot's own gateway voice state. Never move another member.
@@ -195,14 +243,26 @@ function createVoiceCalls(voice, store) {
   }
   function voiceState(oldState, state) {
     const { guild } = state;
-    if (!state.id || state.id !== guild.members.me?.id || oldState.channelId === state.channelId) return;
+    if (!state.id || oldState.channelId === state.channelId) return;
     const current = voice.getVoiceConnection(guild.id);
+    if (state.id !== guild.members.me?.id) {
+      if (current && [oldState.channelId, state.channelId].includes(current.joinConfig.channelId)) {
+        checkEmpty(guild, current);
+      }
+      return;
+    }
     if (!state.channelId) {
-      if (current && oldState.channelId === current.joinConfig.channelId) close(current);
+      if (current && oldState.channelId === current.joinConfig.channelId) {
+        close(current);
+        logger('LEFT_REMOVED');
+      }
       forget(guild);
     } else if (!current) {
       // A late server update must not revive a kicked or cancelled connection.
       dropOrphan(guild);
+    } else {
+      cancelEmpty(current);
+      checkEmpty(guild, current);
     }
   }
   async function call({ guild, member, action, target, onSilentJoin }) {
@@ -228,6 +288,7 @@ function createVoiceCalls(voice, store) {
           if (n === 9 && current && present() === roomId && !voice.getVoiceConnection(guild.id)) dropOrphan(guild);
         }
         if (present() || voice.getVoiceConnection(guild.id)) return 'Discord belum mengonfirmasi aku keluar. Cek daftar VC atau pilih Disconnect.';
+        logger('LEFT_REQUEST');
         return '👋 Aku keluar dulu. Panggil lagi kalau butuh teman!';
       } catch {
         console.warn('[voice] LEAVE_FAILED');
@@ -260,9 +321,19 @@ function createVoiceCalls(voice, store) {
       connection = voice.joinVoiceChannel({ channelId: channel.id, guildId: guild.id,
         adapterCreator: guild.voiceAdapterCreator, selfDeaf: true, selfMute: true });
       connection.on('error', () => console.warn('[voice] CONNECTION_ERROR'));
-      connection.once(status.Disconnected, () => {
+      connection.once(status.Destroyed, () => cancelEmpty(connection));
+      // The library emits stateChange before disconnected. The session may
+      // destroy an unsafe connection in between, so capture the reason first.
+      let recorded = false;
+      connection.on('stateChange', (_, state) => {
+        if (state.status !== status.Disconnected || recorded || voice.getVoiceConnection(guild.id) !== connection) return;
+        recorded = true;
+        logger(disconnectCode(state));
+      });
+      connection.once(status.Disconnected, (_, state) => {
         if (voice.getVoiceConnection(guild.id) !== connection) return;
         close(connection);
+        if (!recorded) logger(disconnectCode(state));
         forget(guild);
       });
       await voice.entersState(connection, status.Ready, 15_000);
@@ -276,6 +347,7 @@ function createVoiceCalls(voice, store) {
         close(connection);
         return 'Kamu sudah pindah VC. Panggil lagi dari ruang yang baru ya.';
       }
+      checkEmpty(guild, connection);
       onSilentJoin?.(channel.id);
       return '🎧 Udah masuk. ' + silentHint;
     } catch {

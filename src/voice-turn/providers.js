@@ -8,6 +8,19 @@ const { TTS_MODELS } = require('../caster/personas');
 
 function reject() { throw new Error('VOICE_PROVIDER_FAILED'); }
 
+// Store only a bounded wait. The response body and raw headers stay out of logs and panels.
+function speechLimit(header) {
+  const raw = String(header || '').trim();
+  let delay;
+  if (/^\d{1,6}$/.test(raw)) delay = Number(raw) * 1000;
+  else if (/^[A-Za-z]{3}, \d{2} [A-Za-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT$/.test(raw)) {
+    delay = Date.parse(raw) - Date.now();
+  }
+  return Object.assign(Error('VOICE_TTS_LIMIT'), {
+    retryAfterMs: delay > 0 ? Math.min(delay, 86_400_000) : 60_000,
+  });
+}
+
 function spokenText(value, limit) {
   if (typeof value !== 'string') reject();
   const text = value.normalize('NFKC').trim();
@@ -83,8 +96,13 @@ function createVoiceProviders({ groq, env = process.env, request = fetch }) {
     signal.throwIfAborted();
     if (!streaming) return wavResponse(response);
     if (!response.ok || !response.body || !/^text\/event-stream(?:;|$)/i.test(response.headers.get('content-type') || '')) {
+      if (response.status === 429) {
+        const limit = speechLimit(response.headers.get('retry-after'));
+        // A failed stream cancellation must not mask the provider's 429.
+        try { await response.body?.cancel(); } catch { throw limit; }
+        throw limit;
+      }
       await response.body?.cancel();
-      if (response.status === 429) throw Error('VOICE_TTS_LIMIT');
       reject();
     }
     return response.body;

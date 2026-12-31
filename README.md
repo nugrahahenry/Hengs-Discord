@@ -1,7 +1,7 @@
 # 🤖 Hengs Discord Bot — Henzzz
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.130.0** · Cuma aku dan mode grup bisa dipakai manual atau Hands-Free.
+**Hengs Discord v1.131.0** · Hengs menunggu 15 menit setelah orang terakhir keluar dari VC biasa.
 
 ### Ngobrol saat VC ramai
 
@@ -12,7 +12,11 @@
 
 Peserta lain bisa membuka **Detail** secara privat dan menekan **Stop**. Mic Discord mereka tidak membuka giliran atau menyela jawaban. Beralih ke **Cuma aku** membatalkan persetujuan sebelumnya dan tetap memakai tenggat awal dua menit. Untuk mengganti mode setelah aktif, tutup sesi lalu mulai lagi. Batas sesi lima menit atau enam giliran.
 
-Jika Hengs diam, baca status di panel. Setelah giliran manual, Hengs mematikan lagi mic dan pendengarannya. Kalau belum ada audio masuk, periksa input dan mute di Discord. Jika pemutaran gagal, periksa koneksi dan izin Speak. Panel juga membedakan kegagalan transkripsi, jawaban dan pembuatan suara. Batas permintaan suara menutup sesi tanpa mencoba ulang.
+Jika Hengs diam, baca status di panel. Setelah giliran manual, Hengs mematikan lagi mic dan pendengarannya. Kalau belum ada audio masuk, periksa input dan mute di Discord. Jika pemutaran gagal, periksa koneksi dan izin Speak. Panel juga membedakan kegagalan transkripsi, jawaban dan pembuatan suara.
+
+**Sesi selesai, Hengs masih di VC.** Setelah 5 menit, 6 giliran atau Stop, sesi suara ditutup. Gunakan `/voice ngobrol` untuk memulai sesi baru. Di VC biasa, selama ada orang meskipun sedang mute, Hengs tidak keluar karena sepi. Setelah 15 menit tanpa manusia, Hengs keluar. Bot musik tidak dihitung. Begitu ada orang kembali, hitungan dibatalkan. Ruang sementara tetap mengikuti aturan penghapusan ruang. Perintah keluar, kick, koneksi putus dan kegagalan menutup audio dengan aman tetap bisa mengakhiri koneksi.
+
+**Gemini membatasi suara.** Sesi ditutup dan panel menampilkan waktu untuk mencoba lagi. Hengs mengikuti header Retry-After yang valid hingga 24 jam. Jika tidak tersedia, Hengs memberi jeda lokal satu menit. Ketersediaan layanan setelah jeda bergantung pada penyedia. Tidak ada pengiriman ulang otomatis atau penyalinan jawaban ke chat. Setelah jeda, mulai lagi dengan `/voice ngobrol` dan berikan persetujuan baru.
 
 ### Satu pertanyaan dalam beberapa pesan
 

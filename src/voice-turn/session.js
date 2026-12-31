@@ -155,6 +155,12 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
   const daily = createCoachQuota({ limit: 12, now });
   const openings = createCoachQuota({ limit: 5, now });
   let live;
+  let speechPausedUntil = 0;
+
+  function pauseNotice() {
+    return 'Gemini sedang membatasi suara. Sesi ditutup. Coba lagi <t:' +
+      Math.ceil(speechPausedUntil / 1000) + ':R> dengan /voice ngobrol. Tidak ada percobaan otomatis.';
+  }
 
   function refresh(s) {
     if (!s.panel) return Promise.resolve();
@@ -174,7 +180,8 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
       if (s.guild.members.me?.voice?.channelId === s.room.id && connection.joinConfig.channelId === s.room.id
           && connection.state.status === voice.VoiceConnectionStatus.Ready
           && connection.rejoin({ channelId: s.room.id, selfMute: true, selfDeaf: true })) return;
-    } catch { logger('SILENCE_FAILED'); }
+    } catch { /* Fall through to a fail-closed disconnect. */ }
+    logger('SILENCE_FAILED');
     connection.destroy();
   }
 
@@ -197,7 +204,9 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
     clearTimeout(s.timer);
     s.started = now();
     s.until = s.started + ms;
-    s.timer = setTimeout(() => stop(s), ms);
+    s.timer = setTimeout(() => stop(s, s.active
+      ? 'Batas 5 menit tercapai. Sesi suara ditutup. Mulai lagi dengan /voice ngobrol.'
+      : 'Waktu persetujuan 2 menit habis. Mulai lagi dengan /voice ngobrol.'), ms);
     s.timer.unref();
   }
 
@@ -239,6 +248,7 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
 
   async function start(i, automatic = i.options?.getBoolean?.('handsfree') === true) {
     if (!home || i.guildId !== home || i.guild?.id !== home || i.user.bot || !providers) return 'Ngobrol suara belum aktif di sini.';
+    if (now() < speechPausedUntil) return pauseNotice();
     if (automatic && !handsFreePolicy) return 'Hands-Free belum aktif. Buka sesi manual tanpa opsi handsfree.';
     if (live && valid(live)) {
       if (!live.ids.has(i.user.id)) return 'Aku lagi di sesi VC lain.';
@@ -412,7 +422,11 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
       else if (!s.closed) {
         s.status = failureStage(stage, error);
         logger('TURN_' + s.status + '_FAILED');
-        if (s.status === 'TTS_LIMIT') stop(s, FAILURES.TTS_LIMIT);
+        if (s.status === 'TTS_LIMIT') {
+          const delay = error.retryAfterMs;
+          speechPausedUntil = now() + (Number.isSafeInteger(delay) && delay > 0 && delay <= 86_400_000 ? delay : 60_000);
+          stop(s, pauseNotice());
+        }
       }
     } finally {
       disarm();
@@ -422,9 +436,10 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
       s.busy = false;
       s.speaker = null;
       if (s.turns >= MAX_TURNS || !daily.allows(home)) {
-        stop(s, Object.hasOwn(FAILURES, s.status) ? FAILURES[s.status] + ' Batas giliran tercapai.' : undefined);
-      }
-      else if (valid(s)) await refresh(s);
+        const limit = daily.allows(home) ? 'Batas 6 giliran tercapai. Mulai lagi dengan /voice ngobrol.'
+          : 'Batas giliran suara server hari ini tercapai.';
+        stop(s, (Object.hasOwn(FAILURES, s.status) ? FAILURES[s.status] + ' ' : '') + limit);
+      } else if (valid(s)) await refresh(s);
     }
   }
 

@@ -1014,6 +1014,11 @@ test('consent, live window, disconnection, manual stop and turn caps all expire 
     await flush();
     assert.deepEqual(r.panels.at(-1).components, [], action);
     assert.equal(r.events.filter(x => x === 'play').length, action === 'cap' ? 6 : 0);
+    if (action === 'cap') {
+      assert.match(r.panels.at(-1).content, /6 giliran/);
+      assert.equal(r.conn.state.status, 'ready');
+      assert.equal(r.conn.joinConfig.selfDeaf, true);
+    }
   }
 });
 
@@ -1059,6 +1064,48 @@ test('a failed turn shows its stage without provider details, raw errors or auto
     assert.equal(r.conn.joinConfig.selfDeaf, true);
     if (code === 'TTS_LIMIT') assert.deepEqual(r.panels.at(-1).components, []);
   }
+});
+
+test('TTS throttling silences the bot, blocks both modes without spending attempts and requires new consent', async t => {
+  for (const delay of [undefined, 125000]) {
+    const r = rig({ handsFreePolicy: fixturePolicy });
+    t.after(() => r.sessions.cancel());
+    await r.start();
+    await tap(r, 'Cuma aku');
+    await tap(r, 'Setuju Hands-Free');
+    const old = control(r, 'Stop');
+    r.providers.stream = async () => { throw Object.assign(Error('VOICE_TTS_LIMIT'), { retryAfterMs: delay }); };
+    activity(r, 'a');
+    await flush();
+    assert.deepEqual(r.logs, ['TURN_TTS_LIMIT_FAILED']);
+    assert.equal(r.conn.state.status, 'ready');
+    assert.equal(r.conn.joinConfig.selfMute && r.conn.joinConfig.selfDeaf, true);
+    assert.equal(r.conn.receiver.speaking.listenerCount('start'), 0);
+    assert.deepEqual(r.panels.at(-1).components, []);
+    assert.match(r.panels.at(-1).content, /Gemini.*<t:\d+:R>.*\/voice ngobrol/);
+    const before = r.events.slice();
+    r.tick((delay ?? 60_000) - 1);
+    for (let n = 0; n < 7; n++) assert.match(await r.start('a', n % 2 ? auto : {}), /Gemini/);
+    activity(r, 'a');
+    assert.deepEqual(r.events, before);
+    r.tick(1);
+    assert.match(await r.start(), /Panel/);
+    await r.click('old', 'a', { customId: old });
+    activity(r, 'a');
+    assert.deepEqual(r.events, before);
+    assert.match(r.panels.at(-1).content, /0\/1 setuju/);
+  }
+});
+
+test('session timeout closes the mic without leaving an occupied voice room', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const r = await automatic();
+  r.tick(SESSION_MS);
+  t.mock.timers.tick(SESSION_MS);
+  await flush();
+  assert.equal(r.conn.state.status, 'ready');
+  assert.equal(r.conn.joinConfig.selfMute && r.conn.joinConfig.selfDeaf, true);
+  assert.match(r.panels.at(-1).content, /5 menit.*\/voice ngobrol/);
 });
 
 test('a voice provider failure cannot reach playback or history and restores silent presence', async () => {

@@ -5,6 +5,14 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.131.0] - 2027-01-01
+
+### Hengs Discord v1.131.0
+
+- Keep Hengs in an occupied VC, including when members are silent or muted. Leave after 15 continuous minutes with no humans. Cancel the timer on return and recheck the same connection at expiry.
+- Show why the audio session ended. A Gemini 429 closes the mic and pauses voice requests until the suggested retry time, with a local one-minute fallback. No automatic retry or public transcript.
+- Distinguish requested exits, removals, disconnections, empty-room exits and failed silencing with fixed log codes.
+
 ## [1.130.0] - 2027-01-01
 
 ### Hengs Discord v1.130.0

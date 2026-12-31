@@ -37,8 +37,9 @@ function rig() {
     guild.voiceStates.cache.set(id, { id, channelId: 'a',
       member: { id, displayName: 'Jockie Music', user: { id, bot }, voice: { channelId: 'a' } } });
   }
-  const call = createVoiceCalls(voice, store);
-  return { invoke: (props = {}) => call({ member, guild, action: 'join', ...props }), voice, store, channel, member, add, guild, call };
+  const logs = [];
+  const call = createVoiceCalls(voice, store, code => logs.push(code));
+  return { invoke: (props = {}) => call({ member, guild, action: 'join', ...props }), voice, store, channel, member, add, guild, call, logs };
 }
 
 test('join and explicit target count real humans and allow five plus music bots', async () => {
@@ -86,6 +87,111 @@ test('join is silent, idempotent and cannot be hijacked or ended from another VC
   await invoke({ action: 'leave' });
   assert.equal(voice.getVoiceConnection(), null);
   assert.equal(store.id, undefined);
+});
+
+async function presence() {
+  const r = rig();
+  const states = r.guild.voiceStates.cache;
+  const me = r.guild.members.me;
+  me.user = { id: me.id, bot: true };
+  me.voice.channelId = 'a';
+  states.set(me.id, { id: me.id, member: me, channelId: 'a' });
+  await r.invoke();
+  const original = r.voice.getVoiceConnection();
+  function change(id, joined, bot) {
+    if (joined) r.add(id, bot);
+    else states.delete(id);
+    r.call.voiceState({ channelId: joined ? null : 'a' },
+      { guild: r.guild, id, channelId: joined ? 'a' : null });
+  }
+  return { ...r, states, original, change };
+}
+
+const grace = 15 * 60_000;
+
+test('muted people keep Hengs present, bot activity cannot postpone the 15 minute empty deadline', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const r = await presence();
+  r.member.voice.selfMute = true;
+  r.change('peer', true, false);
+  r.change('peer', false);
+  t.mock.timers.tick(grace * 2);
+  assert.equal(r.voice.getVoiceConnection(), r.original);
+  r.change('speaker', false);
+  t.mock.timers.tick(grace - 1);
+  r.change('music', true, true);
+  assert.equal(r.voice.getVoiceConnection(), r.original);
+  t.mock.timers.tick(1);
+  assert.equal(r.voice.getVoiceConnection(), null);
+  assert.deepEqual(r.logs, ['LEFT_EMPTY']);
+});
+
+test('a returning human cancels the entire previous deadline, even with only one second left', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const r = await presence();
+  r.change('speaker', false);
+  t.mock.timers.tick(grace - 1000);
+  r.change('friend', true, false);
+  r.change('friend', false);
+  t.mock.timers.tick(grace - 1);
+  assert.equal(r.voice.getVoiceConnection(), r.original);
+  t.mock.timers.tick(1);
+  assert.equal(r.voice.getVoiceConnection(), null);
+});
+
+test('empty check revalidates the exact connection and never acts on uncertain membership', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const action of ['unknown', 'missed-join', 'no-self', 'moved', 'replaced', 'disconnect']) {
+    const r = await presence();
+    r.change('speaker', false);
+    if (action === 'unknown') r.add('unknown');
+    if (action === 'missed-join') r.add('quiet', false);
+    if (action === 'no-self') r.states.delete('bot');
+    if (action === 'moved') r.original.joinConfig.channelId = 'b';
+    if (action === 'disconnect') r.original.emit('disconnected');
+    if (action === 'replaced' || action === 'disconnect') {
+      if (action === 'disconnect') assert.equal(r.voice.getVoiceConnection(), null);
+      r.voice.joinVoiceChannel({ channelId: 'a' }).state.status = 'ready';
+    }
+    const expected = r.voice.getVoiceConnection();
+    t.mock.timers.tick(grace);
+    assert.equal(r.voice.getVoiceConnection(), expected, action);
+    assert.deepEqual(r.logs, action === 'disconnect' ? ['LEFT_DISCONNECTED'] : []);
+  }
+});
+
+test('transport reasons survive synchronous session teardown and never include raw gateway data', async () => {
+  for (const [packet, code] of [
+    [{ closeCode: 4014 }, 'LEFT_WS_4014'],
+    [{ reason: 1 }, 'LEFT_ADAPTER_UNAVAILABLE'],
+    [{ reason: 2 }, 'LEFT_ENDPOINT_REMOVED'],
+    [{ reason: 3 }, 'LEFT_LOCAL_DISCONNECT'],
+    [{ reason: 'private', closeCode: 4999 }, 'LEFT_DISCONNECTED'],
+  ]) {
+    const r = await presence();
+    r.voice.VoiceConnectionDisconnectReason = { AdapterUnavailable: 1, EndpointRemoved: 2, Manual: 3 };
+    const state = { status: 'disconnected', ...packet };
+    if (packet.closeCode) r.original.on('stateChange', () => r.original.destroy());
+    r.original.emit('stateChange', null, state);
+    r.original.emit('disconnected', null, state);
+    assert.deepEqual(r.logs, [code]);
+    assert.equal(r.voice.getVoiceConnection(), null);
+  }
+});
+
+test('explicit leave takes effect immediately while an empty-room timer is armed', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const r = await presence();
+  r.change('speaker', false);
+  r.guild.ownerId = r.member.id;
+  r.original.destroy = () => {
+    r.guild.members.me.voice.channelId = null;
+    r.original.state.status = 'destroyed';
+    r.voice.getVoiceConnection = () => undefined;
+  };
+  assert.match(await r.invoke({ action: 'leave' }), /keluar/);
+  t.mock.timers.tick(grace);
+  assert.deepEqual(r.logs, ['LEFT_REQUEST']);
 });
 
 test('guild owner and admin can leave remotely, including stale presence without a local connection', async () => {
