@@ -516,11 +516,22 @@ const voiceSessions = createVoiceSessions({
   voicePreferences: smartMemory.forVoice,
   providers: createVoiceProviders({ groq: agent.groq }),
 });
-client.on(Events.ShardDisconnect, voiceSessions.cancel);
-client.on(Events.Invalidated, voiceSessions.cancel);
-client.on(Events.GuildUnavailable, guild => { if (guild.id === process.env.DISCORD_GUILD_ID) voiceSessions.cancel(); });
-client.on(Events.MessageDelete, voiceSessions.removed);
-client.on(Events.MessageBulkDelete, messages => messages.forEach(voiceSessions.removed));
+const { createChatBursts, answerBurst } = require('./chat-burst');
+const chatBursts = createChatBursts({ home: process.env.DISCORD_GUILD_ID });
+// Only pending conversation state is affected by a bulk deletion.
+function discardMessageContext(message) {
+  chatBursts.removed(message);
+  voiceSessions.removed(message);
+}
+client.on(Events.MessageDelete, discardMessageContext);
+client.on(Events.MessageBulkDelete, messages => messages.forEach(discardMessageContext));
+for (const session of [chatBursts, voiceSessions]) {
+  client.on(Events.ShardDisconnect, session.cancel);
+  client.on(Events.Invalidated, session.cancel);
+  client.on(Events.GuildUnavailable, guild => { if (guildAccess.isHome(guild.id)) session.cancel(); });
+}
+client.on(Events.GuildMemberRemove, member => chatBursts.reset(member.guild.id, member.id));
+client.on(Events.VoiceStateUpdate, chatBursts.moved);
 for (const event of [Events.ChannelUpdate, Events.GuildMemberUpdate, Events.GuildRoleUpdate]) {
   client.on(event, (_, current) => voiceSessions.recheck(current));
 }
@@ -530,8 +541,8 @@ const respondToVoice = createVoiceResponder(voiceCommand.call, voiceSessions, {
 });
 const chatActions = createChatActions({ sharing: communitySharing, scrim: scrimResults, guildAccess });
 
-// One home LLM message: the daily cap (owner exempt), then the intent classifier. Null means the cap answered already.
-async function homeRoute(msg, text, allowFollowUp = false) {
+// One daily allowance per addressed turn, independent of fragment count.
+async function admitHomeChat(msg) {
   const exempt = msg.author.id === msg.guild?.ownerId;
   if (!exempt && !homeChatQuota.allows(msg.author.id)) {
     await msg.reply({ content: `Jatah ngobrol sama Hengs hari ini udah habis (${HOME_CHAT_DAILY_LIMIT} pesan). Lanjut besok ya.`,
@@ -539,6 +550,11 @@ async function homeRoute(msg, text, allowFollowUp = false) {
     return null;
   }
   if (!exempt) homeChatQuota.spend(msg.author.id);
+  return true;
+}
+
+async function homeRoute(msg, text, allowFollowUp = false) {
+  if (!await admitHomeChat(msg)) return null;
   if (allowFollowUp && !msg.attachments?.size &&
       agent.continuesChat(agent.buildConversationKey(msg.guildId, msg.author.id), msg.channelId, text)) {
     return { intent: 'chat', slots: {} };
@@ -568,20 +584,28 @@ async function sharedReply(msg, text, route, wave = true) {
 client.on(Events.MessageCreate, async (msg) => {
   if (msg.author.bot) return;
   const messageScope = guildAccess.classify(msg.guildId);
+  const part = messageScope.kind === 'home' ? chatBursts.begin(msg, client.user.id) : null;
   if (messageScope.kind === 'home') {
+    let passed = false;
     try {
       const moderationMatched = await moderationHub.handleMessage(msg);
       if (moderationMatched) return;
+      passed = true;
     } catch (error) {
       console.error('[moderation] message failed:', { code: error.code || 'MESSAGE_FAILED' });
-    }
+    } finally { if (!passed) part?.cancel(); }
     try {
-      if (await messageAudit.handleCommand(msg)) return;
+      if (await messageAudit.handleCommand(msg)) { part?.cancel(); return; }
       messageAudit.observe(msg);
     } catch { console.error('[message-audit] OBSERVE_FAILED'); }
     try { chatTrends.observe(msg); } catch { console.error('[news] CHAT_TRENDS_FAILED'); }
   }
   if (messageScope.kind !== 'home' && messageScope.kind !== 'public') return;
+  if (part) {
+    const batch = await part.approve();
+    if (!batch) return;
+    if (!batch.single) return answerBurst(msg, batch, { agent, admit: admitHomeChat, voice: respondToVoice });
+  }
   // Keep the gallery quiet, including administrator mentions. Its pinned guide points to tanya-hengs.
   if (messageScope.kind === 'home' && require('./community-help').isHallGallery(msg.channel)) return;
   // "status" in bot-status from the owner or an Ops editor, no mention needed (owner request, 2026-10-26).
@@ -1124,6 +1148,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       agent,
       voiceSessions,
       voiceRequests: respondToVoice,
+      chatBursts,
       smartMemory,
       opsHub,
       eventHub,
@@ -1214,6 +1239,9 @@ client.on(Events.MessageReactionRemove, (r, u) => handleReaction(r, u, false));
 // Moderation runs before the audit so an edited NSFW invite is removed once and never
 // becomes a second audit record. Normal edits then receive a before/after summary.
 client.on(Events.MessageUpdate, async (oldMessage, newMessage) => {
+  if (oldMessage?.content !== newMessage?.content || oldMessage?.editedTimestamp !== newMessage?.editedTimestamp) {
+    chatBursts.removed(newMessage);
+  }
   if (newMessage?.author?.bot) return;
   if (guildAccess.classify(newMessage?.guildId || newMessage?.guild?.id)?.kind !== 'home') return;
   try {

@@ -92,6 +92,7 @@ async function execute(interaction, {
   communitySharing,
   voiceSessions,
   voiceRequests,
+  chatBursts,
   smartMemory,
   logger = console,
 }) {
@@ -123,15 +124,16 @@ async function execute(interaction, {
     await replyPrivate(interaction, [
       '**Privasi Hengs**',
       'Pertanyaan dan konteks percakapan relevan dikirim ke penyedia AI. Retensi mengikuti kebijakan layanan. Jangan kirim data sensitif.',
-      'Riwayat chat tidak disimpan ke file. Maksimal 64 pesan privat, 24 pesan publik dan 12 pesan coach per pengguna dan server, dibatasi ukuran dan kedaluwarsa enam jam.',
+      'Di tanya-hengs utama, setelah mention/reply, lanjutanmu tanpa mention bisa ikut ke AI (jeda 2,5 detik, total 8 detik, 5 pesan). Ketik batal saat menunggu.',
+      'Riwayat dibatasi ukuran dan tidak disimpan ke file. Maksimal 64 pesan privat, 24 pesan publik dan 12 pesan coach per pengguna/server selama enam jam.',
       'Isi catatan dan pengingat tidak dikirim ke AI.',
-      'Statistik publik hanya berisi jumlah penggunaan dan feedback harian tanpa isi chat atau identitas.',
-      '`/hengs reset` menghapus konteks dan menutup sesi. /hengs memory menyimpan preferensi per akun setelah konfirmasi sampai dihapus atau keluar server. VC perlu izin terpisah. Pilih Hapus untuk melupakannya.',
-      'VC utama untuk satu orang yang setuju. Maksimal 10 detik audio ke Groq per giliran, otomatis tanpa kata pemicu saat Hands-Free. Bot lain bisa mendengar Gemini. Stop atau 5 menit menghapus konteks suara.',
-      'Fitur ingatan Canox opsional hanya untuk owner privat, disimpan setelah konfirmasi. Reset percakapan tidak menghapus catatan/ingatan tersimpan atau backup.',
+      'Statistik publik menghitung pemakaian dan feedback harian tanpa teks atau identitas.',
+      '`/hengs reset` menghapus konteks dan menutup sesi. /hengs memory menyimpan preferensi terkonfirmasi sampai dipilih Hapus atau keluar server. Izin VC terpisah.',
+      'VC utama perlu persetujuan semua peserta (1-5 orang). Maksimal 10 detik audio ke Groq per giliran, otomatis saat Hands-Free. Bot lain bisa mendengar Gemini. Stop atau 5 menit menghapus konteks suara.',
+      'Ingatan Canox privat khusus owner, disimpan setelah konfirmasi. Reset tidak menghapus catatan, ingatan tersimpan atau backup.',
       'Pengelola bisa menghapus pengaturan server lewat `/setup disable`.',
-      'Hengs News menyimpan pengaturan dan hash URL, tanpa chat atau artikel. Hash dibersihkan saat data berubah setelah 30 hari. /setup disable menghentikan jadwal. Pengaturan dan backup bisa tetap ada.',
-      'Casterin (khusus server utama): teks momen dikirim ke Groq, lalu teriakannya ke Google Gemini free tier yang datanya bisa dipakai Google untuk mengembangkan layanan. Audio tidak disimpan ke file dan preview hangus 10 menit.',
+      'Hengs News menyimpan pengaturan dan hash URL, tanpa chat atau artikel. Hash dibersihkan saat data berubah setelah 30 hari. /setup disable menghentikan jadwal. Backup bisa tetap ada.',
+      'Casterin di server utama mengirim teks ke Groq dan hasilnya ke Google Gemini free tier. Google bisa memakai data untuk pengembangan. Audio tanpa file, preview 10 menit.',
       'Scrim menyimpan lawan, hasil, alasan, lineup (ID Discord anggota Hengs Family), catatan, ID pencatat dan pesan, tanpa gambar. Stat cuma dikirim ke pemain itu lewat DM. Pencatat bisa menghapus game terakhirnya lewat /scrim hapus.',
       'Coach scrim: pertanyaan ke coach dikirim ke penyedia AI bersama rekap scrim tim dan target tim (/scrim target, disimpan sampai diganti), untuk /scrim tanya juga stat penanya sendiri.',
     ].join('\n'));
@@ -182,6 +184,7 @@ async function execute(interaction, {
     smartMemory?.cancel(interaction.guildId, interaction.user.id);
     voiceSessions?.reset(interaction.guildId, interaction.user.id);
     voiceRequests?.reset(interaction.guildId, interaction.user.id);
+    chatBursts?.reset(interaction.guildId, interaction.user.id);
     require('../ops/appreciation-pending').clear(interaction.guildId, interaction.user.id);
     newsService?.clear(interaction);
     communitySharing?.clear(interaction);

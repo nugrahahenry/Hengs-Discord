@@ -5,6 +5,14 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.127.0] - 2027-01-01
+
+### Hengs Discord v1.127.0
+
+- Collect related follow-ups locally after a direct mention or reply on the home server. Bound each turn to five parts, 1,800 characters, 2.5 seconds of silence and eight seconds overall. Keep speakers and channels isolated.
+- In tanya-hengs, charge a combined AI question once. In shared bot-commands and VC chat, keep assembled messages local. Voice suggestions require buttons and participant consent. Ignore side conversations without a reaction.
+- Cancel pending turns on moderation, edits, removal, caller reset or loss of access. Update the privacy notice. No new gateway intent, dependency, disk storage or slash schema.
+
 ## [1.126.0] - 2027-01-01
 
 ### Hengs Discord v1.126.0

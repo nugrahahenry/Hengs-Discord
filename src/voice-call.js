@@ -92,6 +92,20 @@ function createVoiceResponder(call, sessions, options) {
     return sessions.start({ guild, guildId: guild.id, user }, true);
   }
   const choices = options && createChoices(options, execute);
+  // Fragments are never a command or consent. Only offer locally parsed
+  // suggestions for the current room, with the normal requester-only buttons.
+  async function suggestBurst(msg, text) {
+    if (!choices || msg.guildId !== options.home || msg.author.id !== msg.member?.id) return false;
+    const own = msg.member.voice?.channelId;
+    const botRoom = msg.guild.members?.me?.voice?.channelId;
+    const normalized = text.toLowerCase().replace(/\s+/g, ' ').trim();
+    const voiceChat = msg.channel.type === ChannelType.GuildVoice;
+    const action = parseVoiceRequest(normalized, { together: Boolean(own && own === botRoom),
+      connected: Boolean(botRoom), ownVoiceChat: voiceChat && msg.channelId === own });
+    if (!action || !own || (voiceChat && msg.channelId !== own)) return false;
+    choices.cancel(msg.author.id);
+    return choices.offer(msg, null, null, { hint: action });
+  }
   async function respond(msg, botId) {
     if (msg.id && Date.now() - handled.get(msg.id) < 300_000) return true;
     const local = options?.home && msg.guildId === options.home && msg.guild?.id === options.home &&
@@ -142,7 +156,7 @@ function createVoiceResponder(call, sessions, options) {
   function reset(guildId, actor) {
     if (guildId === options?.home) choices?.cancel(actor);
   }
-  return Object.assign(respond, { button: choices?.button, voiceState: choices?.voiceState, reset });
+  return Object.assign(respond, { button: choices?.button, voiceState: choices?.voiceState, reset, suggestBurst });
 }
 
 function createVoiceCalls(voice, store) {

@@ -302,6 +302,7 @@ async function chat(userMessage, conversationKey, context = {}) {
     ? context.maxTokens : defaultTokens;
   const current = () => histories.get(historyKey) === conversation && conversation.generation === generation
     && (stateless || conversation[visibility] === history)
+    && (!context.current || context.current())
     && Date.now() >= now && Date.now() - now < HISTORY_TTL_MS;
   const result = await chatRouter.complete({ messages, max_tokens: maxTokens, temperature }, { current, style, reasoning });
   if (!stateless && conversation[visibility] !== history && histories.get(historyKey) === conversation

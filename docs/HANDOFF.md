@@ -2,6 +2,13 @@
 
 Updated: 2027-01-01
 
+## Hengs Discord v1.127.0
+
+- `feat(chat): Hengs Discord v1.127.0 - combine related message fragments into one turn`.
+- Baseline 2db50e7. Henry approved plain continuations after addressing the bot, with a local relevance check before any external processing. Only tanya-hengs can send a combined prompt to AI. No deployment, provider calls, slash sync, WA or Canox changes.
+- Existing moderation runs on every message. Each short-lived collection belongs to the actual home channel and author, with no history lookup or automatic action. Time and language heuristics can miss a pause or misread a side comment. Verify with two people after a separately authorized Discord rollout.
+- Node 22 offline suite passed 1,469/1,469 including 16 additional tests. Covered interleaved users, unrelated messages, late gateway delivery, moderation, cancellation, single quota charge, stale replies, local-only voice suggestions and bulk deletion boundaries. No real conversation or external model was used.
+
 ## Hengs Discord v1.126.0
 
 - `feat(chat): Hengs Discord v1.126.0 - keep multi-turn corrections on topic in chat and voice`.

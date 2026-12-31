@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const { sharedClarification } = require('../src/chat-mode');
 const { createVoiceResponder } = require('../src/voice-call');
+const { createChatBursts, QUIET_MS } = require('../src/chat-burst');
 
 const channel = { id: 'shared', type: 0, name: '🤖・bot-commands' };
 const vc = { id: 'voice', type: 2, guildId: 'home', name: 'Hangout' };
@@ -14,7 +15,8 @@ const msg = (room = channel) => ({ channel: room, channelId: room.id, guildId: '
 function listener(deps = {}) {
   const source = fs.readFileSync(require.resolve('../src/index'), 'utf8');
   const start = source.indexOf('async function sharedReply(');
-  const router = source.indexOf('async function homeRoute(');
+  const router = source.indexOf('async function admitHomeChat(');
+  const routerEnd = source.indexOf('\n}', source.indexOf('async function homeRoute(')) + 2;
   const end = source.indexOf('\n});', start);
   assert.ok(start > 0 && end > start);
   let receive;
@@ -22,7 +24,8 @@ function listener(deps = {}) {
   const respondToVoice = createVoiceResponder(() => assert.fail('unexpected voice operation'), null, {
     home: 'home', complete: () => assert.fail('unexpected classifier'),
   });
-  vm.runInNewContext(source.slice(router, source.indexOf('\n}', router) + 2) + '\n' + source.slice(start, end + 4), {
+  vm.runInNewContext(source.slice(router, routerEnd) + '\n' + source.slice(start, end + 4), {
+    chatBursts: { begin: () => null }, answerBurst: require('../src/chat-burst').answerBurst,
     ...deps,
     ...require('../src/chat-mode'), ...require('../src/prompt-assistant'), respondToVoice,
     client: { user: bot, on: (_, fn) => { receive = fn; } }, Events: { MessageCreate: 'message' },
@@ -43,13 +46,45 @@ function listener(deps = {}) {
       channel: { ...room, guild: { channels: { cache: [{ type: 0, name: 'tanya-hengs' }] } },
         messages: { cache: new Map([['ref', { author: bot }]]) } },
       content: type === 'mention' ? '<@123> ' + text : text,
-      reference: type === 'mention' ? null : { channelId: room.id, messageId: type === 'missing' ? 'missing' : 'ref' },
+      reference: ['mention', 'plain'].includes(type) ? null : { channelId: room.id, messageId: type === 'missing' ? 'missing' : 'ref' },
       mentions: { repliedUser: type === 'reply' ? bot : null, users: new Set(type === 'mention' ? [bot.id] : []), has: () => type === 'mention' },
       react: async emoji => out.push(emoji), reply: async body => out.push(structuredClone(body)), ...extra };
     await receive(m);
     return out;
   };
 }
+
+test('real listener charges one joined question, ignores an aside and drops a moderated part', async () => {
+  const inputs = [], spent = [];
+  let now = 0, run;
+  const chatBursts = createChatBursts({ home: 'home', now: () => now,
+    schedule(cb) { run = cb; return cb; }, unschedule(cb) { if (cb === run) run = null; } });
+  const send = listener({
+    chatBursts, homeChatQuota: { allows: () => true, spend: id => spent.push(id) },
+    agent: { buildConversationKey: (g, a) => g + ':' + a,
+      chat: async (text, key) => { inputs.push([text, key]); return 'answered'; } },
+    scrimResults: { coach: () => false }, classifyIntent: () => assert.fail('unexpected classifier'),
+  });
+  const room = { id: 'tanya', guildId: 'home', name: 'tanya-hengs', type: 0, permissionsFor: () => ({ has: () => true }) };
+  const member = { id: 'member', user: { id: 'member', bot: false } };
+  const guild = { id: 'home', channels: { cache: new Map([[room.id, room]]) },
+    members: { me: { id: '123' }, cache: new Map([[member.id, member]]) } };
+  const post = (text, type, more) => send(text, type, room, { guild, member, ...more });
+  const first = post('jelasin', 'mention');
+  assert.deepEqual(await post('overfitting', 'plain'), []);
+  assert.deepEqual(await post('pakai analogi', 'plain'), []);
+  assert.deepEqual(await post('bro jadi mabar?', 'plain'), []);
+  assert.deepEqual(inputs, []);
+  now += QUIET_MS;
+  run();
+  assert.equal((await first)[0].content, 'answered');
+  assert.deepEqual(inputs, [['jelasin\noverfitting\npakai analogi', 'home:member']]);
+  const next = post('tolong bahas', 'mention');
+  assert.deepEqual(await post('contoh soal', 'plain', { blocked: true }), []);
+  assert.deepEqual(await next, []);
+  assert.equal(run, null);
+  assert.deepEqual(spent, ['member']);
+});
 
 test('a confirmed shared chat follow-up skips only the feature classifier, never quota or moderation', async () => {
   const events = [];

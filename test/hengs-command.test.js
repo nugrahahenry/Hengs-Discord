@@ -246,6 +246,8 @@ test('/hengs privacy explains provider processing and bounded memory without mut
     assert.match(value.replyPayload.content, /Casterin/);
     assert.match(value.replyPayload.content, /Google Gemini free tier/);
     assert.match(value.replyPayload.content, /10 detik audio ke Groq/);
+    assert.match(value.replyPayload.content, /tanpa mention.*AI.*2,5 detik.*8 detik/);
+    assert.match(value.replyPayload.content, /persetujuan semua peserta/);
     assert.ok(value.replyPayload.content.length <= 2000, String(value.replyPayload.content.length));
     assert.doesNotMatch(value.replyPayload.content, /Henry|[\u2013\u2014]/i);
     assert.equal(deps.calls.length, 0);
@@ -428,12 +430,13 @@ test('/hengs ask releases admission and hides provider failures', async () => {
   assert.deepEqual(deps.calls.at(-1), { log: '[public-ai] PUBLIC_AI_FAILED' });
 });
 
-test('/hengs reset also cancels only the caller voice suggestion', async () => {
+test('/hengs reset also cancels only the caller voice suggestion and pending fragments', async () => {
   const deps = dependencies('home');
   const cleared = [];
   deps.voiceRequests = { reset: (...args) => cleared.push(args) };
+  deps.chatBursts = { reset: (...args) => cleared.push(['fragments', ...args]) };
   await hengs.execute(interaction({ subcommand: 'reset' }), deps);
-  assert.deepEqual(cleared, [[GUILD, USER]]);
+  assert.deepEqual(cleared, [[GUILD, USER], ['fragments', GUILD, USER]]);
 });
 
 test('/hengs reset clears only the caller conversation key', async () => {

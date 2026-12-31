@@ -194,6 +194,21 @@ test('private AI turns never reach shared chat for the same guild and user', asy
   assert.deepEqual(turns(value.calls[3]), ['SHARED_FIXTURE', 'Jawaban fixture', 'DEFAULT_SHARED']);
 });
 
+test('a deleted batch during inference cannot retry or enter conversation history', async () => {
+  const r = fixture();
+  let live = true;
+  const pending = Promise.withResolvers();
+  r.respondWith(() => pending.promise);
+  const prior = r.agent.chat('frag-one\nfrag-two', KEY, { current: () => live });
+  live = false;
+  pending.resolve({ choices: [{ finish_reason: 'stop', message: { content: 'Late' } }] });
+  assert.doesNotMatch(await prior, /Late/);
+  assert.equal(r.calls.length, 1);
+  r.tick();
+  await r.agent.chat('new topic', KEY);
+  assert.deepEqual([...turns(r.calls.at(-1))], ['new topic']);
+});
+
 test('a delayed answer cannot overwrite a newer correction or revive a previous topic', async () => {
   for (const update of ['eh, ralat hari Jumat', 'ganti topik ke gitar']) {
     const r = fixture();

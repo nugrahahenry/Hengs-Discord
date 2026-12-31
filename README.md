@@ -2,7 +2,25 @@
 Setelah `/voice join`, balas pesan Hengs dengan `gw mau ngobrol, coba stop mute` atau jalankan `/voice ngobrol handsfree:true`. Untuk langsung meminta keduanya, tulis `@Hengs Bot sini join vc buat ngobrol`. Buka chat VC dan baca cakupannya. Semua orang perlu menekan **Setuju Hands-Free** sebelum mikrofon dan pendengaran Hengs aktif. Setiap orang bisa menekan **Stop**. Jika ada yang masuk, keluar atau pindah, mulai lagi dengan persetujuan baru.
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.126.0** · Koreksi beruntun mengikuti topik sebelumnya di chat AI dan sesi suara. Pilihan VC bisa direvisi sebelum konfirmasi.
+**Hengs Discord v1.127.0** · Panggil sekali lalu sambung pertanyaan dalam beberapa pesan. Hengs menunggu sebentar dan menjawab sekali.
+
+### Satu pertanyaan dalam beberapa pesan
+
+Di `tanya-hengs` server utama, panggil Hengs sekali dengan mention atau reply yang memberi notifikasi. Coba kirim empat pesan ini berurutan.
+
+> @Hengs Bot jelasin bedanya
+>
+> overfitting
+>
+> sama underfitting
+>
+> pakai contoh sederhana
+
+Hengs menunggu 2,5 detik sejak potongan terakhir, maksimal 8 detik sejak pesan pertama. Batasnya 5 pesan termasuk panggilan awal dan 1.800 karakter. Satu pertanyaan gabungan memakai satu jatah chat. Pesan tunggal juga bisa terasa sedikit lebih lambat. Ketik `batal` saat masih menunggu untuk membatalkan.
+
+Hanya lanjutan yang dinilai terkait dari akun dan channel yang sama yang ikut ke AI. Kalau kamu menyapa atau membalas orang lain, Hengs melewatkan pesan itu dan menutup kesempatan menyambung tanpa mention. Penilaian lokal bisa keliru. Jangan tulis data sensitif. Kalau jedanya panjang atau sambungan terlewat, panggil lagi. Gunakan `/hengs ask` untuk pertanyaan privat.
+
+Di chat VC yang kamu ikuti dan `bot-commands`, gabungan pesan diproses secara lokal. Misalnya, kirim "masuk", "dc", lalu "gw mau ngobrol" setelah memanggil Hengs. Konfirmasi lewat tombol dan baca panel persetujuan sebelum berbicara. Kirim perintah fitur, formulir dan lampiran secara terpisah.
 
 ### Koreksi tanpa mengulang topik
 
