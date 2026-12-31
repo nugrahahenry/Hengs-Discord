@@ -2,9 +2,11 @@
 Setelah `/voice join`, balas pesan Hengs dengan `gw mau ngobrol, coba stop mute` atau jalankan `/voice ngobrol handsfree:true`. Untuk langsung meminta keduanya, tulis `@Hengs Bot sini join vc buat ngobrol`. Buka chat VC dan baca cakupannya. Semua orang perlu menekan **Setuju Hands-Free** sebelum mikrofon dan pendengaran Hengs aktif. Setiap orang bisa menekan **Stop**. Jika ada yang masuk, keluar atau pindah, mulai lagi dengan persetujuan baru.
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.124.0** · Ajakan ngobrol di VC dengan bahasa bebas dan konfirmasi kalau maksudnya belum jelas.
+**Hengs Discord v1.124.1** · Ajakan masuk dari chat VC, termasuk singkatan DC dan permintaan ngobrol dalam satu kalimat.
 
 ### Panggil Hengs ke VC
+
+Di chat VC yang sedang kamu ikuti, kamu juga bisa membalas pesan Hengs dengan `masuk` atau `masuk DC, gue mau ngobrol`. Kata DC dalam ajakan berarti Discord. Kalau Hengs sudah di sana, ajakan ngobrol langsung membuka panel persetujuan. Untuk memutus sambungan, gunakan `keluar VC` atau `/voice leave`.
 
 Di server utama, mention Hengs atau balas pesannya di bot-commands, tanya-hengs atau chat VC kamu. Misalnya, `@Hengs Bot join voice sini` untuk masuk diam atau `@Hengs Bot masuk vc sini ngobrol` untuk sekalian membuka panel. Kamu juga bisa menaruh mention di akhir. Saat bot sudah di ruangan, cukup balas `yuk ngobrol`.
 

@@ -5,6 +5,14 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.124.1] - 2027-01-01
+
+### Hengs Discord v1.124.1
+
+- Treat DC as a destination in voice invitations. A standalone disconnect still requires an existing connection.
+- Resolve short join requests in the caller's voice chat. Explain a mismatched room without moving the bot or sending the request to a provider.
+- Cover mentions and both forms of verified reply before the wave-only fallback.
+
 ## [1.124.0] - 2027-01-01
 
 ### Hengs Discord v1.124.0

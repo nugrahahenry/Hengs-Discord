@@ -14,7 +14,7 @@ const BACKGROUND = [
 // Interpret the whole request. The position of the room, invitation and purpose
 // is flexible. Unknown words prevent direct execution, even after a valid verb.
 const join = new Set(['masuk', 'join', 'gabung', 'temenin', 'temani', 'nemenin', 'masuklah']);
-const leave = new Set(['keluar', 'kluar', 'leave', 'cabut', 'dc', 'disconnect']);
+const leave = new Set(['keluar', 'kluar', 'leave', 'cabut', 'disconnect']);
 const talk = new Set(['ngobrol', 'mengobrol', 'ngobrolin', 'ngomong', 'bicara', 'ngobrol-ngobrol', 'unmute', 'handsfree', 'diskusi']);
 const soft = new Set(('hengs bot bro bang min hai halo woi oi hey eh heh please pls ' +
   'sini kesini disini situ sana yuk kuy ayo ayok ayuk gas gaskeun yuklah tolong coba silakan silahkan mohon ' +
@@ -23,7 +23,13 @@ const soft = new Set(('hengs bot bro bang min hai halo woi oi hey eh heh please 
 const self = /^(?:gw|gue|gua|aku|saya|kita)$/;
 const goal = /^(?:buat|untuk|biar|dan|terus|sambil)$/;
 const location = /\b(?:vc|voice|vois|v c|ruang suara|obrolan suara)\b/;
+const invitation = /\b(?:masuk|join|gabung|temenin|temani|merapat|nimbrung|mampir|ngobrol|bicara|ngomong|diskusi)\b/;
+const wants = new Set(['mau', 'pengen', 'ingin']);
 const repeated = /\b(?:sini+|do+ng+|do+nk+|yuk+|ayu+k+|gu[eaw]+|ni+h+|ya+h*|masuk+|join+|gabu+ng+|ngobro+l+|bro+|vc+)\b/g;
+
+function hasVoiceDestination(text) {
+  return location.test(text) || (/\b(?:dc|discord)\b/.test(text) && invitation.test(text));
+}
 
 function tokens(text) {
   return text
@@ -35,7 +41,7 @@ function tokens(text) {
     .replace(/\b(?:[,!.]+)\s*/g, ' ').trim().split(/\s+/);
 }
 
-function parseVoiceRequest(text, { together = false, connected = false } = {}) {
+function parseVoiceRequest(text, { together = false, connected = false, ownVoiceChat = false } = {}) {
   if (!text || text.length > 320 || !/^[a-z ,.!-]+$/.test(text)) return null;
   const clauses = text.replace(/[!.]+$/, '').split(/\s*[,!.]+\s*| (?:jadi|makanya) | (?=(?:silakan|silahkan|tolong|mohon) )/);
   if (clauses.length > 6) return null;
@@ -45,6 +51,14 @@ function parseVoiceRequest(text, { together = false, connected = false } = {}) {
   });
   const words = tokens(requests.join(' '));
   if (!words.length || words.length > 28) return null;
+  // "DC" can name Discord or abbreviate disconnect. Only a standalone
+  // disconnect request can use the latter meaning. Never infer leave from a noun.
+  const destination = words.some(word => join.has(word) || talk.has(word));
+  if (destination) {
+    for (const [i, word] of words.entries()) if (word === 'dc' || word === 'discord') words[i] = 'vc';
+  } else if (connected && /^(?:(?:tolong|coba|silakan|silahkan|hengs) )?dc(?: dari vc| vc)?(?: (?:dong|ya|dulu|aja|sekarang)){0,2}$/.test(words.join(' '))) {
+    return 'leave';
+  }
   const asked = words.findIndex(word => join.has(word) || leave.has(word) || talk.has(word));
   if (asked < 0) return null;
   const first = words[asked];
@@ -61,17 +75,17 @@ function parseVoiceRequest(text, { together = false, connected = false } = {}) {
       outgoing = true;
     } else if (talk.has(word)) conversation = true;
     else if (self.test(word) && i < asked && !(talk.has(first) &&
-        (word === 'kita' || /^(?:mau|pengen|ingin)$/.test(words[i + 1])))) return null;
+        (word === 'kita' || wants.has(words[i + 1])))) return null;
     else if (word === 'bisa' && incoming && talk.has(words[i + 1])) continue;
-    else if (i < asked && talk.has(first) && /^(?:mau|pengen|ingin)$/.test(word)) continue;
+    else if (wants.has(word) && ((i < asked && talk.has(first)) || (incoming && talk.has(words[i + 1])))) continue;
     else if (!soft.has(word)) return null;
     if (goal.test(word) && (!words.slice(i + 1).some(w => talk.has(w)) || outgoing)) return null;
   }
   if (outgoing) return !incoming && !conversation && (room || connected) ? 'leave' : null;
   if (words.some(word => ['lain', 'sana', 'situ', 'itu'].includes(word))) return null;
-  if (incoming) return room ? (conversation ? 'join-talk' : 'join') : null;
+  if (incoming) return room || ownVoiceChat ? (conversation ? 'join-talk' : 'join') : null;
   if (!conversation || (!room && !together)) return null;
   return room && !together && !connected ? 'join-talk' : 'talk';
 }
 
-module.exports = { parseVoiceRequest, location };
+module.exports = { parseVoiceRequest, hasVoiceDestination };

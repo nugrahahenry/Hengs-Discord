@@ -2,6 +2,12 @@
 
 Updated: 2027-01-01
 
+## Hengs Discord v1.124.1
+
+- `fix(voice): Hengs Discord v1.124.1 - route Discord voice chat invitations before the wave reaction`.
+- Discord-only correction to dec62a7. A reply in the caller's VC goes through the same consent flow as bot-commands. No command schema, new permission, provider or storage changes.
+- Local Node 22 suite passed 1,424/1,424. Five new tests reproduced the wave and related failures before the patch. Check the local Discord intelligence handoff for release acceptance and live verification.
+
 ## Hengs Discord v1.124.0
 
 - `feat(voice): Hengs Discord v1.124.0 - interpret flexible voice requests with confirmed Groq suggestions`.

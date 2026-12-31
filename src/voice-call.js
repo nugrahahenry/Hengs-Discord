@@ -8,7 +8,7 @@ const { statKind } = require('./utils/server-stats');
 const { doorType } = require('./voice-rooms/rules');
 const { suggest } = require('./semantic/suggest');
 const { occupants } = require('./voice-turn/roster');
-const { parseVoiceRequest } = require('./voice-turn/request');
+const { parseVoiceRequest, hasVoiceDestination } = require('./voice-turn/request');
 const { createChoices, eligibleText } = require('./voice-turn/choices');
 
 function voiceQuestion(msg, text, address) {
@@ -37,8 +37,7 @@ function voiceDecision(msg, botId, allowQuestion = false) {
   if (!botId || !msg.guild || msg.author?.bot || msg.mentions?.everyone) return null;
   const here = msg.channel;
   if (!(here?.type === ChannelType.GuildText && ['bot-commands', 'tanya-hengs'].includes(slugOf(here.name)))
-      && !(here?.type === ChannelType.GuildVoice && here.id
-        && (here.id === msg.member?.voice?.channelId || here.id === msg.guild.members?.me?.voice?.channelId))) return null;
+      && !(here?.type === ChannelType.GuildVoice && here.id && here.guildId === msg.guild.id)) return null;
   const raw = String(msg.content || '').trim();
   if (/[\x00-\x1f\x7f]/.test(raw)) return null;
   const mention = raw.match(/^<@!?(\d+)>[,\s]+/) || raw.match(/[,\s]+<@!?(\d+)>[!.]*$/);
@@ -49,16 +48,24 @@ function voiceDecision(msg, botId, allowQuestion = false) {
   const text = (mention ? raw.replace(mention[0], '') : raw).toLowerCase().replace(/\s+/g, ' ').trim();
   if (text.length > 320 || /[<>@]/.test(text)) return null;
   const own = msg.member?.voice?.channelId;
-  const remoteRoom = here.type === ChannelType.GuildVoice && here.id !== own;
-  const direct = parseVoiceRequest(text, { together: own && own === msg.guild.members?.me?.voice?.channelId,
-    connected: Boolean(msg.guild.members?.me?.voice?.channelId) });
-  if (direct && (!remoteRoom || direct === 'leave')) return { action: direct };
-  if (remoteRoom || !allowQuestion) return null;
-  const classic = /\b(?:vc|voice)\b/.test(text) && /\b(?:join|masuk|gabung|temenin|temani|keluar|kluar|leave|cabut)\b/.test(text);
+  const botRoom = msg.guild.members?.me?.voice?.channelId;
+  const voiceChat = here.type === ChannelType.GuildVoice;
+  const together = Boolean(own && own === botRoom);
+  const direct = parseVoiceRequest(text, { together, connected: Boolean(botRoom), ownVoiceChat: voiceChat && here.id === own });
+  if (voiceChat && here.id !== own) {
+    if (direct === 'leave' && here.id === botRoom) return { action: direct };
+    if (allowQuestion && (direct === 'join' || direct === 'join-talk')) {
+      return { reply: own ? 'Panggil aku di chat VC yang sedang kamu pakai ya.' : 'Masuk ke VC ini dulu, lalu panggil aku lagi ya.' };
+    }
+    return null;
+  }
+  if (direct) return { action: direct };
+  if (!allowQuestion) return null;
+  const classic = hasVoiceDestination(text) && /\b(?:join|masuk|gabung|temenin|temani|keluar|kluar|leave|cabut)\b/.test(text);
   if (classic && /\b(?:jangan|jgn|gausah|batal)\b/.test(text)) return { reply: 'Oke, aku nggak mengubah apa pun di VC.' };
   const reply = classic ? { reply: 'Mau aku masuk, ngobrol, atau keluar dari VC?' }
     : voiceQuestion(msg, text, mention ? 'mention' : 'reply');
-  if (eligibleText(text, own && own === msg.guild.members?.me?.voice?.channelId)) {
+  if (eligibleText(text, together)) {
     return { ...reply, candidate: text };
   }
   return reply;
