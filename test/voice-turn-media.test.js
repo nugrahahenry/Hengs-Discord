@@ -5,7 +5,8 @@ const test = require('node:test');
 const { EventEmitter } = require('node:events');
 const { Readable } = require('node:stream');
 const { capture, packOpus, encodeReply } = require('../src/voice-turn/media');
-const { playPackets } = require('../src/voice-turn/stream');
+const { playPackets, INTERRUPT_MS } = require('../src/voice-turn/stream');
+const { SpeakingMap } = require('@discordjs/voice');
 const { createVoiceProviders } = require('../src/voice-turn/providers');
 
 test('capture is scoped to one member, releases on abort and never accepts another subscriber', async () => {
@@ -41,13 +42,78 @@ function playerRig() {
     stop() { if (calls.at(-1) !== 'stop') calls.push('stop'); },
   });
   const voice = { createAudioPlayer: () => player, createAudioResource: stream => stream,
-    StreamType: { Opus: 'opus' }, AudioPlayerStatus: { Idle: 'idle' }, NoSubscriberBehavior: { Stop: 'stop' } };
-  const conn = { subscribe: () => ({ unsubscribe() { calls.push('unsubscribe'); } }) };
+    StreamType: { Opus: 'opus' }, AudioPlayerStatus: { Idle: 'idle', Playing: 'playing' }, NoSubscriberBehavior: { Stop: 'stop' } };
+  const speaking = new SpeakingMap();
+  const conn = { receiver: { speaking }, subscribe: () => ({ unsubscribe() { calls.push('unsubscribe'); } }) };
   const controller = new AbortController();
   const source = Readable.from(Array(15).fill(Buffer.from([1, 2])));
-  return { calls, player, controller, source,
-    play: (check = () => {}) => playPackets(voice, conn, source, controller.signal, check) };
+  return { calls, player, controller, source, speaking,
+    play: (check = () => {}, interruption) => playPackets(voice, conn, source, controller.signal, check, interruption) };
 }
+
+test('only sustained activity of the current speaker during actual playback cuts a reply', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const r = playerRig();
+  const pending = r.play(undefined, { speakerId: 'a', onSpeech: () => r.controller.abort() });
+  function talk(id, ms) {
+    for (let time = 0; time < ms; time += 20) {
+      r.speaking.onPacket(id);
+      t.mock.timers.tick(20);
+    }
+  }
+  talk('a', 400); // buffering
+  t.mock.timers.tick(150);
+  assert.equal(r.speaking.listenerCount('start'), 0);
+  r.player.emit('playing');
+  r.player.emit('playing');
+  assert.equal(r.speaking.listenerCount('start'), 1);
+  talk('b', 400);
+  talk('a', 60);
+  t.mock.timers.tick(400);
+  assert.equal(r.controller.signal.aborted, false);
+  talk('a', INTERRUPT_MS - 20);
+  assert.equal(r.controller.signal.aborted, false);
+  talk('a', 20);
+  assert.equal(r.controller.signal.aborted, true);
+  await assert.rejects(pending);
+  assert.equal(r.speaking.listenerCount('start'), 0);
+  assert.equal(r.speaking.listenerCount('end'), 0);
+  assert.deepEqual(r.calls, ['play', 'stop', 'unsubscribe']);
+});
+
+test('an exception in delayed speaker revalidation closes playback and releases the listener', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const r = playerRig();
+  const pending = r.play(undefined, { speakerId: 'a', onSpeech() { throw Error('fixture'); } });
+  r.player.emit('playing');
+  for (let i = 0; i < 8; i++) { r.speaking.onPacket('a'); t.mock.timers.tick(50); }
+  await assert.rejects(pending, /VOICE_PLAYBACK_FAILED/);
+  assert.equal(r.speaking.listenerCount('start') + r.speaking.listenerCount('end'), 0);
+  assert.deepEqual(r.calls, ['play', 'stop', 'unsubscribe']);
+});
+
+test('completion, manual stop and player failure disarm pending speaking timers', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const end of ['idle', 'stop', 'error']) {
+    const r = playerRig();
+    let cuts = 0;
+    const pending = r.play(undefined, { speakerId: 'a', onSpeech: () => cuts++ });
+    r.player.emit('playing');
+    r.speaking.onPacket('a');
+    if (end === 'idle') {
+      for await (const frame of r.player.stream) assert.ok(frame.length);
+      r.player.emit('idle');
+      await pending;
+    } else {
+      if (end === 'stop') r.controller.abort();
+      else r.player.emit('error', Error('fixture'));
+      await assert.rejects(pending);
+    }
+    assert.equal(r.speaking.listenerCount('start') + r.speaking.listenerCount('end'), 0);
+    for (let i = 0; i < 10; i++) { r.speaking.onPacket('a'); t.mock.timers.tick(50); }
+    assert.equal(cuts, 0);
+  }
+});
 
 test('stop after the first frame discards buffered packets and detaches the player', async () => {
   const rig = playerRig();

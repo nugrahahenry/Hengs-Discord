@@ -18,7 +18,8 @@ const STATUS = {
   waiting: 'Semua peserta perlu menyetujui dulu. Belum ada suara yang diambil.',
   ready: 'Tekan Bicara lalu tunggu tanda 🎙. Hanya suara penekan tombol yang diproses.',
   listening: '🎙 Silakan bicara sekarang, maksimal 10 detik. Jeda satu detik untuk selesai.',
-  thinking: 'Giliran sedang dijawab. Pengambilan suara sudah berhenti.',
+  thinking: 'Pengambilan suara sudah berhenti. Pembicara bisa menekan Potong untuk membatalkan jawaban ini.',
+  interrupted: 'Jawaban dipotong. Tekan Bicara lagi dan tunggu tanda 🎙 sebelum melanjutkan.',
   failed: 'Giliran gagal atau tidak terdengar jelas. Coba lagi dengan kalimat pendek.',
 };
 
@@ -52,6 +53,7 @@ function render(session) {
   const buttons = session.active
     ? [button('talk-' + session.turns, '🎙 Bicara', 1, session.busy)]
     : [button('agree', 'Saya setuju', 3)];
+  if (session.interrupt) buttons.push(button('cut-' + session.turns, 'Potong', 2));
   buttons.push(button('stop', session.active ? 'Stop' : 'Tolak dan tutup', 4));
   return {
     content: [
@@ -59,6 +61,7 @@ function render(session) {
         + (session.active ? 'berakhir' : 'batas persetujuan') + ' <t:' + Math.floor(session.until / 1000) + ':R>',
       'Maksimal 5 menit, 6 giliran. Tombol Bicara mengirim maksimal 10 detik suaramu ke Groq untuk transkripsi dan jawaban. Gemini menerima teks jawaban dan arahan nada untuk dibacakan ke seluruh VC.',
       'Data yang sudah dikirim mengikuti kebijakan penyedia dan tidak bisa ditarik lewat Stop.',
+      'Saat Hengs bersuara, pembicara yang tadi bisa menyela dengan bicara lagi. Hanya tanda aktivitas suara Discord yang dipakai. Untuk merekam pertanyaan baru, tekan Bicara lagi.',
       'Konteks sementara terpisah per pembicara. Jangan sebut informasi pribadi. Siapa pun di sesi boleh menghentikannya.',
       STATUS[session.status],
     ].join('\n'),
@@ -157,6 +160,13 @@ function createVoiceSessions({ home, voice, providers, chatQuota, now = Date.now
   async function turn(s, id) {
     const turnController = new AbortController();
     const signal = AbortSignal.any([s.controller.signal, turnController.signal, AbortSignal.timeout(65_000)]);
+    let interrupted = false;
+    function interrupt() {
+      if (signal.aborted || s.interrupt !== interrupt || s.speaker !== id || !s.consent.has(id) || !valid(s)) return false;
+      interrupted = true;
+      turnController.abort();
+      return true;
+    }
     function check() {
       signal.throwIfAborted();
       if (!valid(s) || !s.active || !s.consent.has(id)) throw new Error('VOICE_ENDED');
@@ -176,6 +186,7 @@ function createVoiceSessions({ home, voice, providers, chatQuota, now = Date.now
       check();
       const audio = await io.capture(s.connection, id, signal);
       check();
+      s.interrupt = interrupt;
       s.status = 'thinking';
       void refresh(s);
       const question = await providers.transcribe(audio, signal);
@@ -185,13 +196,21 @@ function createVoiceSessions({ home, voice, providers, chatQuota, now = Date.now
       check();
       const body = await providers.stream(answer, signal);
       check();
-      await io.playStream(voice, s.connection, body, signal, check);
+      await io.playStream(voice, s.connection, body, signal, check, {
+        speakerId: id,
+        onSpeech() {
+          const member = s.guild.members.cache.get(id);
+          if (member && !member.voice.mute && !member.voice.deaf) interrupt();
+        },
+      });
       check();
       s.history.set(id, [...history, { role: 'user', content: question }, { role: 'assistant', content: answer.text }].slice(-6));
       s.status = 'ready';
     } catch {
-      if (!s.closed) { s.status = 'failed'; logger('TURN_FAILED'); }
+      if (!s.closed && interrupted) s.status = 'interrupted';
+      else if (!s.closed) { s.status = 'failed'; logger('TURN_FAILED'); }
     } finally {
+      s.interrupt = null;
       turnController.abort();
       silence(s);
       s.busy = false;
@@ -210,6 +229,10 @@ function createVoiceSessions({ home, voice, providers, chatQuota, now = Date.now
     const action = i.customId.split(':')[2];
     if (i.customId !== PREFIX + s.nonce + ':' + action) return reply(EXPIRED);
     if (action === 'stop') { stop(s); return i.deferUpdate(); }
+    if (action === 'cut-' + s.turns) {
+      if (s.active && s.busy && s.speaker === id && s.interrupt?.()) return i.deferUpdate();
+      return reply('Hanya pembicara pada giliran ini yang bisa memotong jawaban. Stop menutup seluruh sesi.');
+    }
     if (action === 'agree' && !s.active) {
       if (s.consent.has(id)) return i.deferUpdate();
       s.consent.add(id);

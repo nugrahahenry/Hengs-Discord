@@ -2,6 +2,23 @@
 
 Updated: 2026-12-31
 
+## Hengs Discord v1.116.0
+
+- `feat(voice): Hengs Discord v1.116.0 - interrupt a spoken reply without ending the session`.
+- Local main. Henry handles the push, including the provider lab in cb2f9fe. No deployment,
+  live channel, microphone, provider traffic, activation or command registration.
+- The current speaker can interrupt via the turn-scoped Potong control after capture, or
+  by fresh sustained activity during actual playback. The Discord speaking map adds no
+  receiver subscription. Debounce 300 ms. Release listeners and timers on every exit.
+- No replay, automatic capture, refund or history pair for an interrupted turn. Stop,
+  consent expiry, roster changes and full session limits remain authoritative.
+- Node 22 regression passed 1351/1351 without skips. Includes a delayed permission check
+  exception that must end playback safely and remove activity listeners.
+- Focused voice tests and offline FFmpeg playback with the installed Discord SpeakingMap
+  confirmed one cancellation for sustained activity and none for a second person or
+  short activity. Next, check acoustic echo and perceived response times in a consenting VC
+  only after a separate activation decision.
+
 ## Hengs Discord v1.115.0
 
 - `feat(lab): Hengs Discord v1.115.0 - compare free-first provider and voice benchmark runs`.

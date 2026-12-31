@@ -5,6 +5,13 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.116.0] - 2026-12-31
+
+### Hengs Discord v1.116.0
+
+- Saat pemutar aktif, tanda aktivitas suara berkelanjutan dari pembicara yang meminta jawaban dapat membatalkan pemutaran. Tombol Potong juga berfungsi setelah pengambilan suara selesai, termasuk saat menunggu jawaban.
+- Tidak ada rekaman tambahan atau giliran otomatis. Pertahankan riwayat yang sudah lengkap, batas kuota dan tombol Stop untuk semua peserta.
+
 ## [1.115.0] - 2026-12-31
 
 ### Hengs Discord v1.115.0

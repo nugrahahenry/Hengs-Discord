@@ -96,30 +96,66 @@ async function* guardedPackets(source, signal, verify) {
   }
 }
 
-async function playPackets(voice, connection, decoded, active, verify) {
+// SpeakingMap already tracks packet activity. Never open another receiver subscription.
+const INTERRUPT_MS = 300;
+function watchSpeaker(speaking, { speakerId, onSpeech }, fail) {
+  if (!speaking?.users?.has || !speaking.on || !speaking.off) return; // Potong is still available.
+  let timer;
+  function end(id) {
+    if (id !== speakerId) return;
+    clearTimeout(timer);
+    timer = undefined;
+  }
+  function start(id) {
+    if (id !== speakerId || timer) return;
+    timer = setTimeout(() => {
+      try {
+        if (speaking.users.has(id)) onSpeech();
+      } catch {
+        // Timer callbacks run outside the turn promise. Close playback if revalidation fails.
+        fail();
+      }
+    }, INTERRUPT_MS);
+  }
+  speaking.on('start', start);
+  speaking.on('end', end);
+  return () => {
+    end(speakerId);
+    speaking.off('start', start);
+    speaking.off('end', end);
+  };
+}
+
+async function playPackets(voice, connection, decoded, active, verify, interruption) {
   const frames = Readable.from(guardedPackets(decoded, active, verify), { highWaterMark: 1 });
   const resource = voice.createAudioResource(frames, { inputType: voice.StreamType.Opus });
   const player = voice.createAudioPlayer({ behaviors: { maxMissedFrames: 20, noSubscriber: voice.NoSubscriberBehavior.Stop } });
-  let link;
+  let link, unwatch, cancel, fail;
+  function playing() {
+    if (!active.aborted) unwatch = watchSpeaker(connection.receiver?.speaking, interruption, fail);
+  }
   try {
     active.throwIfAborted();
     verify();
     link = connection.subscribe(player);
     check(link);
     await new Promise((resolve, reject) => {
-      const fail = () => reject(Error('VOICE_PLAYBACK_FAILED'));
-      const cancel = () => { fail(); player.stop(true); };
+      fail = () => reject(Error('VOICE_PLAYBACK_FAILED'));
+      cancel = () => { fail(); player.stop(true); };
       active.addEventListener('abort', cancel, { once: true });
       player.on('error', fail);
       frames.on('error', fail);
+      if (interruption) player.once(voice.AudioPlayerStatus.Playing, playing);
       player.once(voice.AudioPlayerStatus.Idle, () => {
-        active.removeEventListener('abort', cancel);
         if (frames.readableEnded && !active.aborted) resolve();
         else fail();
       });
       player.play(resource);
     });
   } finally {
+    if (cancel) active.removeEventListener('abort', cancel);
+    if (interruption) player.off(voice.AudioPlayerStatus.Playing, playing);
+    unwatch?.();
     player.stop(true);
     link?.unsubscribe();
     frames.destroy();
@@ -127,12 +163,12 @@ async function playPackets(voice, connection, decoded, active, verify) {
   }
 }
 
-async function playStream(voice, connection, body, signal, verify) {
+async function playStream(voice, connection, body, signal, verify, interruption) {
   verify();
   return withOpus(body, signal, (ogg, active) => {
     const decoded = voice.createAudioResource(ogg, { inputType: voice.StreamType.OggOpus }).playStream;
-    return playPackets(voice, connection, decoded, active, verify);
+    return playPackets(voice, connection, decoded, active, verify, interruption);
   });
 }
 
-module.exports = { audioChunks, withOpus, playPackets, playStream };
+module.exports = { audioChunks, withOpus, playPackets, playStream, INTERRUPT_MS };

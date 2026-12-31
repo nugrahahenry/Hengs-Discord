@@ -2,14 +2,20 @@
 
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.115.0** · Provider Benchmark Lab membandingkan kualitas, kelengkapan dan waktu respons secara manual. Mode suara tetap mati secara default.
+**Hengs Discord v1.116.0** · Pembicara dapat menyela Puck atau menekan Potong tanpa menutup sesi. Mode suara tetap mati secara default.
 
 ### Ngobrol di VC
 
 1. Di server utama, masuk ruang suara biasa. Panggil `/voice join` di bot-commands. Hengs masuk diam seperti biasa.
 2. Jalankan `/voice ngobrol`. Di chat VC, baca panel bersama 1 sampai 8 peserta manusia. Semua orang termasuk pemohon harus menekan **Saya setuju** dalam dua menit. Siapa pun boleh menolak.
 3. Tekan **Bicara**, tunggu tanda 🎙 lalu tanyakan satu hal. Hingga 10 detik suara penekan tombol dikirim ke Groq untuk transkripsi dan jawaban. Jeda satu detik mengakhiri pengambilan. Gemini menerima teks jawaban untuk disuarakan ke seluruh VC. Jangan sebut data pribadi. Kebijakan penyedia berlaku untuk data yang sudah dikirim.
-4. Puck mulai bicara setelah enam paket awal siap. Setiap orang punya konteks sendiri sampai tiga pasang tanya jawab di RAM, terpisah dari riwayat chat. Tidak ada rekaman di disk atau transkrip di panel. **Stop**, `/hengs reset` oleh peserta, perubahan peserta, putus koneksi, enam giliran atau lima menit mengakhiri sesi. `/voice leave` mengeluarkan Hengs.
+4. Puck mulai bicara setelah enam paket awal siap. Pembicara tadi bisa menyela dengan bicara lagi saat Puck sedang menjawab. Tombol **Potong** juga bisa dipakai saat menunggu jawaban, setelah rekaman selesai.
+5. Tunggu panel menampilkan **Jawaban dipotong**. Tekan **Bicara** lagi dan tunggu 🎙 untuk menyampaikan koreksi. Ucapan saat menyela tidak ditranskripsi. Giliran yang dipotong tetap terhitung dalam kuota. Pasangan tanya jawab yang terpotong tidak masuk riwayat.
+6. Semua peserta bisa menekan **Stop** untuk menutup sesi. `/hengs reset` oleh peserta, perubahan peserta, putus koneksi, enam giliran atau lima menit juga mengakhiri sesi. `/voice leave` mengeluarkan Hengs.
+
+Interupsi memakai tanda aktivitas suara Discord dari pembicara terakhir selama sekitar 300 milidetik saat pemutar aktif. Tidak ada pengambilan audio tambahan. Suara peserta lain tidak memotong jawaban. Gema atau suara latar dari mikrofon pembicara bisa memicu interupsi. Bila tanda aktivitas tidak tersedia, gunakan **Potong**.
+
+Setiap orang punya konteks sendiri sampai tiga pasang tanya jawab di RAM, terpisah dari riwayat chat. Tidak ada rekaman di disk atau transkrip di panel.
 
 Puck menyesuaikan tempo dan pilihan kata untuk tiap pembicara. Coba “gimana cara menang waktu mabar”, “maksud gue pas draft pick” lalu “ganti topik, jelasin rumus luas lingkaran”. Koreksi mempertahankan topik. Pergantian topik yang jelas di awal ucapan memisahkan riwayat yang dipakai untuk menjawab. Saat curhat, Hengs diarahkan untuk mendengarkan dulu. Pilihan gaya mengikuti petunjuk bahasa dari transkrip dan bisa keliru.
 

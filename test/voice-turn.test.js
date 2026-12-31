@@ -120,6 +120,99 @@ test('only the requesting speaker is captured and follow-up context stays per sp
   r.sessions.cancel();
 });
 
+test('interrupt keeps consent, prior completed history and limits, without capturing a new utterance', async () => {
+  const r = rig();
+  await r.ready();
+  assert.match(r.panels[0].content, /aktivitas suara Discord/);
+  await r.click('talk');
+  const play = r.io.playStream;
+  let lateCallback;
+  r.io.playStream = async (_, conn, body, signal, check, cut) => {
+    assert.equal(cut.speakerId, 'a');
+    assert.equal(conn.receiver.subscriptions.size, 0);
+    lateCallback = cut.onSpeech;
+    r.guild.members.cache.get('a').voice.mute = true;
+    cut.onSpeech();
+    assert.equal(signal.aborted, false);
+    r.guild.members.cache.get('a').voice.mute = false;
+    cut.onSpeech();
+    assert.equal(signal.aborted, true);
+  };
+  await r.click('talk');
+  await flush();
+  assert.match(r.panels.at(-1).content, /dipotong/);
+  assert.equal(r.conn.joinConfig.selfDeaf, true);
+  assert.equal(r.events.filter(e => e === 'capture-a').length, 2);
+  assert.equal(r.events.filter(e => e === 'spent-a').length, 2);
+  assert.deepEqual(r.logs, []);
+  r.io.playStream = async (...args) => {
+    lateCallback();
+    assert.equal(args[3].aborted, false);
+    await play(...args);
+  };
+  await r.click('talk');
+  assert.deepEqual(r.events.filter(e => e.q).at(-1).history.map(m => m.content), ['fixture-a', 'answer']);
+  await r.click('talk', 'b');
+  assert.deepEqual(r.events.filter(e => e.q).at(-1).history, []);
+  assert.deepEqual(r.logs, []);
+  assert.equal(r.events.filter(e => e === 'play').length, 3);
+  r.sessions.cancel();
+});
+
+test('turn-scoped button rejects outsiders, replay and another participant and drops late provider replies', async () => {
+  const r = rig();
+  await r.ready();
+  for (const n of [1, 2]) {
+    const gate = Promise.withResolvers(), started = Promise.withResolvers();
+    r.providers.answer = async (q, history, signal) => {
+      assert.deepEqual(history, []);
+      started.resolve(signal);
+      return gate.promise;
+    };
+    const pending = r.click('talk');
+    const signal = await started.promise;
+    await flush();
+    const button = r.panels.at(-1).components[0].components.find(b => b.label === 'Potong');
+    assert.ok(button.custom_id.endsWith(':cut-' + n));
+    await r.click('cut-' + n, 'b');
+    await r.click('cut-' + n, 'other');
+    await r.click('cut-' + n, 'a', { message: { id: 'old' } });
+    await r.click('cut-' + (n - 1));
+    assert.equal(signal.aborted, false);
+    await r.click('cut-' + n);
+    assert.equal(signal.aborted, true);
+    await r.click('cut-' + n);
+    await r.click('talk');
+    assert.equal(r.events.filter(e => e === 'capture-a').length, n);
+    gate.resolve({ text: 'late' });
+    await pending;
+    assert.match(r.panels.at(-1).content, /dipotong/);
+    assert.ok(!r.panels.at(-1).components[0].components.some(b => b.label === 'Potong'));
+    assert.ok(!r.events.includes('tts'));
+  }
+  assert.deepEqual(r.logs, []);
+  r.sessions.cancel();
+});
+
+test('interrupt cannot defeat the turn limit or a full session stop', async () => {
+  for (const end of ['cap', 'stop', 'roster']) {
+    const r = rig();
+    await r.ready();
+    r.io.playStream = async (_, conn, body, signal, check, cut) => {
+      if (end === 'roster') r.add('other');
+      cut.onSpeech();
+      if (end === 'stop') await r.click('stop', 'b');
+      assert.equal(signal.aborted, true);
+    };
+    const count = end === 'cap' ? 6 : 1;
+    for (let i = 0; i < count + 1; i++) await r.click('talk');
+    await flush();
+    assert.equal(r.events.filter(e => e === 'spent-a').length, count);
+    assert.deepEqual(r.panels.at(-1).components, []);
+    assert.equal(r.conn.joinConfig.selfMute, true);
+  }
+});
+
 test('the original roster is binding during consent, recording, transcription, answer, synthesis and playback', async () => {
   for (const stage of ['capture', 'transcribe', 'answer', 'stream', 'playStream']) {
     const r = rig();
@@ -127,7 +220,7 @@ test('the original roster is binding during consent, recording, transcription, a
     const gate = Promise.withResolvers();
     const started = Promise.withResolvers();
     const target = Object.hasOwn(r.io, stage) ? r.io : r.providers;
-    target[stage] = (...args) => { started.resolve(args.at(stage === 'playStream' ? -2 : -1)); return gate.promise; };
+    target[stage] = (...args) => { started.resolve(args.at(stage === 'playStream' ? 3 : -1)); return gate.promise; };
     const attempt = r.click('talk');
     const signal = await started.promise;
     await r.click('talk', 'b');
