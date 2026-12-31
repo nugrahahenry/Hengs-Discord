@@ -5,6 +5,14 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.123.0] - 2026-12-31
+
+### Hengs Discord v1.123.0
+
+- Open a hands-free consent panel from a direct voice request or bot reply. Plain joins explain how to start.
+- Allow up to five human participants with unanimous consent and one speaker at a time. Keep conversation fragments, settings, quota and history per speaker. Roster changes end the session.
+- Close immediately on disconnect or kick, retire automatic room restoration and allow owners and admins to request leave across rooms.
+
 ## [1.122.0] - 2026-12-31
 
 ### Hengs Discord v1.122.0

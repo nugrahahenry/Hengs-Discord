@@ -7,7 +7,7 @@ function handsFreePolicy(scope) {
     allows: (opener, speaker) => opener === speaker,
   });
   if (scope === 'participants') return Object.freeze({
-    notice: 'Hanya suaramu yang bisa dikirim otomatis setelah kamu setuju.',
+    notice: 'Suara setiap peserta bisa dikirim otomatis, satu orang per giliran.',
     allows: () => true, // Session enforces exact roster, permission and unanimous consent.
   });
   return null;

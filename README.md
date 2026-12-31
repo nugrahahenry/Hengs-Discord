@@ -1,8 +1,8 @@
 # 🤖 Hengs Discord Bot — Henzzz
-
+Setelah `/voice join`, balas pesan Hengs dengan `gw mau ngobrol, coba stop mute` atau jalankan `/voice ngobrol handsfree:true`. Untuk langsung meminta keduanya, tulis `@Hengs Bot sini join vc buat ngobrol`. Buka chat VC dan baca cakupannya. Semua orang perlu menekan **Setuju Hands-Free** sebelum mikrofon dan pendengaran Hengs aktif. Setiap orang bisa menekan **Stop**. Jika ada yang masuk, keluar atau pindah, mulai lagi dengan persetujuan baru.
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.122.0** · Smart Voice Persona untuk bercanda, curhat, belajar dan diskusi serius.
+**Hengs Discord v1.123.0** · Ngobrol di VC untuk 1 sampai 5 orang dengan persetujuan setiap peserta.
 
 ### Smart Memory untuk anggota
 
@@ -40,8 +40,8 @@ Aturan bahasa Indonesia ini berjalan lokal dan bisa keliru membaca maksud atau h
 
 Untuk operator, saat fitur suara aktif, `HENGS_HANDSFREE_SCOPE` yang tidak disetel mengikuti `participants`. Nilai `opener` membatasi giliran otomatis ke pembuka sesi. Nilai kosong eksplisit atau tidak dikenal menonaktifkan mode otomatis. Keduanya tetap dibatasi satu manusia. Pengaturan ini tidak menyalakan bot atau mengaktifkan rekaman. Setiap sesi perlu persetujuan baru. Sinkronisasi perintah dan aktivasi terpisah dari pengembangan lokal.
 
-### Ngobrol di VC
-
+2. Jalankan `/voice ngobrol` untuk mode manual. Semua peserta perlu menekan **Saya setuju** dalam dua menit. Maksimal lima orang. Bot lain tidak dihitung dan bisa mendengar jawaban. Riwayat dan potongan cerita setiap pembicara terpisah. Jika peserta berubah, mulai lagi dengan persetujuan baru.
+Node 22.12+ (22.x). Di server utama, gunakan `@Hengs Bot join vc` atau `/voice join` di bot-commands. Hengs masuk dengan mic dan pendengaran mati. Sebut `@Hengs Bot keluar vc` atau gunakan `/voice leave` untuk mengeluarkannya. Owner dan admin bisa meminta Hengs keluar dari ruang lain. Anggota biasa harus berada di VC yang sama. Hanya admin yang bisa memindahkan Hengs dari VC lain. Setelah disconnect, kick atau restart, undang lagi secara eksplisit.
 1. Di server utama, masuk ruang suara biasa. Panggil `/voice join` di bot-commands. Hengs masuk diam seperti biasa.
 2. Jalankan `/voice ngobrol` saat kamu satu-satunya orang di VC. Baca panel lalu tekan **Saya setuju** dalam dua menit. Perintah join juga menolak VC dengan dua orang atau lebih. Bot lain seperti bot musik boleh ikut dan bisa mendengar jawaban. Hengs tidak memproses suara bot. Jika orang kedua masuk, sesi berakhir dan Hengs kembali diam sampai dimulai ulang dengan persetujuan baru.
 3. Tekan **Bicara**, tunggu tanda 🎙 lalu tanyakan satu hal. Hingga 10 detik suara penekan tombol dikirim ke Groq untuk transkripsi dan jawaban. Jeda 1 sampai 1,6 detik mengakhiri pengambilan. Gemini menerima teks jawaban untuk disuarakan ke seluruh VC. Jangan sebut data pribadi. Kebijakan penyedia berlaku untuk data yang sudah dikirim.
@@ -715,7 +715,7 @@ Jika pesan gambar di Discord terhapus atau isinya berbeda, publikasi berhenti sa
 
 ## 🛠️ Stack
 
-| Komponen | Teknologi |
+  once per 6 hours per failure.
 |---|---|
 | Runtime | Node.js |
 | Library | discord.js v14 |

@@ -68,6 +68,36 @@ test('clarification instead of a wave cannot trigger an action, even with a busy
   assert.equal(replies.length, 3);
 });
 
+test('voice follow-up routes mentions and verified replies to consent without granting it', async () => {
+  const guild = { id: 'home', members: { me: { voice: { channelId: 'vc' } } } };
+  const m = { ...message(''), guild, guildId: guild.id, member: { voice: { channelId: 'vc' } }, author: { id: 'speaker' } };
+  const starts = [], replies = [];
+  const respond = createVoiceResponder(() => assert.fail('no move'), { start(i, handsFree) {
+    starts.push([i.user.id, handsFree]);
+    return 'panel';
+  } });
+  const reply = { ...m, content: 'gw mau ngobrol, coba stop mute', mentions: { repliedUser: { id: '123' } },
+    id: 'one', reply: async body => replies.push(body.content) };
+  await Promise.all([respond(reply, '123'), respond(reply, '123')]);
+  assert.deepEqual(starts, [['speaker', true]]);
+  assert.deepEqual(replies, ['panel']);
+  const cached = { ...reply, id: 'two', mentions: {}, reference: { channelId: 'cmd', messageId: 'first' },
+    channel: { ...reply.channel, id: 'cmd', messages: { cache: new Map([['first', { author: { id: '123' } }]]) } } };
+  assert.equal(await respond(cached, '123'), true);
+  assert.equal(await respond({ ...cached, id: 'three', reference: { channelId: 'cmd', messageId: 'fake' } }, '123'), false);
+  for (const s of ['unmute dong', 'buka mic', 'stop mute', 'gw mau ngobrol', 'mau ngobrol di vc']) {
+    assert.equal(voiceIntent({ ...m, content: '<@123> ' + s }, '123'), 'talk');
+  }
+  assert.equal(voiceIntent({ ...m, content: '<@123> sini join vc buat ngobrol' }, '123'), 'join-talk');
+  for (const s of ['jangan unmute', 'dia bilang unmute', 'unmute orang lain', 'buka mic?', 'gw mau ngobrol soal kuliah', 'jangan disconnect', 'kalau sepi keluar dari voice lain']) {
+    assert.equal(voiceIntent({ ...m, content: '<@123> ' + s }, '123'), null);
+  }
+  assert.equal(voiceIntent({ ...m, member: { voice: {} }, content: '<@123> gw mau ngobrol' }, '123'), null);
+  for (const s of ['disconnect dong', 'keluar dari voice lain', 'keluar dari vc itu', 'keluar']) {
+    assert.equal(voiceIntent({ ...m, content: '<@123> ' + s }, '123'), 'leave');
+  }
+});
+
 test('separate phrasing, no punctuation and a real member in a different room', () => {
   assert.equal(voiceIntent(message('tugas aku sudah beres silakan keluar dari vc'), '123'), 'leave');
   assert.equal(voiceIntent(message('kelas selesai, jadi gabung ke voice aku ya'), '123'), 'join');

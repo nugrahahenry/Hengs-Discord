@@ -23,7 +23,7 @@ module.exports = {
 
     .addSubcommand(sub => sub
       .setName('ngobrol')
-      .setDescription('Ngobrol berdua dengan Hengs selama 5 menit. Bot musik boleh ikut.')
+      .setDescription('Ngobrol bergantian dengan Hengs. 1 sampai 5 orang, semua perlu setuju dahulu.')
       .addBooleanOption(opt => opt.setName('handsfree')
         .setDescription('Giliran otomatis tanpa kata pemicu. Perlu persetujuan khusus semua peserta.'))
     )

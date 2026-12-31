@@ -214,11 +214,108 @@ test('sustained speech before playback yields without reopening the mic or commi
   }
 });
 
-test('a second human prevents opening both modes, even with a music bot nickname', async () => {
+test('two to five humans each consent once, one at a time, with isolated history and preferences', async () => {
+  for (const count of [2, 3, 4, 5]) for (const automatic of [true, false]) {
+    const profiles = [];
+    const r = rig({ handsFreePolicy: fixturePolicy, voicePreferences: (_, id) => {
+      profiles.push(id);
+      return { voice: id === 'a', preference: id };
+    } });
+    const ids = ['a', ...Array.from({ length: count - 1 }, (_, n) => r.add('person' + n).id)];
+    const agree = automatic ? 'autoagree' : 'agree';
+    await r.start('a', automatic ? auto : {});
+    for (const id of ids.slice(0, -1)) await r.click(agree, id);
+    await r.click(agree, 'a');
+    await r.click(agree, 'b');
+    activity(r, 'a');
+    await r.click('talk-0');
+    assert.deepEqual(r.events, []);
+    assert.ok(r.panels.at(-1).content.includes((count - 1) + '/' + count));
+    await r.click(agree, ids.at(-1));
+    const prefs = [];
+    const answer = r.providers.answer;
+    r.providers.answer = (...args) => { prefs.push(args[3]?.preference); return answer(...args); };
+    const speak = async id => {
+      if (automatic) activity(r, id);
+      else await r.click('talk', id);
+      await flush();
+    };
+    for (const id of [...ids, 'a']) await speak(id);
+    const chats = r.events.filter(e => e.q);
+    assert.deepEqual(profiles, [...ids, 'a']);
+    assert.deepEqual(prefs, profiles.map(id => id === 'a' ? id : undefined));
+    assert.deepEqual(chats.map(e => e.history.length), [...ids.map(() => 0), 2]);
+    assert.deepEqual(chats.at(-1).history.map(e => e.content), ['fixture-a', 'answer']);
+    assert.equal(r.events.filter(e => e === 'play').length, count + 1);
+    assert.ok(r.panels.every(p => p.content.length <= 2000 && !p.content.includes('fixture-')));
+    r.sessions.cancel();
+  }
+});
+
+test('group hands-free isolates pending stories, ignores overlapping starts and aborts on departure', async () => {
+  const r = rig({ handsFreePolicy: fixturePolicy });
+  const peer = r.add('peer');
+  await r.start('a', auto);
+  await r.click('autoagree');
+  await r.click('autoagree', 'peer');
+  const say = async (id, text) => {
+    r.providers.transcribe = async () => text;
+    activity(r, id);
+    await flush();
+  };
+  await say('a', 'Dengerin dulu, cerita pribadi');
+  await say('peer', 'Berapa dua tambah dua?');
+  await say('a', 'Menurut lu gimana?');
+  const chats = r.events.filter(e => e.q);
+  assert.deepEqual(chats.map(e => e.q), ['Berapa dua tambah dua?', 'cerita pribadi Menurut lu gimana?']);
+  const block = Promise.withResolvers();
+  let signal;
+  r.io.capture = (c, id, s) => { signal = s; return block.promise; };
+  activity(r, 'peer');
+  activity(r, 'a');
+  assert.equal(r.events.filter(e => String(e).startsWith('spent-')).length, 4);
+  r.guild.voiceStates.cache.delete('peer');
+  r.sessions.voiceState(peer.voice, { ...peer.voice, channelId: null });
+  assert.equal(signal.aborted, true);
+  block.resolve('late');
+  await flush();
+  assert.equal(r.events.filter(e => e === 'play').length, 2);
+  assert.deepEqual(r.panels.at(-1).components, []);
+});
+
+test('bot disconnect cannot rejoin the previous channel just to silence the microphone', async () => {
+  const r = await automatic();
+  const me = r.guild.members.me;
+  me.voice.channelId = null;
+  r.sessions.voiceState({ channelId: 'vc' }, me.voice);
+  assert.deepEqual(r.events, ['unmute']);
+  assert.equal(r.conn.state.status, 'destroyed');
+  assert.equal(r.conn.receiver.speaking.listenerCount('start'), 0);
+});
+
+test('failed mic activation or moderator mute gives guidance without listening', async () => {
+  for (const muted of [true, false]) {
+    const r = rig({ handsFreePolicy: fixturePolicy });
+    r.guild.members.me.voice.serverMute = muted;
+    r.conn.rejoin = () => false;
+    const result = await r.start('a', auto);
+    if (muted) assert.match(result, /moderator/);
+    else {
+      await r.click('autoagree');
+      await flush();
+      assert.match(r.panels.at(-1).content, /Mic atau pendengaran/);
+      assert.deepEqual(r.panels.at(-1).components, []);
+    }
+    activity(r, 'a');
+    assert.deepEqual(r.events, []);
+  }
+});
+
+test('a sixth human prevents opening both modes, even with a music bot nickname', async () => {
   for (const options of [auto, {}]) {
     const r = rig({ handsFreePolicy: fixturePolicy });
-    r.add('other').displayName = 'Jockie Music';
-    assert.match(await r.start('a', options), /satu orang/);
+    for (let n = 0; n < 5; n++) r.add('other' + n).displayName = 'Jockie Music';
+    assert.match(await r.start('a', options), /5 orang/);
     assert.deepEqual(r.panels, []);
     assert.deepEqual(r.events, []);
   }
@@ -240,7 +337,7 @@ test('music can play throughout, never authorize or open a stream, and cannot ma
   assert.equal(speaking.listenerCount('start'), 1);
   r.sessions.voiceState({ channelId: null }, r.add('second').voice);
   await flush();
-  assert.match(r.panels.at(-1).content, /orang kedua/);
+  assert.match(r.panels.at(-1).content, /Peserta VC berubah/);
   assert.equal(speaking.listenerCount('start'), 0);
   assert.equal(r.conn.joinConfig.selfDeaf, true);
 });

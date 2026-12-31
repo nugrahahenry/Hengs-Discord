@@ -1,6 +1,7 @@
 'use strict';
 
-const SOLO_ONLY = 'Aku baru bisa masuk dan ngobrol kalau hanya ada satu orang di VC. Bot musik boleh ikut. Coba lagi saat kamu sendirian ya.';
+const MAX_PEOPLE = 5;
+const TOO_MANY = 'Maksimal 5 orang per VC untuk ngobrol dengan Hengs. Bot musik tidak dihitung.';
 const UNKNOWN = 'Aku belum bisa memastikan siapa saja di VC. Coba lagi sebentar ya.';
 
 // Inspect voice states, not channel.members which can omit uncached members.
@@ -17,8 +18,8 @@ function occupants(guild, room) {
     if (member.user.bot) bots.add(id);
     else humans.add(id);
   }
-  if (humans.size > 1) return { error: SOLO_ONLY };
+  if (humans.size > MAX_PEOPLE) return { error: TOO_MANY };
   return { humans, bots };
 }
 
-module.exports = { occupants, SOLO_ONLY, UNKNOWN };
+module.exports = { occupants, MAX_PEOPLE, TOO_MANY, UNKNOWN };

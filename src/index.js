@@ -22,7 +22,6 @@ const state = require('./state');
 const { generateCard } = require('./utils/welcome-card');
 const { AttachmentBuilder, escapeMarkdown } = require('discord.js');
 const roleStore = require('./utils/role-store');
-const voiceStore = require('./utils/voice-store');
 const { assignMemberRole, buildWelcomeEmbed, findOnboardingChannel } = require('./utils/member-onboarding');
 const { refreshServerStats } = require('./utils/server-stats');
 const { createFailureReporter, findBotChannel, missingPermissions } = require('./utils/failure-report');
@@ -329,18 +328,11 @@ client.once(Events.ClientReady, async (c) => {
     console.log(`🧹 ${staleTranslationDirs} folder sementara penerjemahan lama dibersihkan.`);
   }
 
-  // ── Auto-rejoin voice channel terakhir (kalau sebelumnya bot di voice) ──────
+  // A prior room is never a fresh invitation to join.
   for (const guild of c.guilds.cache.values()) {
     if (!guildAccess.isHome(guild.id)) continue;
-    const channelId = voiceStore.getVoiceChannel(guild.id);
-    if (!channelId) continue;
-    const channel = guild.channels.cache.get(channelId);
-    if (!channel) { voiceStore.clearVoiceChannel(guild.id); continue; }
-    const result = await voiceCommand.call({ guild, action: 'join', target: channel, restore: true });
-    const joined = guild.members.me?.voice?.channelId === channel.id;
-    await postBotChannel(guild, joined ? 'status' : 'log', joined
-      ? '🎧 Hengs kembali ke VC terakhir dalam mode diam.'
-      : 'Auto-join VC terakhir belum berhasil. ' + result);
+    try { voiceCommand.call.startup(guild); }
+    catch { console.warn('[voice] STARTUP_EXIT_FAILED'); }
   }
 });
 
@@ -532,7 +524,7 @@ client.on(Events.MessageBulkDelete, messages => messages.forEach(voiceSessions.r
 for (const event of [Events.ChannelUpdate, Events.GuildMemberUpdate, Events.GuildRoleUpdate]) {
   client.on(event, (_, current) => voiceSessions.recheck(current));
 }
-const respondToVoice = createVoiceResponder(voiceCommand.call);
+const respondToVoice = createVoiceResponder(voiceCommand.call, voiceSessions);
 const chatActions = createChatActions({ sharing: communitySharing, scrim: scrimResults, guildAccess });
 
 // One home LLM message: the daily cap (owner exempt), then the intent classifier. Null means the cap answered already.
@@ -549,6 +541,10 @@ async function homeRoute(msg, text) {
 
 // ── Voice rooms: joining a door creates a room, empty rooms close (owner request, 2026-10-26) ──
 client.on(Events.VoiceStateUpdate, (oldState, newState) => {
+  if (guildAccess.isHome(newState.guild.id)) {
+    try { voiceCommand.call.voiceState(oldState, newState); }
+    catch { console.warn('[voice] DISCONNECT_FAILED'); }
+  }
   voiceSessions.voiceState(oldState, newState);
   voiceRooms.handleVoiceState(oldState, newState).catch(() => console.error('[voice-rooms] VOICE_STATE_FAILED'));
 });
@@ -588,6 +584,11 @@ client.on(Events.MessageCreate, async (msg) => {
     await require('./ops/appreciation-chat').handle(msg, client.user.id);
     return;
   }
+  // A reply with notifications off must still point to Hengs in this channel.
+  if (messageScope.kind === 'home' && !msg.mentions.repliedUser && msg.reference?.messageId
+      && msg.reference.channelId === msg.channel.id && !msg.mentions.users?.has(client.user.id)
+      && msg.channel.messages?.cache?.get(msg.reference.messageId)?.author?.id === client.user.id
+      && await respondToVoice(msg, client.user.id)) return;
   if (!msg.mentions.has(client.user, { ignoreEveryone: true, ignoreRoles: true })
       && msg.mentions.repliedUser?.id !== client.user.id) return;
   // Home server: Hengs chats in tanya-hengs (or bot-commands) and bot-settings, coaches in hasil-scrim, and only waves

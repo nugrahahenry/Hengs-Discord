@@ -52,7 +52,7 @@ function roster(guild, room, connection, voice) {
       || me.voice.serverMute || me.voice.serverDeaf
       || !room.permissionsFor(me)?.has([P.ViewChannel, P.Connect, P.Speak, P.SendMessages])) return null;
   const { error, humans, bots } = occupants(guild, room);
-  if (error || !bots.has(me.id) || humans.size !== 1) return null;
+  if (error || !bots.has(me.id) || !humans.size) return null;
   for (const id of humans) {
     const member = guild.members.cache.get(id);
     if (!member || !room.permissionsFor(member)?.has([P.ViewChannel, P.Connect])) return null;
@@ -82,7 +82,7 @@ function render(session) {
       '“Dengerin dulu” menahan jawaban sampai kamu minta tanggapan. Transkripsi tetap aktif. Potongan cerita ditahan di memori sesi hingga 30 detik untuk disambung.',
       'Bicara lagi saat Hengs berpikir atau bersuara bisa memotong jawaban. Hanya tanda aktivitas suara Discord yang dipakai. '
         + (auto ? 'Tunggu tanda siap sebelum mulai lagi.' : 'Untuk merekam pertanyaan baru, tekan Bicara lagi.'),
-      'Hanya satu orang. Bot lain di VC bisa mendengar jawaban. Preferensi /hengs memory dipakai jika kamu mengizinkan suara. Jangan sebut informasi pribadi. Sesi berhenti saat orang kedua masuk atau kamu menekan Stop.',
+      '1 sampai 5 orang, bicara bergantian. Jawaban terdengar oleh semua, termasuk bot lain. Riwayat tiap orang terpisah. Preferensi /hengs memory dipakai hanya dengan izin suara. Hindari data pribadi. Peserta berubah atau satu orang menekan Stop, sesi berakhir.',
       (auto && AUTO_STATUS[session.status]) || STATUS[session.status],
     ].filter(Boolean).join('\n'),
     components: [{ type: 1, components: buttons }], allowedMentions: NO_PINGS,
@@ -110,7 +110,8 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
     if (!s.openMic) return;
     s.openMic = false;
     try {
-      if (connection.joinConfig.channelId === s.room.id && connection.state.status === voice.VoiceConnectionStatus.Ready
+      if (s.guild.members.me?.voice?.channelId === s.room.id && connection.joinConfig.channelId === s.room.id
+          && connection.state.status === voice.VoiceConnectionStatus.Ready
           && connection.rejoin({ channelId: s.room.id, selfMute: true, selfDeaf: true })) return;
     } catch { logger('SILENCE_FAILED'); }
     connection.destroy();
@@ -124,7 +125,8 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
     clearTimeout(s.timer);
     s.connection.off('stateChange', s.stateChange);
     s.controller.abort();
-    s.flow.clear();
+    for (const flow of s.flows.values()) flow.clear();
+    s.flows.clear();
     s.history.clear();
     silence(s);
     void refresh(s);
@@ -151,11 +153,14 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
     return true;
   }
 
-  async function start(i) {
+  async function start(i, automatic = i.options?.getBoolean?.('handsfree') === true) {
     if (!home || i.guildId !== home || i.guild?.id !== home || i.user.bot || !providers) return 'Ngobrol suara belum aktif di sini.';
-    const automatic = i.options?.getBoolean?.('handsfree') === true;
     if (automatic && !handsFreePolicy) return 'Hands-Free belum aktif. Buka sesi manual tanpa opsi handsfree.';
-    if (live && valid(live)) return 'Sudah ada sesi. Lihat panel di chat VC yang sedang dipakai.';
+    if (live && valid(live)) {
+      if (!live.ids.has(i.user.id)) return 'Aku lagi di sesi VC lain.';
+      if (!live.active) return 'Buka chat VC. Tunggu semua peserta menekan ' + (live.auto ? 'Setuju Hands-Free.' : 'Saya setuju.');
+      return live.auto ? 'Hands-Free aktif. Tunggu tanda 🎙 di chat VC.' : 'Sesi manual aktif. Tekan Bicara di chat VC untuk membuka mic.';
+    }
     const room = i.guild.members.cache.get(i.user.id)?.voice?.channel;
     if (room) {
       const people = occupants(i.guild, room);
@@ -163,17 +168,20 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
     }
     const connection = voice.getVoiceConnection(home);
     const ids = roster(i.guild, room, connection, voice);
-    if (automatic && !connection?.receiver?.speaking?.users) return 'Aktivitas suara belum tersedia. Coba sesi manual.';
     if (!ids?.has(i.user.id) || !connection.joinConfig.selfDeaf || !connection.joinConfig.selfMute
         || !i.guild.members.me.voice.selfDeaf || !i.guild.members.me.voice.selfMute || connection.receiver.subscriptions.size) {
-      return 'Pakai /voice join dulu di VC biasa saat kamu sendirian. Bot musik boleh ikut. Pastikan Hengs bisa bicara dan menulis di chat VC.';
+      if (i.guild.members.me?.voice?.serverMute || i.guild.members.me?.voice?.serverDeaf) {
+        return 'Aku dibisukan atau ditulikan oleh server. Minta moderator membukanya dulu.';
+      }
+      return 'Masuk VC biasa dengan 1 sampai 5 orang, lalu pakai /voice join. Pastikan aku bisa bicara dan menulis di chat VC.';
     }
+    if (automatic && !connection.receiver.speaking?.users) return 'Aktivitas suara belum tersedia. Coba sesi manual.';
     if (!openings.allows(i.user.id) || !daily.allows(home)) return 'Batas sesi suara hari ini sudah tercapai.';
     openings.spend(i.user.id);
     const s = live = { guild: i.guild, room, connection, ids, consent: new Set(), nonce: randomBytes(12).toString('hex'),
       auto: automatic ? handsFreePolicy : null, opener: i.user.id,
       active: false, closed: false, busy: false, turns: 0, status: 'waiting', history: new Map(),
-      flow: createConversation({ speaker: i.user.id, now }),
+      flows: new Map([...ids].map(speaker => [speaker, createConversation({ speaker, now })])),
       controller: new AbortController(), pending: Promise.resolve() };
     s.stateChange = (_, state) => { if (state.status !== voice.VoiceConnectionStatus.Ready) stop(s); };
     connection.on('stateChange', s.stateChange);
@@ -239,7 +247,10 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
         fail() { logger('ACTIVITY_FAILED'); stop(s); },
       });
     } catch {
-      if (!s.closed) { logger('ACTIVITY_FAILED'); stop(s); }
+      if (!s.closed) {
+        logger('ACTIVITY_FAILED');
+        stop(s, 'Mic atau pendengaran Hengs belum siap. Cek izin VC, lalu coba /voice leave dan /voice join lagi.');
+      }
     }
   }
 
@@ -287,7 +298,7 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
       signal.addEventListener('abort', disarm, { once: true });
       const text = await providers.transcribe(audio, signal);
       check();
-      const decision = s.flow.decide(id, text);
+      const decision = s.flows.get(id).decide(id, text);
       if (decision.status !== 'answer') {
         s.status = decision.status;
         return;
@@ -364,8 +375,7 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
     if (!s || newState.guild.id !== home) return;
     if (oldState.channelId !== newState.channelId && [oldState.channelId, newState.channelId].includes(s.room.id)
         && newState.member?.user?.bot !== true) {
-      stop(s, newState.channelId === s.room.id && newState.member?.user?.bot === false
-        ? 'Sesi dihentikan karena orang kedua masuk. Mulai lagi dengan /voice ngobrol saat sendirian.' : undefined);
+      stop(s, 'Peserta VC berubah. Sesi ditutup. Mulai lagi dengan /voice ngobrol agar semua bisa setuju ulang.');
     } else valid(s);
   }
 

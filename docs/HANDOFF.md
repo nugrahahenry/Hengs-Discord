@@ -2,6 +2,14 @@
 
 Updated: 2026-12-31
 
+## Hengs Discord v1.123.0
+
+- `feat(voice): Hengs Discord v1.123.0 - open consent by reply and end disconnected group calls`.
+- Extends live v1.122.0. Includes the voice slash description change. Sync commands on rollout.
+- Henry approved commit, push and Discord-only deployment with health and rollback gates.
+- Replaced the one-person limit with one to five. Each voice participant consents. New or missing human ends the session. No automatic voice join after restart, no new stored data.
+- Node 22 local suite passed 1,411/1,411. See the internal Discord intelligence handoff for cloud status. A real group must still verify microphones and playback.
+
 ## Hengs Discord v1.122.0
 
 - `feat(voice): Hengs Discord v1.122.0 - adapt spoken replies to humor, listening, study and serious discussion`.
