@@ -22,7 +22,8 @@ test('voice lab accepts a complete audio stream split at arbitrary byte boundari
 
 test('stream errors, odd PCM, empty output, oversized, late and partial frames fail closed', async () => {
   const frame = delta('AAE=');
-  for (const bad of [end, frame, frame + end + frame, delta('AA==') + end, delta('%%%') + end,
+  for (const bad of [end, frame, frame + end + frame, frame + end + end, delta('AA==') + end, delta('%%%') + end,
+    encode({ event_type: 'step.delta', delta: { type: 'audio', data: 'AAE=', mime_type: 'audio/wav' } }) + end,
     delta('UklGRg==') + end, frame + encode({ event_type: 'interaction.failed' }) + end,
     delta(Buffer.alloc(720002).toString('base64')) + end]) await assert.rejects(collect([bad]));
 });

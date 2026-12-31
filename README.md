@@ -2,14 +2,16 @@
 
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.111.0** · Obrolan dua arah di VC dengan persetujuan semua peserta, jawaban chat yang diperiksa sebelum disimpan, dan panduan uji model. Mode suara mati secara default.
+**Hengs Discord v1.112.0** · Puck Flash menjawab secara streaming setelah semua peserta setuju. Mode suara tetap mati secara default.
 
 ### Ngobrol di VC
 
 1. Di server utama, masuk ruang suara biasa. Panggil `/voice join` di bot-commands. Hengs masuk diam seperti biasa.
 2. Jalankan `/voice ngobrol`. Di chat VC, baca panel bersama 1 sampai 8 peserta manusia. Semua orang termasuk pemohon harus menekan **Saya setuju** dalam dua menit. Siapa pun boleh menolak.
 3. Tekan **Bicara**, tunggu tanda 🎙 lalu tanyakan satu hal. Hingga 10 detik suara penekan tombol dikirim ke Groq untuk transkripsi dan jawaban. Jeda satu detik mengakhiri pengambilan. Gemini menerima teks jawaban untuk disuarakan ke seluruh VC. Jangan sebut data pribadi. Kebijakan penyedia berlaku untuk data yang sudah dikirim.
-4. Tekan **Bicara** lagi untuk melanjutkan. Setiap orang punya konteks sendiri sampai tiga pasang tanya jawab di RAM, terpisah dari riwayat chat. Tidak ada rekaman di disk atau transkrip di panel. **Stop**, `/hengs reset` oleh peserta, perubahan peserta, putus koneksi, enam giliran atau lima menit mengakhiri sesi. `/voice leave` mengeluarkan Hengs.
+4. Puck mulai bicara setelah enam paket awal siap. Setiap orang punya konteks sendiri sampai tiga pasang tanya jawab di RAM, terpisah dari riwayat chat. Tidak ada rekaman di disk atau transkrip di panel. **Stop**, `/hengs reset` oleh peserta, perubahan peserta, putus koneksi, enam giliran atau lima menit mengakhiri sesi. `/voice leave` mengeluarkan Hengs.
+
+Jawaban mengalir dari Gemini Flash TTS melalui FFmpeg. Saat sesi berhenti, Hengs membuang sisa audio. Kalimat yang sudah terdengar tidak bisa ditarik. Jika koneksi putus di tengah, Hengs tidak mengulangi permintaan dan tidak menambahkan jawaban terputus ke riwayat.
 
 Untuk operator, aktifkan hanya setelah memeriksa izin View Channel, Connect, Speak dan Send Messages, akses chat VC peserta, Discord Voice, FFmpeg dengan libopus, biaya dan kebijakan penyedia. Konfigurasi perlu `HENGS_VOICE_TURNS=1` dan `HENGS_VOICE_STT_MODEL` yang mendukung audio Ogg Opus melalui klien Groq yang sudah dikonfigurasi. Jawaban suara memakai Groq dan model TTS utama Gemini milik fitur caster. Tidak ada pengalihan transkrip ke OpenRouter. Perubahan slash command perlu sinkronisasi terpisah. Maksimal lima pembukaan per orang dan 12 upaya suara per server per hari WIB, ikut memakai kuota chat pemanggil. Batas lokal di RAM kembali kosong saat restart. Periksa juga batas biaya di penyedia.
 
@@ -47,7 +49,7 @@ node scripts/voice-benchmark.js --live candidate lite full
 
 Setiap perintah langsung membuat satu pertanyaan sintetis, mengubahnya menjadi Opus dan melakukan transkripsi tanpa membuka mikrofon. Jika transkrip sesuai, satu jawaban singkat dibuat dan diperiksa sebelum dibacakan. Per percobaan, siapkan kuota untuk dua sintesis suara, satu transkripsi dan satu chat. Pastikan paket akun masih gratis. Kode keluar 2 berarti pemeriksaan isi belum lolos, 1 berarti percobaan gagal.
 
-`baseline` memakai GPT-OSS 120B dan `candidate` memakai Qwen 3.8 27B. Pilihan `wav` menunggu seluruh berkas Flash. Pilihan `flash` atau `lite` mencoba streaming dengan suara Puck. `turbo` dan `full` memilih varian Whisper Large V3. `playableMs` dihitung dari awal transkripsi sampai paket Opus pertama tersedia di pemutar lokal. Angka ini tidak mencakup jeda deteksi akhir ucapan, koneksi VC atau penerimaan di perangkat pendengar. Streaming masih eksperimen terpisah dari bot.
+`baseline` memakai GPT-OSS 120B dan `candidate` memakai Qwen 3.8 27B. Pilihan `wav` menunggu seluruh berkas Flash. Pilihan `flash` atau `lite` mencoba streaming dengan suara Puck. `turbo` dan `full` memilih varian Whisper Large V3. `playableMs` dihitung dari awal transkripsi sampai paket Opus pertama tersedia di pemutar lokal. Angka ini tidak mencakup penyangga awal pemutar VC, jeda deteksi akhir ucapan, koneksi VC atau penerimaan di perangkat pendengar.
 
 ### Fitur komunitas
 

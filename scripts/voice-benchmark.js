@@ -1,8 +1,7 @@
 'use strict';
 
 // Isolated lab. No Discord client or recording device. The only input is a generated math question.
-const { spawn } = require('node:child_process');
-const { once } = require('node:events');
+const { audioChunks, withOpus } = require('../src/voice-turn/stream');
 const { Readable } = require('node:stream');
 const { createAudioResource, StreamType } = require('@discordjs/voice');
 const { createVoiceProviders } = require('../src/voice-turn/providers');
@@ -39,57 +38,8 @@ async function simulateCapture(wav, signal) {
   return packOpus(frames);
 }
 
-// Parse only audio deltas, even when JSON is split across TCP chunks. Ignore other metadata.
-async function* audioChunks(body) {
-  const decoder = new TextDecoder();
-  let pending = '', completed = false, total = 0, size = 0;
-  for await (const chunk of body) {
-    total += chunk.length;
-    check(total <= 3 * 1024 * 1024);
-    const lines = (pending + decoder.decode(chunk, { stream: true })).split('\n');
-    pending = lines.pop();
-    for (const line of lines) {
-      if (!line.startsWith('data:')) continue;
-      const data = line.slice(5).trim();
-      if (!data || data === '[DONE]') continue;
-      const event = JSON.parse(data);
-      check(!event.error && !['error', 'interaction.failed'].includes(event.event_type));
-      if (event.event_type === 'interaction.completed') completed = true;
-      if (event.event_type !== 'step.delta' || event.delta?.type !== 'audio') continue;
-      check(!completed && typeof event.delta.data === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(event.delta.data));
-      const pcm = Buffer.from(event.delta.data, 'base64');
-      size += pcm.length;
-      check(size <= 720000 && pcm.length > 0 && pcm.toString('ascii', 0, 4) !== 'RIFF');
-      yield pcm;
-    }
-  }
-  check(completed && size > 0 && size % 2 === 0 && (!pending.trim() || pending.trim() === 'data: [DONE]'));
-}
-
 async function liveFrames(body, signal, firstAudio, firstFrame) {
-  // 24 kHz mono raw PCM. Flush one page per 20 ms so buffering is part of the measurement.
-  const proc = spawn('ffmpeg', ['-hide_banner', '-nostdin', '-loglevel', 'error', '-protocol_whitelist', 'pipe',
-    '-probesize', '32', '-analyzeduration', '0', '-f', 's16le', '-ar', '24000', '-ac', '1', '-i', 'pipe:0',
-    '-ac', '2', '-ar', '48000', '-c:a', 'libopus', '-b:a', '64k', '-f', 'ogg', '-page_duration', '20000',
-    '-flush_packets', '1', 'pipe:1'], { windowsHide: true, signal, timeout: 15000, stdio: ['pipe', 'pipe', 'ignore'] });
-  const exit = once(proc, 'close');
-  const feed = async () => {
-    let started = false;
-    for await (const pcm of audioChunks(body)) {
-      if (!started) { firstAudio(); started = true; }
-      if (!proc.stdin.write(pcm)) await once(proc.stdin, 'drain');
-    }
-    proc.stdin.end();
-  };
-  const inputError = new Promise((_, reject) => proc.stdin.once('error', reject));
-  try {
-    const [frames, , [code]] = await Promise.race([inputError,
-      Promise.all([packets(proc.stdout, firstFrame), feed(), exit])]);
-    check(code === 0);
-    return frames;
-  } finally {
-    if (proc.exitCode === null) proc.kill();
-  }
+  return withOpus(body, signal, ogg => packets(ogg, firstFrame), firstAudio);
 }
 
 async function benchmark({ env, groq, model, mode, stt = 'turbo', questionWav, request = fetch }) {

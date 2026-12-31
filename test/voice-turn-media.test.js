@@ -4,7 +4,8 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { EventEmitter } = require('node:events');
 const { Readable } = require('node:stream');
-const { capture, packOpus, play, encodeReply } = require('../src/voice-turn/media');
+const { capture, packOpus, encodeReply } = require('../src/voice-turn/media');
+const { playPackets } = require('../src/voice-turn/stream');
 const { createVoiceProviders } = require('../src/voice-turn/providers');
 
 test('capture is scoped to one member, releases on abort and never accepts another subscriber', async () => {
@@ -33,17 +34,55 @@ test('media limits reject malformed frames and invalid audio before spawning FFm
   await assert.rejects(capture({ receiver }, 'member', signal));
 });
 
-test('stop during playback terminates both the player and subscription', async () => {
+function playerRig() {
   const calls = [];
-  const player = Object.assign(new EventEmitter(), { play() { calls.push('play'); }, stop() { calls.push('stop'); } });
-  const voice = { createAudioPlayer: () => player, createAudioResource: () => ({}),
-    StreamType: { OggOpus: 'ogg' }, AudioPlayerStatus: { Idle: 'idle' } };
+  const player = Object.assign(new EventEmitter(), {
+    play(stream) { this.stream = stream; calls.push('play'); },
+    stop() { if (calls.at(-1) !== 'stop') calls.push('stop'); },
+  });
+  const voice = { createAudioPlayer: () => player, createAudioResource: stream => stream,
+    StreamType: { Opus: 'opus' }, AudioPlayerStatus: { Idle: 'idle' }, NoSubscriberBehavior: { Stop: 'stop' } };
   const conn = { subscribe: () => ({ unsubscribe() { calls.push('unsubscribe'); } }) };
   const controller = new AbortController();
-  const result = play(voice, conn, Buffer.from('fixture'), controller.signal);
-  controller.abort();
+  const source = Readable.from(Array(15).fill(Buffer.from([1, 2])));
+  return { calls, player, controller, source,
+    play: (check = () => {}) => playPackets(voice, conn, source, controller.signal, check) };
+}
+
+test('stop after the first frame discards buffered packets and detaches the player', async () => {
+  const rig = playerRig();
+  const result = rig.play();
+  const frame = await rig.player.stream[Symbol.asyncIterator]().next();
+  assert.equal(frame.done, false);
+  rig.controller.abort();
   await assert.rejects(result);
-  assert.deepEqual(calls, ['play', 'stop', 'unsubscribe']);
+  assert.equal(rig.player.stream.destroyed, true);
+  assert.equal(rig.source.destroyed, true);
+  assert.deepEqual(rig.calls, ['play', 'stop', 'unsubscribe']);
+});
+
+test('premature idle and loss of consent during a buffered reply are failures', async () => {
+  const idle = playerRig();
+  const result = idle.play();
+  idle.player.emit('idle');
+  await assert.rejects(result);
+  const revoked = playerRig();
+  let checks = 0;
+  const pending = revoked.play(() => { if (++checks > 4) throw Error('revoked'); });
+  revoked.player.stream.resume();
+  await assert.rejects(pending);
+  assert.equal(revoked.calls.at(-1), 'unsubscribe');
+});
+
+test('a complete stream keeps packet order and succeeds on idle only after drain', async () => {
+  const rig = playerRig();
+  const result = rig.play();
+  let count = 0;
+  for await (const frame of rig.player.stream) { assert.equal(frame.length, 2); count++; }
+  rig.player.emit('idle');
+  await result;
+  assert.equal(count, 15);
+  assert.equal(rig.calls.at(-1), 'unsubscribe');
 });
 
 function fake() {
@@ -72,6 +111,27 @@ test('voice provider integration is explicitly off without activation, an STT pi
   }
   assert.equal(createVoiceProviders({ ...fixture, groq: null }), null);
   assert.deepEqual(fixture.calls, []);
+});
+
+test('live speech is Puck Flash PCM with storage disabled and no retry to WAV on failure', async () => {
+  const fixture = fake();
+  let count = 0;
+  const p = createVoiceProviders({ ...fixture, request: async (_, options) => {
+    count++;
+    const body = JSON.parse(options.body);
+    assert.equal(body.model, 'gemini-3.8-flash-tts');
+    assert.equal(body.stream, true);
+    assert.equal(body.store, false);
+    assert.equal(body.generation_config.speech_config[0].voice, 'Puck');
+    assert.equal(body.response_format.mime_type, 'audio/l16');
+    if (count === 1) return new Response('data: [DONE]', { headers: { 'content-type': 'text/event-stream; charset=UTF-8' } });
+    return new Response('wrong content');
+  } });
+  const signal = new AbortController().signal;
+  assert.ok(await p.stream('Satu jawaban', signal));
+  await assert.rejects(p.stream('Coba lagi', signal), /VOICE_PROVIDER/);
+  await assert.rejects(p.stream('Stop', AbortSignal.abort()));
+  assert.equal(count, 2);
 });
 
 test('only voice context goes to Groq and only the final answer goes to speech synthesis', async () => {

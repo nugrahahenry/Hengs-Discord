@@ -155,7 +155,8 @@ function createVoiceSessions({ home, voice, providers, chatQuota, now = Date.now
   }
 
   async function turn(s, id) {
-    const signal = AbortSignal.any([s.controller.signal, AbortSignal.timeout(65_000)]);
+    const turnController = new AbortController();
+    const signal = AbortSignal.any([s.controller.signal, turnController.signal, AbortSignal.timeout(65_000)]);
     function check() {
       signal.throwIfAborted();
       if (!valid(s) || !s.active || !s.consent.has(id)) throw new Error('VOICE_ENDED');
@@ -182,17 +183,16 @@ function createVoiceSessions({ home, voice, providers, chatQuota, now = Date.now
       const history = s.history.get(id) || [];
       const answer = await providers.answer(question, history, signal);
       check();
-      const wav = await providers.speak(answer, signal);
+      const body = await providers.stream(answer, signal);
       check();
-      const ogg = await io.encodeReply(wav, signal);
-      check();
-      await io.play(voice, s.connection, ogg, signal);
+      await io.playStream(voice, s.connection, body, signal, check);
       check();
       s.history.set(id, [...history, { role: 'user', content: question }, { role: 'assistant', content: answer }].slice(-6));
       s.status = 'ready';
     } catch {
       if (!s.closed) { s.status = 'failed'; logger('TURN_FAILED'); }
     } finally {
+      turnController.abort();
       silence(s);
       s.busy = false;
       s.speaker = null;

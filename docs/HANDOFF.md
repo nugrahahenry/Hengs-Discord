@@ -2,6 +2,17 @@
 
 Updated: 2026-12-31
 
+## Hengs Discord v1.112.0
+
+- `feat(voice): Hengs Discord v1.112.0 - stream Puck Flash with revocable playback`.
+- Local only per Henry, no push, deployment or provider requests. Default voice switch remains off.
+- Gemini Flash Puck SSE with storage off, bounded PCM, FFmpeg backpressure, six-packet startup
+  buffer and packet-level checks. Stop cancels the fetch, encoder and player. Commit a pair
+  only after the stream and player finish. WAV stays in the synthetic benchmark.
+- 80 focused tests passed plus a real offline FFmpeg/Discord resource smoke with synthetic
+  packets for complete, cancelled and truncated playback. Actual VC timing still unknown.
+- Next checkpoint covers chat and voice model selection within existing provider boundaries.
+
 ## Hengs Discord v1.111.0 - voice and chat benchmark closeout
 
 - `test(voice): Hengs Discord v1.111.0 - measure Indonesian speech and first playable audio`. Keep this and chat checkpoint

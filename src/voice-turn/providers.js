@@ -63,23 +63,32 @@ function createVoiceProviders({ groq, env = process.env, request = fetch }) {
     return spokenText(choice.message?.content, 240);
   }
 
-  async function speak(answerText, signal) {
+  async function synthesize(answerText, signal, streaming) {
     signal.throwIfAborted();
     const response = await request(TTS_URL, {
-      method: 'POST', redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
+      method: 'POST', redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(streaming ? 15000 : 12000)]),
       headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
-        model: TTS_MODELS[0],
+        model: TTS_MODELS[0], store: false, stream: streaming,
         input: [{ type: 'user_input', content: [{ type: 'text', text: spokenText(answerText, 240),
           annotations: [{ type: 'speech_metadata', style: 'Bahasa Indonesia yang hangat, santai dan jelas.' }] }] }],
-        response_format: { type: 'audio' },
+        response_format: streaming ? { type: 'audio', mime_type: 'audio/l16' } : { type: 'audio' },
         generation_config: { speech_config: [{ voice: 'Puck' }] },
       }),
     });
-    return wavResponse(response);
+    signal.throwIfAborted();
+    if (!streaming) return wavResponse(response);
+    if (!response.ok || !response.body || !/^text\/event-stream(?:;|$)/i.test(response.headers.get('content-type') || '')) {
+      await response.body?.cancel();
+      reject();
+    }
+    return response.body;
   }
 
-  return { transcribe, answer, speak };
+  return { transcribe, answer,
+    speak: (text, signal) => synthesize(text, signal, false), // WAV reference for the offline lab
+    stream: (text, signal) => synthesize(text, signal, true),
+  };
 }
 
 module.exports = { createVoiceProviders };

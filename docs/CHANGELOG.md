@@ -5,6 +5,13 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.112.0] - 2026-12-31
+
+### Hengs Discord v1.112.0
+
+- Pemutar mengalirkan jawaban suara per paket, dengan penyangga pendek dan pemeriksaan izin.
+- Stop dan perubahan peserta membatalkan aliran. Hasil sebagian tidak masuk riwayat dan tidak diputar ulang.
+
 ## [1.111.0] - 2026-12-31
 
 ### Hengs Discord v1.111.0

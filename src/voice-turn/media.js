@@ -1,7 +1,7 @@
 'use strict';
 
 const { spawn } = require('node:child_process');
-const { Readable } = require('node:stream');
+const { playStream } = require('./stream');
 
 const MAX_BYTES = 512 * 1024;
 const MAX_PACKETS = 500;
@@ -115,31 +115,4 @@ function capture(connection, memberId, signal) {
   });
 }
 
-function play(voice, connection, ogg, signal) {
-  signal.throwIfAborted();
-  const player = voice.createAudioPlayer();
-  const resource = voice.createAudioResource(Readable.from([ogg]), { inputType: voice.StreamType.OggOpus });
-  const link = connection.subscribe(player);
-  if (!link) throw fail();
-  return new Promise((resolve, reject) => {
-    let finished = false;
-    const timer = setTimeout(cancel, 18_000);
-    function cancel() { finish(false); }
-    function finish(ok) {
-      if (finished) return;
-      finished = true;
-      clearTimeout(timer);
-      signal.removeEventListener('abort', cancel);
-      player.stop(true);
-      link.unsubscribe();
-      if (ok) resolve();
-      else reject(fail());
-    }
-    signal.addEventListener('abort', cancel, { once: true });
-    player.once(voice.AudioPlayerStatus.Idle, () => finish(true));
-    player.on('error', cancel);
-    try { player.play(resource); } catch { cancel(); }
-  });
-}
-
-module.exports = { packOpus, capture, play, encodeReply };
+module.exports = { packOpus, capture, playStream, encodeReply };

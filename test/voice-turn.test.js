@@ -39,12 +39,11 @@ function rig({ disabled = false } = {}) {
   const providers = {
     async transcribe(audio) { events.push('stt'); return 'fixture-' + audio; },
     async answer(q, history) { events.push({ q, history }); return 'answer'; },
-    async speak() { events.push('tts'); return 'wav'; },
+    async stream() { events.push('tts'); return 'stream'; },
   };
   const io = {
     async capture(c, user) { events.push('capture-' + user); return user; },
-    async encodeReply() { events.push('encode'); return 'ogg'; },
-    async play() { events.push('play'); },
+    async playStream() { events.push('play'); },
   };
   const quota = { allows: () => true, spend: id => events.push('spent-' + id) };
   const sessions = createVoiceSessions({ home: 'home', providers: disabled ? null : providers,
@@ -122,13 +121,13 @@ test('only the requesting speaker is captured and follow-up context stays per sp
 });
 
 test('the original roster is binding during consent, recording, transcription, answer, synthesis and playback', async () => {
-  for (const stage of ['capture', 'transcribe', 'answer', 'speak', 'encodeReply', 'play']) {
+  for (const stage of ['capture', 'transcribe', 'answer', 'stream', 'playStream']) {
     const r = rig();
     await r.ready();
     const gate = Promise.withResolvers();
     const started = Promise.withResolvers();
     const target = Object.hasOwn(r.io, stage) ? r.io : r.providers;
-    target[stage] = (...args) => { started.resolve(args.at(-1)); return gate.promise; };
+    target[stage] = (...args) => { started.resolve(args.at(stage === 'playStream' ? -2 : -1)); return gate.promise; };
     const attempt = r.click('talk');
     const signal = await started.promise;
     await r.click('talk', 'b');
@@ -152,6 +151,25 @@ test('a changed roster without a gateway callback is revalidated before the next
   r.providers.transcribe = async () => { r.guild.voiceStates.cache.delete('b'); return 'late'; };
   await r.click('talk');
   assert.deepEqual(r.events, ['spent-a', 'unmute', 'capture-a', 'mute']);
+});
+
+test('an incomplete streamed answer is not committed or synthesized again', async () => {
+  const r = rig();
+  await r.ready();
+  const play = r.io.playStream;
+  let turnSignal;
+  r.io.playStream = async (_, conn, body, signal, check) => {
+    check();
+    turnSignal = signal;
+    throw Error('partial');
+  };
+  await r.click('talk');
+  assert.equal(turnSignal.aborted, true);
+  assert.equal(r.events.filter(x => x === 'tts').length, 1);
+  r.io.playStream = play;
+  await r.click('talk');
+  assert.deepEqual(r.events.filter(x => x.q).at(-1).history, []);
+  r.sessions.cancel();
 });
 
 test('consent, live window, disconnection, manual stop and turn caps all expire controls', async () => {
@@ -189,12 +207,12 @@ test('quota, mute and failed acknowledgement prevent capture, failed panel ends 
 test('a voice provider failure cannot reach playback or history and restores silent presence', async () => {
   const r = rig();
   await r.ready();
-  const speak = r.providers.speak;
-  r.providers.speak = async () => { throw Error('private'); };
+  const stream = r.providers.stream;
+  r.providers.stream = async () => { throw Error('private'); };
   await r.click('talk');
   assert.equal(r.events.at(-1), 'mute');
   assert.equal(r.events.includes('play'), false);
-  r.providers.speak = speak;
+  r.providers.stream = stream;
   await r.click('talk');
   assert.deepEqual(r.events.filter(x => x.q).at(-1).history, []);
   assert.deepEqual(r.logs, ['TURN_FAILED']);
