@@ -2,6 +2,14 @@
 
 Updated: 2027-01-01
 
+## Hengs Discord v1.128.0
+
+- `feat(chat): Hengs Discord v1.128.0 - personalize greetings and guide voice consent`.
+- Based on live v1.127.0 at 32f377939425. Discord code only. No deployment, live inference, slash sync, WA or Canox changes. A read-only VC check confirmed a silent join with self-mute and self-deaf, without server mute.
+- Home chat and speech now share a teammate personality. A direct short greeting in tanya-hengs, bot-commands or VC chat gets a local response. Adaptive pauses range from 0.5 to 2.5 seconds. A follow-up after the reply needs a fresh mention or reply.
+- After a successful silent join in the caller's VC chat, only the caller can click Mulai ngobrol for 90 seconds. Every human must then consent via the existing two-minute panel. Text is guidance only. For the current live bot use `/voice ngobrol handsfree:true`.
+- Node 22 offline suite passed 1,479/1,479 including ten new tests. Five-person simulation verified no capture at four approvals and activation at five. Test greeting speed, topic continuity and live voice quality with people after a separately authorized rollout.
+
 ## Hengs Discord v1.127.0
 
 - `feat(chat): Hengs Discord v1.127.0 - combine related message fragments into one turn`.

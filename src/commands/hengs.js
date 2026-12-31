@@ -124,7 +124,7 @@ async function execute(interaction, {
     await replyPrivate(interaction, [
       '**Privasi Hengs**',
       'Pertanyaan dan konteks percakapan relevan dikirim ke penyedia AI. Retensi mengikuti kebijakan layanan. Jangan kirim data sensitif.',
-      'Di tanya-hengs utama, setelah mention/reply, lanjutanmu tanpa mention bisa ikut ke AI (jeda 2,5 detik, total 8 detik, 5 pesan). Ketik batal saat menunggu.',
+      'Di tanya-hengs utama, setelah mention/reply, lanjutanmu tanpa mention bisa ikut ke AI (jeda hingga 2,5 detik, total 8 detik, 5 pesan). Ketik batal saat menunggu.',
       'Riwayat dibatasi ukuran dan tidak disimpan ke file. Maksimal 64 pesan privat, 24 pesan publik dan 12 pesan coach per pengguna/server selama enam jam.',
       'Isi catatan dan pengingat tidak dikirim ke AI.',
       'Statistik publik menghitung pemakaian dan feedback harian tanpa teks atau identitas.',

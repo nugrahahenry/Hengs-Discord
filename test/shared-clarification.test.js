@@ -120,7 +120,7 @@ test('message listener clarifies directed requests once, with and without reply 
       assert.match(out[0].content, /\?/);
       assert.deepEqual(out[0].allowedMentions, { parse: [], repliedUser: false });
     }
-    assert.deepEqual(await send('halo', 'mention', room), ['👋']);
+    assert.match((await send('halo', 'mention', room))[0].content, /halo|hai/i);
     assert.deepEqual(await send('tolong dong', 'missing', room), []);
     assert.deepEqual(await send('tolong dong', 'cached', room, { reference: { channelId: 'elsewhere', messageId: 'ref' } }), []);
     assert.deepEqual(await send('tolong dong', 'mention', room, { blocked: true }), []);
@@ -128,6 +128,31 @@ test('message listener clarifies directed requests once, with and without reply 
   assert.deepEqual(await send('tolong dong', 'mention', { ...channel, name: 'ngobrol' }), ['👋']);
   assert.deepEqual(await send('tolong dong', 'mention', { ...channel, name: 'member-achievements' }), []);
   assert.match((await send('', 'mention', vc, { attachments: { size: 1 } }))[0].content, /lampiran/);
+});
+
+test('addressed greetings get a local human-length reply without pings, history, commands or an AI call', async () => {
+  const send = listener();
+  const chat = { ...channel, name: 'tanya-hengs' };
+  for (const room of [vc, channel, chat]) {
+    for (const type of ['mention', 'reply', 'cached']) {
+      for (const [text, match] of [['oi', /oi/i], ['WOOIII!?', /oi/i], ['halooo Hengs 👋', /halo|hai/i],
+        ['selamat pagi', /pagi/i], ['assalamualaikum', /waalaikum/i], ['malem bro', /malam|malem/i]]) {
+        const out = await send(text, type, room);
+        assert.equal(out.length, 1);
+        assert.match(out[0].content, match);
+        assert.ok(out[0].content.length < 100);
+        assert.deepEqual(out[0].allowedMentions, { parse: [], repliedUser: false });
+      }
+    }
+    assert.deepEqual(await send('oi', 'plain', room), []);
+    assert.deepEqual(await send('oi', 'missing', room), []);
+    assert.deepEqual(await send('oi', 'mention', room, { blocked: true }), []);
+  }
+  assert.deepEqual(await send('oi', 'mention', { ...channel, name: 'general' }), ['👋']);
+  assert.deepEqual(await send('oi', 'mention', { ...channel, name: 'member-achievements' }), []);
+  assert.deepEqual(await send('makasih', 'mention', vc), ['👋']);
+  assert.match((await send('oi', 'mention', vc, { attachments: { size: 1 } }))[0].content, /lampiran/);
+  assert.match((await send('oi, gimana cara pakai fitur?', 'mention', vc))[0].content, /hengs/i);
 });
 
 test('shared rooms distinguish low-information social turns from requests, even with greeting, slang or typos', () => {

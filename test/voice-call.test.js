@@ -70,7 +70,10 @@ test('sixth human while connecting closes the new connection before saving', asy
 
 test('join is silent, idempotent and cannot be hijacked or ended from another VC', async () => {
   const { invoke, voice, store, member, channel } = rig();
-  await invoke();
+  const joined = await invoke();
+  assert.match(joined, /\/voice ngobrol/);
+  assert.match(joined, /Setuju Hands-Free/);
+  assert.doesNotMatch(joined, /balas pesan ini/);
   const already = voice.getVoiceConnection();
   assert.equal(already.joinConfig.selfMute, true);
   assert.equal(already.joinConfig.selfDeaf, true);

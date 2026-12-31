@@ -5,6 +5,14 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.128.0] - 2027-01-01
+
+### Hengs Discord v1.128.0
+
+- Answer directed greetings locally in home voice chat, bot-commands and tanya-hengs. Match the greeting and keep the full request intact if there is more to say. Give home chat and voice a consistent teammate personality with room for humor, corrections and quiet moments.
+- Vary the wait for more messages from 0.5 to 2.5 seconds. Preserve moderation, per-speaker isolation, cancellation, the eight-second cap and checks against late deliveries.
+- Offer a requester-only **Mulai ngobrol** button after a silent join in the caller's voice chat. Explain the two-minute consent window and answer addressed consent questions from the current panel. Chat messages never unlock audio.
+
 ## [1.127.0] - 2027-01-01
 
 ### Hengs Discord v1.127.0

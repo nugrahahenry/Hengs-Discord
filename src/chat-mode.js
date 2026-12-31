@@ -85,6 +85,33 @@ const askScrimSlots = () => 'Lawannya siapa, dan hasilnya apa? Kalau kalah, kare
 
 const privateAsk = '`/hengs ask`';
 
+// Only a whole greeting is local. Never eat a question or a VC action after "oi".
+function greetingKind(text) {
+  if (!text || text.length > 72) return null;
+  const words = text.normalize('NFKC').toLowerCase().replace(/[👋🙌😄😊😁🙋\uFE0F\p{Emoji_Modifier}!?.,\s]+/gu, ' ')
+    .trim().replace(/([a-z])\1+/g, '$1').replace(/ (?:hengs(?: bot)?|bro|bang|cuy|kak|min|bot)$/, '');
+  if (/^(?:woi|oi|oy|woy|wei|weh|yo|p)$/.test(words)) return 'oi';
+  if (/^(?:halo|hai|hi|hei|hey|helo|hay|hola)$/.test(words)) return 'halo';
+  if (/^asalamu['’ ]?alaikum$/.test(words)) return 'salam';
+  const time = /^(?:selamat )?(pagi|siang|sore|malam|malem)$/.exec(words);
+  return time?.[1] || null;
+}
+
+function greetingFor(msg, text) {
+  const room = msg.channel;
+  if (msg.author?.bot || msg.system || msg.webhookId || msg.messageSnapshots?.size || msg.mentions?.everyone ||
+      msg.mentions?.roles?.size || msg.attachments?.size || msg.poll || msg.stickers?.size ||
+      !(room?.type === 2 && room.guildId === msg.guildId ||
+        room?.type === 0 && (named(room.name, 'tanya-hengs') || named(room.name, 'bot-commands')))) return null;
+  const kind = greetingKind(text);
+  if (!kind) return null;
+  const pick = options => options[String(msg.id || '0').slice(-1).charCodeAt(0) % options.length];
+  if (kind === 'salam') return 'Waalaikumsalam! Gimana kabarnya?';
+  if (kind === 'oi') return pick(['Oi juga 😄 Ada apa?', 'Oii, sini cerita.', 'Oi! Aku nyaut nih.']);
+  if (kind === 'halo') return pick(['Hai juga! Gimana hari ini?', 'Halooo 👋', 'Hai! Lagi pengin bahas apa?']);
+  return kind[0].toUpperCase() + kind.slice(1) + pick([' juga! 😄', '! Gimana kabarnya?']);
+}
+
 // Match the whole social turn, never just a greeting at the start of a request.
 const social = new Set(('halo hallo hai hi hey helo hello oi woi pagi siang sore malam malem selamat good morning night ' +
   'makasih makasi thanks thank you thx tq trims banyak kembali ya iya iyap yoi ok oke okay sip siap ' +
@@ -175,4 +202,4 @@ async function postChatGuide(channel) {
 }
 
 module.exports = { INTENTS, CLASSIFIER, chatPlacement, isChatChannelName, isDirectOperationRoute, parseIntent, parseRoute, createIntentClassifier,
-  guideFor, sharedClarification, askScrimSlots, chatGuide, postChatGuide };
+  guideFor, greetingKind, greetingFor, sharedClarification, askScrimSlots, chatGuide, postChatGuide };

@@ -1,6 +1,6 @@
 'use strict';
 
-const { cueText, buildGuidance, polish } = require('../adaptive-persona');
+const { cueText, buildGuidance, hengsCharacter, polish } = require('../adaptive-persona');
 const { guidance: preferenceGuidance, validPreferences } = require('../smart-memory/preferences');
 const { startsTopic, voiceCues } = require('./cues');
 const { followUpGuidance } = require('../conversation-context');
@@ -85,7 +85,7 @@ function voicePlan(question, recent, preferences, { afterListening = false } = {
   else if (topic) delivery = topic;
   else if (cues.style === 'casual') delivery = 'casual';
 
-  const guide = [buildGuidance({ ...cues, detail: null }), followUpGuidance(question, history), structure(text, turn, saved)];
+  const guide = [hengsCharacter(cues), buildGuidance({ ...cues, detail: null }), followUpGuidance(question, history), structure(text, turn, saved)];
   return { history, cues, delivery, guidance: guide.filter(Boolean).join(' ') };
 }
 

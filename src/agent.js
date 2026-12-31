@@ -279,7 +279,8 @@ async function chat(userMessage, conversationKey, context = {}) {
   const reasoning = needsReasoning(pendingUser.content, style, cues, selected);
   const savedStyle = visibility === 'private' && context.kind === 'home' && !stateless && context.preferences
     ? require('./smart-memory/preferences').guidance(context.preferences, cues) : '';
-  const base = [buildSystemPrompt(context), adaptivePersona.buildGuidance(cues, { fixedStyle }), savedStyle,
+  const character = context.kind === 'home' && !fixedStyle && !stateless ? adaptivePersona.hengsCharacter(cues) : '';
+  const base = [buildSystemPrompt(context), character, adaptivePersona.buildGuidance(cues, { fixedStyle }), savedStyle,
     followUpGuidance(pendingUser.content, selected), answerGuidance(style, context.kind !== 'public')].filter(Boolean).join('\n');
   // Coach mode adds its rules after the normal persona and safety rules. Its data card goes in as a user message right
   // before the question (never into history), so notes written by members carry no system authority.

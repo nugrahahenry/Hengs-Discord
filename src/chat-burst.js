@@ -5,7 +5,7 @@ const { slugOf } = require('./guilds/channel-style');
 const { turnKind } = require('./conversation-context');
 const { MAX_PROMPT_LENGTH, resolvePrompt } = require('./prompt-assistant');
 const { parseMemoryIntent } = require('./selective-memory');
-const { guideFor, sharedClarification } = require('./chat-mode');
+const { guideFor, greetingKind, greetingFor, sharedClarification } = require('./chat-mode');
 const { startTypingIndicator } = require('./assistant-ux');
 const { hasVoiceDestination } = require('./voice-turn/request');
 
@@ -27,6 +27,17 @@ const unfinished = /\b(?:mau|ingin|pengen|butuh|bantu\w*|tolong|bikin\w*|buat\w*
 const qualifier = /^(?:sama|dan|atau|dengan|biar|karena|soalnya|tapi|maksud\w*|yang|pake|pakai|tanpa|terutama|misal\w*|secara|khusus|untuk|soal|contoh\w*|dibanding\w*|versi|dalam bahasa|buat (?:pemula|anak|belajar|tugas)|jangan (?:terlalu|pakai|pake|panjang|singkat)|singkat aja|ringkas aja|cukup|tambah\w*|sekalian|sambil)\b/;
 const voicePart = /^(?:(?:gw|gue|gua|aku|saya|kita|lu|lo|yuk|mau|ingin|pengen|buat|sambil|sekalian|ke|di|sini|ayo|coba|tolong) )*(?:ngobrol|unmute|buka mic|bicara|ngomong|join|masuk|voice|vc|dc|temenin)\b/;
 
+// A pause is a prediction, not evidence that the next message is addressed to us.
+// Leave the old cancellation window intact for voice requests and open clauses.
+function quietFor(parts) {
+  const last = parts.at(-1).text.toLowerCase().replace(/\s+/g, ' ').trim();
+  if (parts.length === 1 && greetingKind(last)) return 500;
+  if (!last || unfinished.test(last) || voicePart.test(last) || hasVoiceDestination(last) ||
+      /(?:\b(?:nanya|tanya|bentar|maksudnya|maksudku|yaitu|dong)|\.{2,}|[,;:…-])$/.test(last)) return QUIET_MS;
+  if (/[?❓❔]$/.test(last)) return 900;
+  return parts.length > 1 ? QUIET_MS : 1500;
+}
+
 function continues(parts, input) {
   const text = input.toLowerCase().replace(/\s+/g, ' ').trim();
   if (!text || aside.test(text) || address.test(text) || peer.test(text) || /^[>"“]/.test(text)
@@ -36,7 +47,7 @@ function continues(parts, input) {
   const prior = parts.map(p => p.text).join(' ').toLowerCase().replace(/\s+/g, ' ').trim()
     .replace(/^(?:[,!. ]+|(?:halo|hai|hei|hey|bro|hengs|oi)[ ,!.]+)/, '')
     .replace(/(bantu\w*|jelasin|tolong) (?:gw|gue|aku|saya)(?: dong)?$/, '$1');
-  if (!prior || /^(?:halo|hai|hey|hengs|oi|bro|boleh (?:tanya|nanya)|(?:gw|gue|aku) mau (?:tanya|nanya))[?!.]*$/.test(prior)) {
+  if (!prior || greetingKind(prior) || /^(?:hengs|bro|boleh (?:tanya|nanya)|(?:gw|gue|aku) mau (?:tanya|nanya))[?!.]*$/.test(prior)) {
     return request.test(text);
   }
   if (voicePart.test(text) && (hasVoiceDestination(prior) || voicePart.test(prior))) return true;
@@ -91,12 +102,22 @@ function createChatBursts({ home, now = Date.now, schedule = setTimeout, unsched
   }
 
   function flush(entry) {
-    if (pending.get(entry.key) !== entry) return;
+    if (!active.has(entry) || (pending.get(entry.key) !== entry && !entry.waiting)) return;
     const time = now();
-    if (time < entry.started || time > entry.deadline + 1000 ||
-        !entry.parts.every(p => p.ready) || !current(entry)) return close(entry);
-    pending.delete(entry.key);
+    if (time < entry.started || time > entry.cutoff + 1000 || !current(entry)) return close(entry);
+    if (pending.get(entry.key) === entry) pending.delete(entry.key);
     unschedule(entry.timer);
+    // Close intake immediately. A slow moderation result may still arrive within
+    // the original budget, but cannot admit another part or displace a new turn.
+    if (!entry.parts.every(p => p.ready)) {
+      if (time >= entry.cutoff) return close(entry);
+      entry.waiting = true;
+      entry.timer = schedule(() => close(entry), entry.cutoff - time);
+      entry.timer.unref?.();
+      return;
+    }
+    if (entry.waiting && time >= entry.cutoff) return close(entry);
+    entry.waiting = false;
     const texts = entry.parts.map(p => p.text).filter(Boolean);
     if (entry.parts.length === 1) {
       entry.resolve({ single: true });
@@ -120,7 +141,7 @@ function createChatBursts({ home, now = Date.now, schedule = setTimeout, unsched
     if (seen.get(msg.id) > time) return ignored;
     let entry = pending.get(key);
     if (entry && (time < entry.started || time >= entry.deadline ||
-        sent < entry.lastSent || sent - entry.lastSent >= QUIET_MS || sent - entry.firstSent >= MAX_MS)) {
+        sent < entry.lastSent || sent - entry.lastSent >= entry.quiet || sent - entry.firstSent >= MAX_MS)) {
       flush(entry);
       entry = null;
     }
@@ -175,12 +196,15 @@ function createChatBursts({ home, now = Date.now, schedule = setTimeout, unsched
     entry.parts.push(part);
     if (entry.parts.map(p => p.text).join('\n').length > MAX_PROMPT_LENGTH) entry.limited = true;
     unschedule(entry.timer);
-    entry.deadline = Math.min(time + QUIET_MS, entry.started + MAX_MS);
+    entry.quiet = quietFor(entry.parts);
+    entry.cutoff = Math.min(time + QUIET_MS, entry.started + MAX_MS);
+    entry.deadline = Math.min(time + entry.quiet, entry.cutoff);
     entry.timer = schedule(() => flush(entry), entry.deadline - time);
     entry.timer.unref?.();
     return {
       approve() {
         part.ready = true;
+        if (entry.waiting && entry.parts.every(p => p.ready)) flush(entry);
         return first ? entry.promise : null;
       },
       cancel: () => close(entry),
@@ -214,6 +238,8 @@ async function answerBurst(msg, batch, { agent, admit, voice }) {
     if (batch.limited) return await reply('Pesannya kepanjangan. Coba kirim ulang dalam maksimal 5 bagian dan 1.800 karakter ya.');
     if (!text) return await reply('Mau aku bantu apa?');
     const plain = texts.join(' ');
+    const greeting = greetingFor(msg, plain);
+    if (greeting) return await reply(greeting);
     if (sensitive.test(plain) || sensitive.test(texts.join(''))) {
       return await reply('Ada bagian yang mungkin sensitif. Kirim ulang tanpa data pribadi ya.');
     }

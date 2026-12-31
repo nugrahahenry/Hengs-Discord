@@ -51,6 +51,17 @@ function fixture() {
   };
 }
 
+test('home chat uses the Hengs teammate voice without injecting it into public servers', async () => {
+  const { agent, calls, tick } = fixture();
+  const chat = { kind: 'home', channelName: 'tanya-hengs', channelId: '1'.repeat(18), visibility: 'shared' };
+  await agent.chat('lagi apa bro', KEY, chat);
+  assert.match(calls[0].messages[0].content, /teman satu tim/i);
+  assert.match(calls[0].messages[0].content, /satu detail/i);
+  tick();
+  await agent.chat('halo bro', KEY, { ...chat, kind: 'public' });
+  assert.doesNotMatch(calls[1].messages[0].content, /teman satu tim/i);
+});
+
 test('shared context follows the member and room, without resetting the member cooldown', async () => {
   const { calls, tick, agent } = fixture();
   const a = { channelId: '423456789012345678' };

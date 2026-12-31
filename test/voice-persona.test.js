@@ -8,6 +8,12 @@ const user = content => ({ role: 'user', content });
 const bot = content => ({ role: 'assistant', content });
 const plan = (text, history = []) => voicePlan(text, history);
 
+test('the same teammate persona adapts to a real topic and steps back on sensitive turns', () => {
+  assert.match(plan('bro lagi apa').guidance, /teman satu tim/i);
+  assert.match(plan('aku panik').guidance, /tanpa candaan/);
+  assert.doesNotMatch(plan('aku panik').guidance, /godaan|ledek|punchline/i);
+});
+
 test('the current speaker can be casual, polite, studying, celebrating or playing', () => {
   for (const [text, style] of [
     ['apa kabar', 'neutral'], ['bro lagi apa', 'casual'], ['mohon jelaskan ini', 'polite'],

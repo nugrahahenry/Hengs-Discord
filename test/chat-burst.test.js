@@ -55,6 +55,78 @@ function rig() {
     deps, msg, begin, send, ask: (text, opts) => send(text, { direct: true, ...opts }) };
 }
 
+test('quick greetings, complete questions and open fragments use distinct quiet windows', async () => {
+  for (const [text, delay] of [['oi', 500], ['Halooo!', 500], ['Gimana cara belajar SQL?', 900],
+    ['jelaskan fungsi indeks', 1500], ['gw mau tanya', 2500], ['tolong jelasin', 2500], ['', 2500]]) {
+    const r = rig();
+    const pending = r.ask(text);
+    r.advance(delay - 1);
+    assert.equal(r.timers.size, 1, text);
+    r.advance(1);
+    assert.equal(r.timers.size, 0, text);
+    assert.deepEqual(await pending, { single: true });
+  }
+});
+
+test('a quick greeting can still become one question, and never absorbs a late or unrelated message', async () => {
+  const r = rig();
+  const done = r.ask('oi');
+  r.advance(420);
+  r.send('tolong jelasin');
+  r.advance(2200);
+  r.send('fungsi indeks');
+  r.advance(QUIET_MS);
+  await done;
+  assert.deepEqual(r.inputs.map(i => i.text), ['oi\ntolong jelasin\nfungsi indeks']);
+  const late = r.ask('oi', { createdTimestamp: 100 });
+  assert.equal(r.send('tolong jelasin', { createdTimestamp: 700 }), undefined);
+  assert.deepEqual(await late, { single: true });
+  const hello = r.ask('oi');
+  assert.equal(r.send('bro jadi mabar?'), undefined);
+  r.advance(500);
+  assert.deepEqual(await hello, { single: true });
+  assert.equal(r.inputs.length, 1);
+});
+
+test('shorter timers never skip moderation or accept plain continuations while moderation lags', async () => {
+  for (const result of ['accept', 'block', 'timeout']) {
+    const r = rig();
+    const first = r.begin(r.msg('oi', { direct: true }));
+    r.advance(600);
+    assert.equal(r.send('tolong jelasin'), undefined);
+    if (result === 'block') first.cancel();
+    if (result === 'timeout') r.advance(QUIET_MS);
+    assert.deepEqual(await first.approve(), result === 'accept' ? { single: true } : null);
+    assert.equal(r.timers.size, 0);
+  }
+});
+
+test('a bare call and a greeting stay local when merged, even in the AI room', async () => {
+  for (const key of ['chat', 'commands', 'vc']) {
+    const r = rig(), room = r[key];
+    const first = r.ask('', { room });
+    r.ask('oi', { room });
+    r.advance(QUIET_MS);
+    assert.equal(await first, 'combined');
+    assert.match(r.replies[0].content, /oi/i);
+    assert.deepEqual([r.inputs, r.charges, r.calls], [[], [], []]);
+  }
+});
+
+test('slow approval cannot clear a newer question or reply to a removed greeting', async () => {
+  const r = rig();
+  const msg = r.msg('oi', { direct: true });
+  const stale = r.begin(msg);
+  r.advance(510);
+  const next = r.ask('tolong jelasin');
+  r.collect.removed(msg);
+  assert.equal(await stale.approve(), null);
+  r.send('cara kerja indeks');
+  r.advance(QUIET_MS);
+  assert.equal(await next, 'combined');
+  assert.equal(r.inputs[0].text, 'tolong jelasin\ncara kerja indeks');
+});
+
 test('one mention collects only related plain continuations, charges once and replies after quiet', async () => {
   const r = rig();
   const done = r.ask('tolong jelasin');

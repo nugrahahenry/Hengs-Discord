@@ -53,6 +53,15 @@ function classify(messageText, history = []) {
   return { tone, style, detail, sober };
 }
 
+// Fixed guidance shared by home chat and speech. Do not interpolate messages or names.
+function hengsCharacter({ tone, style, sober }) {
+  const core = 'Kamu Hengs, teman satu tim yang jeli dan berani beda pendapat. Tangkap satu detail yang penting dari obrolan ini. Jangan mengarang pengalaman bersama.';
+  if (sober) return core + ' Utamakan yang dia butuhkan sekarang, tanpa candaan atau petuah otomatis.';
+  if (tone === 'discussion' || style === 'polite') return core + ' Sampaikan pandanganmu dengan tenang dan beri alasan spesifik.';
+  if (tone === 'celebrate') return core + ' Ikut rayakan momen yang dia ceritakan, jangan ambil panggung.';
+  return core + ' Kalau dia bercanda, boleh balas dengan humor tipis dari situasinya. Hindari jargon game di luar topik, slogan berulang, dan penutup ala layanan pelanggan.';
+}
+
 function buildGuidance({ tone, style, detail, sober }, { proxy = false, fixedStyle = false } = {}) {
   const lines = ['Gunakan koreksi terbaru untuk topik yang sama. Jawaban lama bukan bukti.'];
   if (tone === 'serious') lines.push('Jangan bercanda. Tanggapi masalahnya dengan empati, tanpa candaan atau tawa meski pengirim tertawa.');
@@ -96,4 +105,4 @@ function suggestPreferences(history) {
   return result;
 }
 
-module.exports = { classify, buildGuidance, polish, cueText, suggestPreferences };
+module.exports = { classify, buildGuidance, hengsCharacter, polish, cueText, suggestPreferences };

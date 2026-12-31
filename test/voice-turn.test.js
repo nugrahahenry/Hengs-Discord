@@ -6,6 +6,7 @@ const { EventEmitter } = require('node:events');
 const { setImmediate: flush } = require('node:timers/promises');
 const { createVoiceSessions, SESSION_MS, CONSENT_MS } = require('../src/voice-turn/session');
 const { handsFreePolicy } = require('../src/voice-turn/hands-free');
+const { createVoiceCalls, createVoiceResponder } = require('../src/voice-call');
 
 function rig({ disabled = false, handsFreePolicy, voicePreferences } = {}) {
   let now = 100;
@@ -63,6 +64,59 @@ function rig({ disabled = false, handsFreePolicy, voicePreferences } = {}) {
 
 const auto = { options: { getBoolean: name => name === 'handsfree' } };
 const fixturePolicy = handsFreePolicy('participants');
+
+test('silent join in a five-person VC offers one requester button, then needs five independent consents', async t => {
+  const r = rig({ handsFreePolicy: fixturePolicy });
+  t.after(() => r.sessions.cancel());
+  for (const id of ['c', 'd', 'e', 'f']) r.add(id);
+  const { guild, room: channel, conn } = r;
+  const me = guild.members.me;
+  const member = guild.members.cache.get('a');
+  me.voice.channelId = null;
+  let current;
+  const call = createVoiceCalls({
+    VoiceConnectionStatus: { Ready: 'ready', Disconnected: 'disconnected', Destroyed: 'destroyed' },
+    getVoiceConnection: () => current,
+    joinVoiceChannel(opts) {
+      assert.ok(opts.selfMute && opts.selfDeaf);
+      me.voice.channelId = opts.channelId;
+      return current = conn;
+    },
+    entersState: async () => {},
+  }, {});
+  const respond = createVoiceResponder(call, r.sessions, { home: guild.id });
+  const results = [], edits = [];
+  const message = { id: 'invite', guildId: guild.id, guild, member, author: member.user, channel, channelId: channel.id,
+    mentions: { repliedUser: me.user }, content: 'sini masuk dc',
+    reply: async body => { results.push(body); return { id: 'choice', edit: async p => edits.push(p) }; } };
+  await respond(message, me.id);
+  assert.equal(results.length, 1);
+  const buttons = results[0].components[0].components;
+  assert.deepEqual(buttons.map(b => b.label), ['Mulai ngobrol', 'Batal']);
+  assert.match(results[0].content, /Setuju Hands-Free/);
+  assert.deepEqual(results[0].allowedMentions, { parse: [], repliedUser: false });
+  const click = user => respond.button({ guild, guildId: guild.id, channelId: channel.id, user,
+    message: { id: 'choice' }, customId: buttons[0].custom_id, deferUpdate: async () => {},
+    reply: async p => assert.equal(p.flags, 64), editReply: async body => edits.push(body) });
+  await click(guild.members.cache.get('c').user);
+  await respond({ ...message, id: 'reply', reference: { channelId: channel.id, messageId: 'choice' }, content: 'setuju' }, me.id);
+  assert.match(results[1].content, /Klik.*Mulai ngobrol/);
+  assert.deepEqual([r.events, r.panels, edits], [[], [], []]);
+  await click(member.user);
+  await click(member.user);
+  assert.equal(r.panels.length, 1);
+  assert.match(r.panels[0].content, /0\/5 setuju/);
+  assert.match(edits[0].content, /2 menit/);
+  assert.deepEqual(edits[0].components, []);
+  for (const id of ['a', 'c', 'd', 'e']) await r.click('autoagree', id);
+  activity(r, 'a');
+  assert.deepEqual(r.events, []);
+  assert.equal(conn.joinConfig.selfDeaf, true);
+  await r.click('autoagree', 'f');
+  assert.deepEqual(r.events, ['unmute']);
+  assert.equal(conn.joinConfig.selfMute, false);
+});
+
 function activity(r, id) {
   const speaking = r.conn.receiver.speaking;
   speaking.users.set(id, true);

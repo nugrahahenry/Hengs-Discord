@@ -150,6 +150,31 @@ test('voice troubleshooting uses current same-room guidance and never opens a se
   assert.deepEqual([r.calls, r.spent, r.inputs], [[], [], []]);
 });
 
+test('an addressed consent question points at the actual VC panel or offers a button, never a verbal opt-in', async () => {
+  const away = rig();
+  assert.equal(await away.respond(inVoice(away, 'setuju'), away.me.id), false);
+  assert.deepEqual([away.calls, away.replies], [[], []]);
+  for (const text of ['gimana cara gw setujuin nya', 'setuju', 'cara ngasih persetujuan?', 'gw setuju nih', 'tombol setujunya mana?']) {
+    const r = rig();
+    r.connected();
+    await r.respond(inVoice(r, text), r.me.id);
+    assert.match(r.replies[0]?.content || '', /Mulai ngobrol/);
+    assert.match(r.button().customId, /:talk$/);
+    const live = rig({ guidance: () => 'panel here' });
+    live.connected();
+    await live.respond(inVoice(live, text), live.me.id);
+    assert.equal(live.replies[0]?.content, 'panel here');
+    assert.deepEqual([r.calls, live.calls, r.inputs, live.inputs], [[], [], [], []]);
+  }
+  const r = rig();
+  r.connected();
+  for (const text of ['nggak setuju', 'dia bilang setuju', 'gw setuju sama ide tadi', 'cara setujui pembayaran?', 'jangan mulai']) {
+    assert.equal(await r.respond(inVoice(r, text), r.me.id), false);
+  }
+  assert.equal(await r.respond(r.msg('setuju', { channel: r.room, channelId: r.room.id, content: 'setuju' }), r.me.id), false);
+  assert.deepEqual([r.calls, r.inputs, r.replies], [[], [], []]);
+});
+
 test('an idle VC offers consent and explains mute, missing room and unavailable permissions', async () => {
   const r = rig();
   r.connected();

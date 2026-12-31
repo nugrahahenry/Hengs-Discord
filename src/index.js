@@ -15,7 +15,7 @@ const {
 const fs   = require('node:fs');
 const path = require('node:path');
 const agent = require('./agent');
-const { chatPlacement, isDirectOperationRoute, sharedClarification, createIntentClassifier, guideFor, askScrimSlots, postChatGuide } = require('./chat-mode');
+const { chatPlacement, isDirectOperationRoute, sharedClarification, greetingFor, createIntentClassifier, guideFor, askScrimSlots, postChatGuide } = require('./chat-mode');
 const { createChatActions, firstImage, readKirim } = require('./chat-actions');
 const { createCoachQuota } = require('./scrim/coach');
 const state = require('./state');
@@ -624,20 +624,29 @@ client.on(Events.MessageCreate, async (msg) => {
     return;
   }
   // A reply with notifications off must still point to Hengs in this channel.
-  if (messageScope.kind === 'home' && !msg.mentions.repliedUser && msg.reference?.messageId
+  const cachedReply = messageScope.kind === 'home' && !msg.mentions.repliedUser && msg.reference?.messageId
       && msg.reference.channelId === msg.channel.id && !msg.mentions.users?.has(client.user.id)
-      && msg.channel.messages?.cache?.get(msg.reference.messageId)?.author?.id === client.user.id) {
+      && msg.channel.messages?.cache?.get(msg.reference.messageId)?.author?.id === client.user.id;
+  if (!msg.mentions.has(client.user, { ignoreEveryone: true, ignoreRoles: true }) && !cachedReply
+      && msg.mentions.repliedUser?.id !== client.user.id) return;
+  const place = messageScope.kind === 'home' ? chatPlacement(msg.channel) : 'chat';
+  if (place === 'silent') return;
+  if (messageScope.kind === 'home' && (!msg.reference || cachedReply ||
+      (msg.mentions.repliedUser?.id === client.user.id && msg.reference.channelId === msg.channel.id))) {
+    const greeting = greetingFor(msg, msg.content.replace(/<@!?(\d+)>/g, (tag, id) => id === client.user.id ? ' ' : tag).trim());
+    if (greeting) {
+      await msg.reply({ content: greeting, allowedMentions: { parse: [], repliedUser: false } })
+        .catch(() => console.warn('[chat] GREETING_FAILED'));
+      return;
+    }
+  }
+  if (cachedReply) {
     if (await respondToVoice(msg, client.user.id)) return;
-    if (chatPlacement(msg.channel) === 'wave' && msg.content.length <= MAX_PROMPT_LENGTH) {
+    if (place === 'wave' && msg.content.length <= MAX_PROMPT_LENGTH) {
       await sharedReply(msg, msg.content.replace(/<@!?\d+>/g, '').trim(), null, false);
     }
     return;
   }
-  if (!msg.mentions.has(client.user, { ignoreEveryone: true, ignoreRoles: true })
-      && msg.mentions.repliedUser?.id !== client.user.id) return;
-  // Full chat, coaching, gallery and shared-room policies remain distinct.
-  const place = messageScope.kind === 'home' ? chatPlacement(msg.channel) : 'chat';
-  if (place === 'silent') return;
   if (messageScope.kind === 'home' && await respondToVoice(msg, client.user.id)) return;
 
   // Pull the mention out before channel policy is applied. Explicit operations such as appreciation should answer

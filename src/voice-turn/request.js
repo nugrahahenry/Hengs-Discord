@@ -91,6 +91,13 @@ function parseVoiceRequest(text, { together = false, connected = false, ownVoice
 // These cues can only prompt a question. A short invitation in the caller's
 // own VC needs neither a channel name nor disclosure to a classifier.
 function localVoiceCue(text, voiceChat) {
+  // Addressing and same-room checks live in voiceDecision. Text only asks
+  // where to give consent, even if the person writes "I agree".
+  if (voiceChat && /\b(?:setuju|persetujuan|menyetujui)/.test(text)) {
+    const question = text.replace(/[?!.]+$/, '').replace(/^(?:(?:gimana|gmn|bagaimana) )?(?:cara(?:nya)? )?/, '')
+      .replace(/^(?:gw|gue|gua|aku|saya) /, '').replace(/^(?:ngasih|kasih|klik|pencet|tombol) /, '');
+    if (/^(?:persetujuan|setuju(?:in)?|menyetujui)(?: ?nya)?(?: (?:gimana|mana|di mana|dimana|nih|ya|dong|sih|tuh)){0,2}$/.test(question)) return 'consent';
+  }
   if (/\b(?:jangan|jgn|gausah|batal\w*|(?:gak?|nggak|tidak) (?:usah|perlu|jadi)|dia|contoh\w*|bilang|misal\w*|besok|nanti)\b|["\x60“”]/.test(text)) return null;
   const audio = /\b(?:mic|mik|mikrofon|mute|unmute|deaf|suara(?:nya|mu)?|kedeng[ae]ran|kedenger|denger|ngomong|bicara|hands ?free)\b/.test(text);
   const silence = /\b(?:di[ae]m|melambai|lambai|bisu|senyap|nyaut|respon|responnya|jawab|ngebales)\b/.test(text);

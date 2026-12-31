@@ -73,7 +73,10 @@ function createChoices({ home, complete, quota, now = Date.now }, execute) {
 
   function expire(entry) {
     clear(entry);
-    if (entry.panel?.edit) void entry.panel.edit({ content: 'Pilihan ditutup. Panggil aku lagi kalau masih perlu.', components: [], allowedMentions: NO_PINGS })
+    const content = entry.options?.length === 1 && entry.options[0] === 'talk'
+      ? 'Pilihan ditutup. Kalau mau mulai sesi, pakai `/voice ngobrol` di VC kamu.'
+      : 'Pilihan ditutup. Panggil aku lagi kalau masih perlu.';
+    if (entry.panel?.edit) void entry.panel.edit({ content, components: [], allowedMentions: NO_PINGS })
       .catch(() => console.warn('[voice] CHOICE_CLOSE_FAILED'));
   }
 
@@ -86,7 +89,7 @@ function createChoices({ home, complete, quota, now = Date.now }, execute) {
   // A reply pointing elsewhere must never silently bind to this one.
   function followUp(msg, text) {
     const entry = pending.get(msg.author?.id);
-    // A silent join has no pending panel. The current shared VC is enough
+    // A silent join may have no pending panel. The current shared VC is enough
     // context to offer a conversation, never to infer consent or departure.
     if (!entry && msg.channel.type === ChannelType.GuildVoice && msg.member.voice?.channelId === msg.channelId &&
         msg.guild.members?.me?.voice?.channelId === msg.channelId &&
@@ -99,6 +102,10 @@ function createChoices({ home, complete, quota, now = Date.now }, execute) {
     const hint = revisedOption(text, entry);
     if (hint) return { revision: { hint, until: entry.until } };
     if (!exact) return null;
+    if (entry.options.length === 1 && entry.options[0] === 'talk' &&
+        /^(?:ya|iya|oke|ok|gas|setuju|gw setuju|aku setuju)[?!.]*$/.test(text)) {
+      return { reply: 'Klik **Mulai ngobrol** di atas dulu. Setelah panelnya muncul, tiap orang perlu klik **Setuju Hands-Free** sendiri.', keep: true };
+    }
     if (/^(?:batal(?:in)?|cancel|(?:ga|gak|nggak|tidak) ?jadi)(?: deh)?[!.]*$/.test(text)) {
       return { reply: 'Oke, pilihannya aku tutup.' };
     }

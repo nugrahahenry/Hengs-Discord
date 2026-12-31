@@ -20,7 +20,7 @@ const CONSENT_MS = 120_000;
 const SESSION_MS = 300_000;
 const EXPIRED = 'Sesi ini sudah ditutup. Mulai lagi dengan /voice ngobrol.';
 const STATUS = {
-  waiting: 'Semua peserta perlu menyetujui dulu. Belum ada suara yang diambil.',
+  waiting: 'Klik tombol persetujuan di bawah kalau kamu setuju. Balasan teks tidak dihitung. Belum ada suara yang diambil.',
   ready: 'Tekan Bicara lalu tunggu tanda 🎙. Hanya suara penekan tombol yang diproses.',
   listening: '🎙 Silakan bicara sekarang, maksimal 10 detik. Jeda 1 sampai 1,6 detik untuk selesai.',
   waitingMore: 'Aku tunggu lanjutannya. Tekan Bicara lagi kalau sudah siap.',
@@ -212,7 +212,8 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
       s.panel = await room.send(render(s));
       if (!valid(s)) { await refresh(s); return EXPIRED; }
       const invite = ids.size === 1 ? 'Tinggal kamu tekan ' : 'Kalian ' + ids.size + ' orang perlu tekan ';
-      return 'Panelnya udah di chat VC. ' + invite + (s.auto ? '**Setuju Hands-Free**.' : '**Saya setuju**.');
+      return 'Panelnya udah di chat VC. ' + invite + (s.auto ? '**Setuju Hands-Free**.' : '**Saya setuju**.')
+        + ' Waktunya 2 menit. ' + (s.auto ? 'Tunggu tanda 🎙, lalu mulai bicara bergantian.' : 'Setelah semua setuju, tekan **Bicara** dan tunggu tanda 🎙.');
     } catch {
       stop(s);
       return 'Panel belum terkirim. Cek izin chat Hengs di VC.';

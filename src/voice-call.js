@@ -11,6 +11,9 @@ const { occupants } = require('./voice-turn/roster');
 const { parseVoiceRequest, hasVoiceDestination, localVoiceCue } = require('./voice-turn/request');
 const { createChoices, eligibleText } = require('./voice-turn/choices');
 
+const silentHint = 'Aku lagi nemenin aja, mic dan pendengaranku mati. Untuk ngobrol, pakai `/voice ngobrol` dengan Hands-Free aktif. Semua orang di VC perlu klik **Setuju Hands-Free** di panel.';
+const talkHint = 'Aku udah di sini 🎧 Mic masih mati. Klik **Mulai ngobrol** untuk buka panel. Kalau setuju, masing-masing klik **Setuju Hands-Free** di sana dalam 2 menit. Ketik “setuju” aja belum cukup.';
+
 function voiceQuestion(msg, text, address) {
   if (!msg.id || !msg.author?.id || !msg.guildId || msg.guildId !== process.env.DISCORD_GUILD_ID
       || msg.channel.type !== ChannelType.GuildText || !/\b(?:vc|voice|(?:ruang|obrolan|koneksi) suara)\b/.test(text)
@@ -55,6 +58,7 @@ function voiceDecision(msg, botId, allowQuestion = false, choices) {
   if (followUp) return followUp;
   const direct = parseVoiceRequest(text, { together, connected: Boolean(botRoom), ownVoiceChat: voiceChat && here.id === own });
   const cue = choices && (voiceChat || slugOf(here.name) === 'bot-commands') && localVoiceCue(text, voiceChat);
+  if (cue === 'consent' && (!together || here.id !== own)) return null;
   if (voiceChat && here.id !== own) {
     if (direct === 'leave' && here.id === botRoom) return { action: direct };
     if (allowQuestion && (direct === 'join' || direct === 'join-talk' || cue)) {
@@ -81,8 +85,8 @@ function voiceIntent(msg, botId) {
 
 function createVoiceResponder(call, sessions, options) {
   const handled = new Map();
-  async function execute(guild, member, user, action) {
-    if (action !== 'talk' && action !== 'join-talk') return call({ guild, member, action });
+  async function execute(guild, member, user, action, onSilentJoin) {
+    if (action !== 'talk' && action !== 'join-talk') return call({ guild, member, action, onSilentJoin });
     const target = member?.voice?.channelId;
     if (!target) return 'Masuk VC dulu ya, biar aku tahu kamu ada di mana.';
     if (action === 'join-talk' && target !== guild.members?.me?.voice?.channelId) {
@@ -138,9 +142,9 @@ function createVoiceResponder(call, sessions, options) {
         request.reply = sessions?.guidance?.(msg.guild, room, msg.author.id);
         if (!request.reply) {
           const explanation = me?.channelId
-            ? 'Aku sudah di VC. Mic masih mati sampai semua setuju. Mau mulai ngobrol?'
+            ? talkHint
             : 'Aku belum masuk. Mau aku temenin aja atau sekalian ngobrol?';
-          if (await local.offer(msg, null, explanation)) return true;
+          if (await local.offer(msg, null, explanation, me?.channelId ? { hint: 'talk' } : undefined)) return true;
           request.reply = occupants(msg.guild, msg.member.voice.channel).error ||
             'Aku belum bisa buka pilihan di sini. Cek izin VC, kapasitas ruangan, lalu coba lagi ya.';
         }
@@ -148,7 +152,18 @@ function createVoiceResponder(call, sessions, options) {
     }
     if (request.candidate && choices && await choices.offer(msg, request.candidate)) return true;
     if (!request.action && !request.reply) return false;
-    const content = request.reply ?? await execute(msg.guild, msg.member, msg.author, request.action);
+    let joinedRoom;
+    let content = request.reply ?? await execute(msg.guild, msg.member, msg.author, request.action, id => { joinedRoom = id; });
+    // Only a successful silent join can offer the next step. Never infer it
+    // from a response string, a stale voice state, or the word "setuju".
+    if (local && joinedRoom && joinedRoom === msg.channelId && msg.channel.type === ChannelType.GuildVoice &&
+        msg.member.voice?.channelId === joinedRoom && msg.guild.members.me?.voice?.channelId === joinedRoom) {
+      const me = msg.guild.members.me.voice;
+      const progress = sessions?.guidance?.(msg.guild, joinedRoom, msg.author.id);
+      if (me.serverMute || me.serverDeaf) content = 'Aku dibisukan atau ditulikan oleh server. Minta moderator membukanya dulu.';
+      else if (progress) content = progress;
+      else if (await local.offer(msg, null, talkHint, { hint: 'talk' })) return true;
+    }
     await msg.reply({ content, allowedMentions: { parse: [], repliedUser: false } })
       .catch(() => console.warn('[voice] REPLY_FAILED'));
     return true;
@@ -190,8 +205,7 @@ function createVoiceCalls(voice, store) {
       dropOrphan(guild);
     }
   }
-  const hint = 'Kalau mau ngobrol, balas pesan ini ya. Mic masih mati sampai semua setuju.';
-  async function call({ guild, member, action, target }) {
+  async function call({ guild, member, action, target, onSilentJoin }) {
     if (!guild || !member || member.user?.bot || !['join', 'leave'].includes(action)) return 'Aku belum bisa cek posisi VC kamu.';
     const admin = member.permissions?.has(P.Administrator);
     const own = member.voice?.channel;
@@ -236,7 +250,9 @@ function createVoiceCalls(voice, store) {
       const before = occupants(guild, channel);
       if (before.error) return before.error;
       if (current?.joinConfig.channelId === channel.id && current.state.status === status.Ready) {
-        return current.joinConfig.selfDeaf ? 'Aku udah di sini 🎧 ' + hint : 'Aku masih di sini. Cek giliran di chat VC ya.';
+        if (!current.joinConfig.selfDeaf) return 'Aku masih di sini. Cek giliran di chat VC ya.';
+        onSilentJoin?.(channel.id);
+        return 'Aku udah di sini 🎧 ' + silentHint;
       }
       if (current && current.joinConfig.channelId !== channel.id && !admin) return 'Aku lagi nemenin VC lain. Minta admin pindahin atau tunggu aku keluar dulu ya.';
       if (channel.full) return 'VC itu penuh, belum ada kursi buatku 😅';
@@ -260,7 +276,8 @@ function createVoiceCalls(voice, store) {
         close(connection);
         return 'Kamu sudah pindah VC. Panggil lagi dari ruang yang baru ya.';
       }
-      return '🎧 Udah masuk. ' + hint;
+      onSilentJoin?.(channel.id);
+      return '🎧 Udah masuk. ' + silentHint;
     } catch {
       close(connection);
       console.warn('[voice] JOIN_OR_LEAVE_FAILED');

@@ -2,7 +2,7 @@
 Setelah `/voice join`, balas pesan Hengs dengan `gw mau ngobrol, coba stop mute` atau jalankan `/voice ngobrol handsfree:true`. Untuk langsung meminta keduanya, tulis `@Hengs Bot sini join vc buat ngobrol`. Buka chat VC dan baca cakupannya. Semua orang perlu menekan **Setuju Hands-Free** sebelum mikrofon dan pendengaran Hengs aktif. Setiap orang bisa menekan **Stop**. Jika ada yang masuk, keluar atau pindah, mulai lagi dengan persetujuan baru.
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.127.0** · Panggil sekali lalu sambung pertanyaan dalam beberapa pesan. Hengs menunggu sebentar dan menjawab sekali.
+**Hengs Discord v1.128.0** · Hengs menyapa balik, menyesuaikan jeda dengan isi pesan dan membantu membuka sesi ngobrol di VC.
 
 ### Satu pertanyaan dalam beberapa pesan
 
@@ -16,7 +16,9 @@ Di `tanya-hengs` server utama, panggil Hengs sekali dengan mention atau reply ya
 >
 > pakai contoh sederhana
 
-Hengs menunggu 2,5 detik sejak potongan terakhir, maksimal 8 detik sejak pesan pertama. Batasnya 5 pesan termasuk panggilan awal dan 1.800 karakter. Satu pertanyaan gabungan memakai satu jatah chat. Pesan tunggal juga bisa terasa sedikit lebih lambat. Ketik `batal` saat masih menunggu untuk membatalkan.
+Kamu bisa langsung mengetik sambungannya. Hengs memberi jeda sekitar 0,5 detik untuk sapaan singkat, 0,9 detik untuk pertanyaan lengkap yang diakhiri tanda tanya, dan 1,5 detik untuk pesan biasa. Kalimat yang menggantung, ajakan VC dan rangkaian pesan bisa ditunggu sampai 2,5 detik setelah potongan terakhir. Ini jeda sebelum menjawab, di luar waktu moderasi, jaringan dan model.
+
+Maksimal 8 detik sejak pesan pertama, 5 pesan termasuk panggilan awal dan 1.800 karakter. Satu pertanyaan gabungan memakai satu jatah chat. Ketik `batal` saat masih menunggu untuk membatalkan. Kalau Hengs sudah menjawab sapaanmu, langsung reply untuk menyambung.
 
 Hanya lanjutan yang dinilai terkait dari akun dan channel yang sama yang ikut ke AI. Kalau kamu menyapa atau membalas orang lain, Hengs melewatkan pesan itu dan menutup kesempatan menyambung tanpa mention. Penilaian lokal bisa keliru. Jangan tulis data sensitif. Kalau jedanya panjang atau sambungan terlewat, panggil lagi. Gunakan `/hengs ask` untuk pertanyaan privat.
 
@@ -32,7 +34,9 @@ Kalau Hengs menawarkan dua pilihan VC, balas "eh, yang kedua aja" untuk memperje
 
 ### Panggil Hengs ke VC
 
-Kalau kamu menyapa atau bilang terima kasih, Hengs cukup melambai 👋. Kalau kamu minta bantuan di chat VC atau di `bot-commands` yang dipakai bersama, Hengs bisa tanya balik atau mengarahkanmu ke fitur yang tepat. Untuk percakapan teks lengkap, gunakan `tanya-hengs` atau `/hengs ask` untuk jawaban privat.
+Sapa dengan `@Hengs Bot oi` atau reply ke Hengs di chat VC, `bot-commands` atau `tanya-hengs` server utama. Sapaan singkat dijawab dengan teks secara lokal. Ucapan terima kasih di ruang bersama cukup dibalas 👋. Untuk percakapan teks lengkap, gunakan `tanya-hengs` atau `/hengs ask` untuk jawaban privat.
+
+Kalau kamu memanggil Hengs masuk lewat chat VC yang kamu ikuti, klik **Mulai ngobrol** di balasan join diam dalam 90 detik. Hanya pemanggil yang bisa membuka panel lewat tombol itu. Tiap peserta punya 2 menit sejak panel terbuka untuk membaca dan menekan **Setuju Hands-Free** sendiri. Mengetik “setuju” tidak membuka mic. Tunggu tanda 🎙 sebelum bicara bergantian. Kalau tombol terlewat, gunakan `/voice ngobrol handsfree:true`. Untuk mode manual, gunakan `/voice ngobrol`, tekan **Saya setuju**, lalu **Bicara** saat semua sudah setuju.
 
 Kalau Hengs diam, balas pesannya di chat VC dengan pertanyaan seperti "kok masih mute?". Hengs bisa menjelaskan langkah yang belum selesai, mulai dari persetujuan sampai giliran bicara. Pertanyaan ini tidak membuka mic. Untuk memilih tindakan, tekan tombolnya. Membalas "iya" ke pilihan hanya memberi petunjuk. Balas "gak jadi" untuk menutup pilihanmu.
 
@@ -285,7 +289,7 @@ Owner channels (home server, v1.85.0):
 Chat mode (home server, phase 1): mention Hengs in its own `🤖・tanya-hengs` or in `bot-settings` to chat.
 `/admin setup` with the Hengs package creates the channel in the Hengs category (an existing `BOT CENTER` counts),
 with members on the server's own permissions and a pinned guide. `bot-commands` stays shared with other bots: Hengs' slash commands work there, but
-once `tanya-hengs` exists greetings there get 👋 and unresolved requests receive local guidance. Explicit achievement requests still open the form. Until then Hengs still chats in `bot-commands`. Keyword rules go first; otherwise a small Groq model (gpt-oss-20b, JSON, only the
+once `tanya-hengs` exists direct greetings there get a short local reply and unresolved requests receive local guidance. Explicit achievement requests still open the form. Until then Hengs still chats in `bot-commands`. Keyword rules go first. Otherwise a small Groq model (gpt-oss-20b, JSON, only the
 message text) picks an intent. Feature intents (news, memes, analis, scrim, kirim, lapor, caster, event, help) get
 a fixed guide with channel links and the slash command, never posted feature content, and team data stays in
 `hasil-scrim`. In `hasil-scrim` only the coach answers. Voice chats can answer a direct request or a verified reply. Ordinary social channels keep the wave and galleries stay silent.
