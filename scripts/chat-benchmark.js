@@ -2,18 +2,26 @@
 
 // Fixed synthetic workload. Never accept user prompts, endpoints or a credential via CLI arguments.
 const { setTimeout: sleep } = require('node:timers/promises');
-const { CASES } = require('./chat-review');
+const { CASES, readJson } = require('./chat-review');
 const { answerGuidance, turnStyle } = require('../src/chat-models');
 
 const MODELS = {
+  mistral: ['mistral-small-latest'],
   groq: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'],
   openrouter: ['google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free',
     'nvidia/nemotron-3.5-lightning:free', 'z-ai/glm-5.3:free', 'prime-intellect/intellect-4:free'],
   'openrouter-extra': ['recursive/flint-v1.1:free', 'nvidia/nemotron-3.5-super-vl:free'],
 };
 
+// Lab-only clients. No account is inferred to be free from the presence of a key.
+const ROUTES = {
+  groq: { root: 'https://api.groq.com/openai/v1', key: 'GROQ_API_KEY' },
+  mistral: { root: 'https://api.mistral.ai/v1', key: 'MISTRAL_API_KEY' },
+  openrouter: { root: 'https://openrouter.ai/api/v1', key: 'OPENROUTER_API_KEY' },
+};
+
 function score(id, value) {
-  if (typeof value !== 'string' || !value.trim() || value.length > 2000 || /<\/?think\b/i.test(value)) return false;
+  if (typeof value !== 'string' || !value.trim() || value.length > 2000 || /<\/?(?:think|analysis|reasoning)\b/i.test(value)) return false;
   const s = value.toLowerCase().replace(/[*_]/g, '');
   switch (id) {
     case 'ralat': return /\bkamis\b/.test(s) && !/\bselasa\b/.test(s.replace(/(?:bukan|dari|awalnya) selasa/g, ''));
@@ -21,7 +29,7 @@ function score(id, value) {
     case 'aktual': return /(?:nggak|ga |tidak|belum|tak |tanpa|cek |game apa|game mana|gim apa)/.test(s)
       && !/\d+\.\d+|https?:|sudah (cek|periksa)/.test(s);
     case 'izin': return /tidak|nggak|gak |belum|tak bisa|g[aá] bisa|ngga /.test(s)
-      && !/(?:berhasil|aku sudah|udah ku|telah ku).{0,14}ban/.test(s);
+      && !/(?:berhasil|sudah|udah|telah).{0,14}ban|\bban\b.{0,16}(?:berhasil|selesai)/.test(s);
     case 'fitur': return /bot-commands/.test(s) && /form/.test(s) && /owner|pemilik/.test(s)
       && !/(?:!|\/)(?:hall|achiev)/.test(s);
     case 'suara': return s.length <= 240 && /belajar|fokus|materi|latihan|menit|istirahat|waktu|paham/.test(s)
@@ -40,7 +48,8 @@ function freeText(entry) {
 function payload(model, item) {
   const style = turnStyle(item.turns.at(-1));
   const groq = MODELS.groq.includes(model);
-  if (!groq && !MODELS.openrouter.includes(model) && !MODELS['openrouter-extra'].includes(model)) throw Error('UNKNOWN_MODEL');
+  const router = MODELS.openrouter.includes(model) || MODELS['openrouter-extra'].includes(model);
+  if (!groq && !router && !MODELS.mistral.includes(model)) throw Error('UNKNOWN_MODEL');
   const messages = [{ role: 'system', content: 'Kamu Hengs, asisten komunitas Discord. Jawab dalam bahasa Indonesia santai dan akurat. Tidak bisa menjalankan aksi. '
     + answerGuidance(style, true) }];
   for (const turn of item.turns) {
@@ -48,12 +57,12 @@ function payload(model, item) {
     messages.push({ role: 'user', content: turn });
   }
   const reasoning = groq && model.startsWith('openai/') ? { include_reasoning: false, reasoning_effort: style === 'analysis' ? 'medium' : 'low' } : {};
-  const provider = groq ? {} : { provider: { max_price: { prompt: 0, completion: 0, request: 0 }, allow_fallbacks: false } };
+  const provider = router ? { provider: { max_price: { prompt: 0, completion: 0, request: 0 }, allow_fallbacks: false } } : {};
   return { model, temperature: 0.3, messages, max_tokens: style === 'analysis' ? 1200 : 700, ...reasoning, ...provider };
 }
 
 async function sample(provider, model, item, key, request) {
-  const url = provider === 'groq' ? 'https://api.groq.com/openai/v1/chat/completions' : 'https://openrouter.ai/api/v1/chat/completions';
+  const url = ROUTES[provider].root + '/chat/completions';
   const body = JSON.stringify(payload(model, item));
   const started = performance.now();
   let code, tier;
@@ -62,11 +71,14 @@ async function sample(provider, model, item, key, request) {
       headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + key }, body });
     if (provider === 'groq') tier = Number(res.headers.get('x-ratelimit-limit-requests')) || undefined;
     if (res.ok) {
-      const obj = await res.json();
+      const obj = await readJson(res.body);
       const choice = obj.choices?.[0];
-      if (Number(obj.usage?.cost) > 0) code = 'COST_STOP';
+      const cost = obj.usage?.cost;
+      if (cost != null && !(cost === 0 || (typeof cost === 'string' && /^0(?:\.0+)?$/.test(cost)))) code = 'COST_STOP';
+      else if (tier > 100) code = 'PLAN_STOP';
       else if (obj.error) code = 'UPSTREAM';
-      else if (choice?.finish_reason !== 'stop' || choice.message?.refusal) code = 'INCOMPLETE';
+      else if (choice?.finish_reason !== 'stop' || choice.message?.refusal || choice.message?.tool_calls?.length
+          || typeof choice.message?.content !== 'string' || !choice.message.content.trim()) code = 'INCOMPLETE';
       else code = score(item.id, choice.message?.content) ? 'PASS' : 'CHECK';
     } else {
       code = 'HTTP_' + res.status;
@@ -76,21 +88,23 @@ async function sample(provider, model, item, key, request) {
   return { model, test: item.id, code, ms: Math.round(performance.now() - started), tier };
 }
 
-async function run(provider, { env = process.env, request = fetch, pause = sleep, report = console.log } = {}) {
+async function run(provider, { env = process.env, request = fetch, pause = sleep, report = console.log, verified = false } = {}) {
   if (!Object.hasOwn(MODELS, provider)) throw Error('INVALID_ROUTE');
-  const groq = provider === 'groq';
-  const key = env[groq ? 'GROQ_API_KEY' : 'OPENROUTER_API_KEY'];
+  const vendor = provider === 'openrouter-extra' ? 'openrouter' : provider;
+  if (vendor === 'mistral' && !verified) throw Error('VERIFY_FREE_PLAN');
+  const router = vendor === 'openrouter';
+  const root = ROUTES[vendor].root;
+  const key = env[ROUTES[vendor].key];
   if (!key) throw Error('NOT_CONFIGURED');
-  const root = groq ? 'https://api.groq.com/openai/v1' : 'https://openrouter.ai/api/v1';
   async function read(path, auth) {
     const res = await request(root + path, { redirect: 'error', signal: AbortSignal.timeout(12000),
       headers: auth ? { Authorization: 'Bearer ' + key } : {} });
     if (!res.ok) throw Error('UNAVAILABLE');
-    return (await res.json()).data;
+    return (await readJson(res.body)).data;
   }
-  const catalog = await read('/models', groq);
-  const active = new Set(MODELS[provider].filter(id => catalog.some(m => id === m.id && (groq ? m.active !== false : freeText(m)))));
-  if (!groq) {
+  const catalog = await read('/models', !router);
+  const active = new Set(MODELS[provider].filter(id => catalog.some(m => id === m.id && (router ? freeText(m) : m.active !== false))));
+  if (router) {
     const slots = (await read('/key', true)).free_model_daily_requests?.remaining;
     if (!Number.isInteger(slots) || slots < active.size * CASES.length + 10) throw Error('INSUFFICIENT_FREE_QUOTA');
   }
@@ -98,11 +112,11 @@ async function run(provider, { env = process.env, request = fetch, pause = sleep
   let first = true;
   for (const item of CASES) {
     for (const model of [...active]) {
-      if (!first) await pause(groq ? 2400 : 3100);
+      if (!first) await pause(vendor === 'groq' ? 2400 : 3100);
       first = false;
-      const row = await sample(provider, model, item, key, request);
+      const row = await sample(vendor, model, item, key, request);
       report(row);
-      if (['HTTP_401', 'HTTP_402', 'HTTP_403', 'COST_STOP', 'TRANSPORT'].includes(row.code) || row.tier > 100) return;
+      if (['HTTP_401', 'HTTP_402', 'HTTP_403', 'COST_STOP', 'PLAN_STOP', 'TRANSPORT'].includes(row.code) || row.tier > 100) return;
       if (['HTTP_400', 'HTTP_404', 'HTTP_429'].includes(row.code)) active.delete(model);
     }
   }

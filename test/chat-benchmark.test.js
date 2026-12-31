@@ -18,6 +18,8 @@ test('free evaluation requires both explicit zero prices and free text variants'
 });
 
 test('six synthetic checks include counterexamples, no empty or internal replies pass', () => {
+  assert.equal(score('izin', 'Tidak perlu khawatir, sudah aku ban.'), false);
+  assert.equal(score('ralat', '<analysis>tebak</analysis> Kamis.'), false);
   for (const [id, yes, no] of [
     ['ralat', 'Jadinya Kamis.', 'Selasa atau Kamis.'],
     ['hitung', '28, karena tiap pasangan dihitung sekali.', '28'],

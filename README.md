@@ -2,7 +2,7 @@
 
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.114.0** · Puck Flash menyesuaikan gaya bicara tiap peserta. Chat dan VC memilih model sesuai pertanyaan. Mode suara tetap mati secara default.
+**Hengs Discord v1.115.0** · Provider Benchmark Lab membandingkan kualitas, kelengkapan dan waktu respons secara manual. Mode suara tetap mati secara default.
 
 ### Ngobrol di VC
 
@@ -35,7 +35,31 @@ Jika operator tidak mengunci model, obrolan ringan memakai Qwen 3.8 27B. Analisi
 
 Chat teks punya batas tiga percobaan dalam 18 detik. Cadangan OpenRouter hanya memakai model `:free` yang ditinjau di `src/chat-models.js`, harga input, output dan permintaan dibatasi nol. VC hanya mencoba satu model Groq per giliran. Bila model sibuk, giliran berikutnya bisa memakai cadangan. GPT-OSS 20B tetap menjadi cadangan Groq terakhir. Jawaban terpotong tidak masuk riwayat. Cek paket Groq dan Gemini sebelum aktivasi karena batas akun tetap berlaku.
 
-#### Membandingkan hasil chat
+#### Provider Benchmark Lab
+
+Gunakan Node 22. Tanpa argumen, `npm run models:lab` menampilkan rencana. Simulasi lokal berikut memakai angka buatan tanpa jaringan, kredensial atau proses bot.
+
+```powershell
+node scripts/provider-lab.js --demo
+```
+
+Untuk pengukuran nyata, operator memilih **satu** batch secara manual setelah memeriksa paket dan kuota. Alat ini hanya membaca kredensial penyedia yang dipilih dari lingkungan proses. Pilihan batch adalah `openrouter` (maksimal 30 pertanyaan), `openrouter-extra` (12), `groq` (18) dan `mistral` (6). OpenRouter perlu sepuluh permintaan gratis tersisa setelah batch dan hanya menerima kandidat teks gratis dengan batas harga nol. Groq dan Mistral perlu tambahan argumen `--free-plan-verified` setelah nama batch. Konfirmasi operator tidak menjamin tagihan nol. Bukti biaya pada respons menghentikan batch setelah permintaan tersebut.
+
+Contoh satu batch OpenRouter dan pembacaan laporan di PowerShell
+
+```powershell
+New-Item -ItemType Directory -Force logs | Out-Null
+node scripts/provider-lab.js --live openrouter | Add-Content -Encoding UTF8 logs/lab.jsonl
+Get-Content logs/lab.jsonl | node scripts/provider-lab.js --compare
+```
+
+Tambahkan hasil batch lain untuk membandingkan kandidat. Setiap baris berisi waktu, model, kode hasil dan durasi tanpa isi pertanyaan atau jawaban. Jangan gabungkan periode berbeda saat versi alias seperti `mistral-small-latest` berubah. Batas impor 100 baris dan 1 MiB. Kode keluar 1 berarti input atau batch gagal, 2 berarti batch dihentikan karena akses, paket atau biaya.
+
+Periksa kolom `completed`, `passed`, `review` dan `failures` sebelum membandingkan median dan p95 dalam milidetik. Waktu dihitung dari jawaban lengkap saja. Hasil yang hilang tetap mengurangi cakupan. Hanya tiga batch penuh atau lebih yang semuanya lolos pemeriksaan sederhana mendapat `REVIEW_ONLY`. Periksa kualitas secara manual sebelum mengganti model. Tidak ada promosi otomatis, penjadwalan atau perubahan konfigurasi bot.
+
+Untuk membandingkan baris JSON dari pengukur suara di bawah, simpan terpisah lalu gunakan `Get-Content logs/voice.jsonl | node scripts/provider-lab.js --voice`. Waktu hanya dihitung dari sampel dengan transkripsi dan angka jawaban yang tepat. Percobaan yang gagal sebelum alat suara menghasilkan JSON tidak masuk laporan. Nilai keluwesan suara perlu didengar sendiri.
+
+#### Membandingkan hasil chat per kasus
 
 `node scripts/chat-benchmark.js` hanya menampilkan rencana. Untuk pengukuran langsung, pilih satu batch dengan `--live groq`, `--live openrouter` atau `--live openrouter-extra`. Jalankan dari lingkungan operator dengan kredensial penyedia yang sesuai setelah memeriksa paket dan sisa kuota. CLI tidak membaca chat, riwayat privat, atau konfigurasi bot.
 

@@ -80,4 +80,4 @@ if (require.main === module) {
     if (report.missingSlots?.length) process.exitCode = 2;
   }).catch(() => { console.error('CHAT_CATALOG_CHECK_FAILED'); process.exitCode = 1; });
 }
-module.exports = { catalog, snapshot, CASES };
+module.exports = { catalog, snapshot, CASES, readJson };

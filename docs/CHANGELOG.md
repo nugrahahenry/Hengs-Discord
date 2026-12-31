@@ -5,6 +5,13 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.115.0] - 2026-12-31
+
+### Hengs Discord v1.115.0
+
+- Tambahkan CLI untuk membandingkan batch sintetis Groq, OpenRouter dan Mistral Small. Pisahkan hasil tidak lengkap, pemeriksaan kualitas, biaya dan waktu p50 serta p95.
+- Bandingkan hasil pengukuran suara secara lokal per kombinasi STT, model dan TTS. Jangan ganti penyedia bot secara otomatis.
+
 ## [1.114.0] - 2026-12-31
 
 ### Hengs Discord v1.114.0

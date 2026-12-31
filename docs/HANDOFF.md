@@ -2,6 +2,18 @@
 
 Updated: 2026-12-31
 
+## Hengs Discord v1.115.0
+
+- `feat(lab): Hengs Discord v1.115.0 - compare free-first provider and voice benchmark runs`.
+- Local only. Henry handles the push. No account changes, live benchmarks, scheduled work,
+  model promotion, bot connection or deployment. Mistral Small is a lab-only candidate.
+- Use models:lab for the offline plan. Compare manual batches as JSON lines. Three clean
+  full rounds are a review threshold only. Price ceilings for OpenRouter, explicit free-plan
+  check for the new Groq and Mistral lab commands. Provider terms and aliases can change.
+- 27 focused tests passed including blocked routes, cost, partial coverage, synthetic
+  comparisons, bounded input, voice pipeline separation and release checks.
+- Next checkpoint adds interruption without reopening the mic or closing the session.
+
 ## Hengs Discord v1.114.0
 
 - `feat(voice): Hengs Discord v1.114.0 - adapt spoken replies to each participant`.
