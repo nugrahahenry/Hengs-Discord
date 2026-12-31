@@ -25,7 +25,7 @@ function fixture(t) {
   const replies = [], actions = [];
   const me = { voice: { channelId: null } };
   const own = { type: 2, id: 'vc', name: 'Ngobrol', guildId, permissionsFor: () => ({ has: () => true }) };
-  const guild = { id: guildId, members: { me }, channels: { cache: [{ type: 0, name: 'tanya-hengs' }] } };
+  const guild = { id: guildId, members: { me }, voiceStates: { cache: new Map() }, channels: { cache: [{ type: 0, name: 'tanya-hengs' }] } };
   const channel = { type: 0, name: 'bot-commands', guild };
   assert.equal(chatPlacement(channel), 'wave');
   const respond = createVoiceResponder(async ({ action }) => { actions.push(action); return 'done'; });

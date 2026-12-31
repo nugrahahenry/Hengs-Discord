@@ -2,7 +2,7 @@
 
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.118.0** · Smart Memory menyarankan preferensi privat untuk tiap anggota setelah diminta. Hands-Free memerlukan persetujuan semua peserta.
+**Hengs Discord v1.119.0** · Satu orang bisa ngobrol dengan Hengs sambil bot musik ikut di VC.
 
 ### Smart Memory untuk anggota
 
@@ -20,12 +20,12 @@ Mode manual tetap bawaan. Opsi `/voice ngobrol handsfree:true` memerlukan pengak
 
 Setelah tanda 🎙 muncul, bicara bergiliran. **Tanpa kata pemicu, obrolan biasa bisa ikut dikirim.** Aliran pertama yang memenuhi izin diproses hingga 10 detik. Jeda satu detik mengakhiri giliran. Ucapan bersamaan, saat pemrosesan dan saat pemutaran tidak masuk antrean. Setelah menyela, berhenti sejenak lalu mulai bicara lagi setelah panel siap. Batas enam upaya atau lima menit tetap berlaku. Bunyi terlalu singkat dibuang sebelum transkripsi tetapi tetap memakan satu upaya.
 
-Untuk operator, `HENGS_HANDSFREE_SCOPE` kosong atau tidak dikenal menonaktifkan mode otomatis. Setelah cakupan disetujui, nilai `opener` hanya mengizinkan pembuka sesi sebagai pembicara otomatis dan `participants` mengizinkan semua peserta secara bergiliran. Keduanya memerlukan pengaturan suara biasa, server utama dan persetujuan semua peserta. Tidak ada izin yang terbawa ke sesi baru. Sinkronisasi perintah dan aktivasi terpisah dari pengembangan lokal.
+Untuk operator, saat fitur suara aktif, `HENGS_HANDSFREE_SCOPE` yang tidak disetel mengikuti `participants`. Nilai `opener` membatasi giliran otomatis ke pembuka sesi. Nilai kosong eksplisit atau tidak dikenal menonaktifkan mode otomatis. Keduanya tetap dibatasi satu manusia. Pengaturan ini tidak menyalakan bot atau mengaktifkan rekaman. Setiap sesi perlu persetujuan baru. Sinkronisasi perintah dan aktivasi terpisah dari pengembangan lokal.
 
 ### Ngobrol di VC
 
 1. Di server utama, masuk ruang suara biasa. Panggil `/voice join` di bot-commands. Hengs masuk diam seperti biasa.
-2. Jalankan `/voice ngobrol`. Di chat VC, baca panel bersama 1 sampai 8 peserta manusia. Semua orang termasuk pemohon harus menekan **Saya setuju** dalam dua menit. Siapa pun boleh menolak.
+2. Jalankan `/voice ngobrol` saat kamu satu-satunya orang di VC. Baca panel lalu tekan **Saya setuju** dalam dua menit. Perintah join juga menolak VC dengan dua orang atau lebih. Bot lain seperti bot musik boleh ikut dan bisa mendengar jawaban. Hengs tidak memproses suara bot. Jika orang kedua masuk, sesi berakhir dan Hengs kembali diam sampai dimulai ulang dengan persetujuan baru.
 3. Tekan **Bicara**, tunggu tanda 🎙 lalu tanyakan satu hal. Hingga 10 detik suara penekan tombol dikirim ke Groq untuk transkripsi dan jawaban. Jeda satu detik mengakhiri pengambilan. Gemini menerima teks jawaban untuk disuarakan ke seluruh VC. Jangan sebut data pribadi. Kebijakan penyedia berlaku untuk data yang sudah dikirim.
 4. Puck mulai bicara setelah enam paket awal siap. Pembicara tadi bisa menyela dengan bicara lagi saat Puck sedang menjawab. Tombol **Potong** juga bisa dipakai saat menunggu jawaban, setelah rekaman selesai.
 5. Tunggu panel menampilkan **Jawaban dipotong**. Tekan **Bicara** lagi dan tunggu 🎙 untuk menyampaikan koreksi. Ucapan saat menyela tidak ditranskripsi. Giliran yang dipotong tetap terhitung dalam kuota. Pasangan tanya jawab yang terpotong tidak masuk riwayat.

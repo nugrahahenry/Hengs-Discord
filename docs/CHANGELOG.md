@@ -5,6 +5,13 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.119.0] - 2026-12-31
+
+### Hengs Discord v1.119.0
+
+- Periksa jumlah orang sebelum dan sesudah join, termasuk pemulihan koneksi. Tolak saat ada lebih dari satu orang atau identitas belum bisa diverifikasi.
+- Sesi manual dan Hands-Free perlu satu orang yang setuju. Akun bot tidak dihitung dan tidak bisa memulai giliran. Orang kedua masuk mengakhiri sesi suara.
+
 ## [1.118.0] - 2026-12-31
 
 ### Hengs Discord v1.118.0

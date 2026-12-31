@@ -8,6 +8,7 @@ const { doorType } = require('../voice-rooms/rules');
 const { createCoachQuota } = require('../scrim/coach');
 const media = require('./media');
 const { watchStarts } = require('./hands-free');
+const { occupants } = require('./roster');
 
 const PREFIX = 'hengs-talk:';
 const NO_PINGS = { parse: [] };
@@ -40,21 +41,17 @@ function roster(guild, room, connection, voice) {
       || connection.joinConfig.channelId !== room.id || me.voice.channelId !== room.id
       || me.voice.serverMute || me.voice.serverDeaf
       || !room.permissionsFor(me)?.has([P.ViewChannel, P.Connect, P.Speak, P.SendMessages])) return null;
-  const ids = new Set();
-  let own = false;
-  for (const state of guild.voiceStates.cache.values()) {
-    if (state.channelId !== room.id) continue;
-    if (state.id === me.id) { own = true; continue; }
-    const member = state.member;
-    if (!member?.user || member.user.bot || member.id !== state.id || member.voice?.channelId !== room.id
-        || !room.permissionsFor(member)?.has([P.ViewChannel, P.Connect])) return null;
-    ids.add(state.id);
+  const { error, humans, bots } = occupants(guild, room);
+  if (error || !bots.has(me.id) || humans.size !== 1) return null;
+  for (const id of humans) {
+    const member = guild.members.cache.get(id);
+    if (!member || !room.permissionsFor(member)?.has([P.ViewChannel, P.Connect])) return null;
   }
-  return own && ids.size && ids.size <= 8 ? ids : null;
+  return humans;
 }
 
 function render(session) {
-  if (session.closed) return { content: EXPIRED, components: [], allowedMentions: NO_PINGS };
+  if (session.closed) return { content: session.closedMessage || EXPIRED, components: [], allowedMentions: NO_PINGS };
   const button = (action, label, style, disabled = false) => ({
     type: 2, custom_id: PREFIX + session.nonce + ':' + action, label, style, disabled,
   });
@@ -74,7 +71,7 @@ function render(session) {
       'Data yang sudah dikirim mengikuti kebijakan penyedia dan tidak bisa ditarik lewat Stop.',
       'Saat Hengs bersuara, pembicara yang tadi bisa menyela dengan bicara lagi. Hanya tanda aktivitas suara Discord yang dipakai. '
         + (auto ? 'Tunggu tanda siap sebelum mulai lagi.' : 'Untuk merekam pertanyaan baru, tekan Bicara lagi.'),
-      'Konteks sementara terpisah per pembicara. Jangan sebut informasi pribadi. Siapa pun di sesi boleh menghentikannya.',
+      'Hanya satu orang. Bot lain di VC bisa mendengar jawaban. Jangan sebut informasi pribadi. Orang kedua masuk atau kamu menekan Stop akan menutup sesi.',
       (auto && AUTO_STATUS[session.status]) || STATUS[session.status],
     ].filter(Boolean).join('\n'),
     components: [{ type: 1, components: buttons }], allowedMentions: NO_PINGS,
@@ -108,8 +105,9 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
     connection.destroy();
   }
 
-  function stop(s) {
+  function stop(s, reason) {
     if (!s || s.closed) return;
+    s.closedMessage = reason;
     s.closed = true;
     if (live === s) live = null;
     clearTimeout(s.timer);
@@ -147,12 +145,16 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
     if (automatic && !handsFreePolicy) return 'Hands-Free belum aktif. Buka sesi manual tanpa opsi handsfree.';
     if (live && valid(live)) return 'Sudah ada sesi. Lihat panel di chat VC yang sedang dipakai.';
     const room = i.guild.members.cache.get(i.user.id)?.voice?.channel;
+    if (room) {
+      const people = occupants(i.guild, room);
+      if (people.error) return people.error;
+    }
     const connection = voice.getVoiceConnection(home);
     const ids = roster(i.guild, room, connection, voice);
     if (automatic && !connection?.receiver?.speaking?.users) return 'Aktivitas suara belum tersedia. Coba sesi manual.';
     if (!ids?.has(i.user.id) || !connection.joinConfig.selfDeaf || !connection.joinConfig.selfMute
         || !i.guild.members.me.voice.selfDeaf || !i.guild.members.me.voice.selfMute || connection.receiver.subscriptions.size) {
-      return 'Pakai /voice join dulu di VC biasa bersama 1 sampai 8 orang. Pastikan tidak ada bot lain dan Hengs bisa bicara serta menulis di chat VC.';
+      return 'Pakai /voice join dulu di VC biasa saat kamu sendirian. Bot musik boleh ikut. Pastikan Hengs bisa bicara dan menulis di chat VC.';
     }
     if (!openings.allows(i.user.id) || !daily.allows(home)) return 'Batas sesi suara hari ini sudah tercapai.';
     openings.spend(i.user.id);
@@ -211,6 +213,7 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
       if (!valid(s)) return;
       watchStarts({
         connection: s.connection, signal,
+        ignore: id => s.guild.voiceStates.cache.get(id)?.member?.user?.bot === true,
         eligible(id) {
           if (s.busy || !valid(s) || !s.active || !s.consent.has(id) || s.consent.size !== s.ids.size) return false;
           if (s.turns >= MAX_TURNS || !daily.allows(home) || s.connection.receiver.subscriptions.size) {
@@ -327,8 +330,11 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
   function voiceState(oldState, newState) {
     const s = live;
     if (!s || newState.guild.id !== home) return;
-    if (oldState.channelId !== newState.channelId && [oldState.channelId, newState.channelId].includes(s.room.id)) stop(s);
-    else valid(s);
+    if (oldState.channelId !== newState.channelId && [oldState.channelId, newState.channelId].includes(s.room.id)
+        && newState.member?.user?.bot !== true) {
+      stop(s, newState.channelId === s.room.id && newState.member?.user?.bot === false
+        ? 'Sesi dihentikan karena orang kedua masuk. Mulai lagi dengan /voice ngobrol saat sendirian.' : undefined);
+    } else valid(s);
   }
 
   function reset(guildId, id) {

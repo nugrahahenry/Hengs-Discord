@@ -5,6 +5,7 @@ const { slugOf } = require('./guilds/channel-style');
 const { statKind } = require('./utils/server-stats');
 const { doorType } = require('./voice-rooms/rules');
 const { suggest } = require('./semantic/suggest');
+const { occupants } = require('./voice-turn/roster');
 
 // A request may have some context, but every clause must be accounted for.
 // Never search for an executable substring inside an arbitrary statement.
@@ -32,7 +33,8 @@ function voiceQuestion(msg, text, address) {
     own.permissionsFor(member)?.has([P.ViewChannel, P.Connect]));
   const hint = suggest({ text, home: true, guild: msg.guildId, address,
     roomKind: slugOf(msg.channel.name), inVoice: true, canConnect, connection: connected ? 'same' : 'empty' });
-  if (hint === 'voice_join') return { reply: 'Mau aku nemenin di VC kamu? Balas dengan "join vc" ya. Mic dan pendengaranku tetap mati.' };
+  if (hint === 'voice_join') return { reply: occupants(msg.guild, own).error
+    || 'Mau aku nemenin di VC kamu? Balas dengan "join vc" ya. Mic dan pendengaranku tetap mati.' };
   if (hint === 'voice_leave') return { reply: 'Mau aku keluar dari VC sekarang? Balas dengan "keluar vc" ya.' };
   if (hint === 'clarify' || hint === 'uncertain') return { reply: 'Aku belum ngubah apa pun. Maksudmu "join vc" atau "keluar vc"?' };
   return null;
@@ -119,6 +121,8 @@ function createVoiceCalls(voice, store) {
       const canJoin = who => who && channel.permissionsFor(who)?.has([P.ViewChannel, P.Connect]);
       if (!restore && !canJoin(member)) return 'Kamu belum punya akses ke VC itu.';
       if (!canJoin(guild.members.me)) return 'Aku perlu izin View Channel dan Connect di VC itu.';
+      const before = occupants(guild, channel);
+      if (before.error) return before.error;
       if (current?.joinConfig.channelId === channel.id && current.state.status === status.Ready) return 'Aku sudah di VC itu kok 🎧';
       if (current && current.joinConfig.channelId !== channel.id && (!admin || restore)) return 'Aku lagi nemenin VC lain. Minta admin pindahin atau tunggu aku keluar dulu ya.';
       if (channel.full) return 'VC itu penuh, belum ada kursi buatku 😅';
@@ -130,6 +134,11 @@ function createVoiceCalls(voice, store) {
         adapterCreator: guild.voiceAdapterCreator, selfDeaf: true, selfMute: true });
       connection.on('error', () => console.warn('[voice] CONNECTION_ERROR'));
       await voice.entersState(connection, status.Ready, 15_000);
+      const after = occupants(guild, channel);
+      if (after.error) {
+        close(connection);
+        return after.error;
+      }
       if (!admin && !restore && member.voice?.channelId !== channel.id) {
         close(connection);
         return 'Kamu sudah pindah VC. Panggil lagi dari ruang yang baru ya.';

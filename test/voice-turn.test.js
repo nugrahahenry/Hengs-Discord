@@ -24,7 +24,7 @@ function rig({ disabled = false, handsFreePolicy } = {}) {
   }
   const me = guild.members.me = add('hengs', true);
   add('a');
-  add('b');
+  add('b', true); // a music bot, never a speaker
   const conn = Object.assign(new EventEmitter(), {
     state: { status: 'ready' }, receiver: { subscriptions: new Map(), speaking: Object.assign(new EventEmitter(), { users: new Map() }) },
     joinConfig: { channelId: 'vc', selfMute: true, selfDeaf: true },
@@ -56,7 +56,7 @@ function rig({ disabled = false, handsFreePolicy } = {}) {
     channelId: room.id, guildId: 'home', user: { id }, message: panel,
     reply: async payload => replies.push(payload), deferUpdate: async () => {}, ...props,
   });
-  const ready = async () => { await start(); await click('agree'); await click('agree', 'b'); await flush(); };
+  const ready = async () => { await start(); await click('agree'); await flush(); };
   return { sessions, ready, click, start, guild, conn, room, panel, panels, replies, logs, events, providers, io,
     quota, add, tick(ms) { now += ms; } };
 }
@@ -73,7 +73,6 @@ async function automatic(policy = fixturePolicy) {
   const r = rig({ handsFreePolicy: policy });
   await r.start('a', auto);
   await r.click('autoagree');
-  await r.click('autoagree', 'b');
   return r;
 }
 
@@ -103,12 +102,43 @@ test('automatic capture needs its own acknowledged unanimous consent, never an o
   activity(r, 'a');
   await flush();
   const chats = r.events.filter(e => e.q);
-  assert.deepEqual(chats.map(e => e.history.length), [0, 0, 2]);
-  assert.deepEqual(chats[2].history.map(e => e.content), ['fixture-a', 'answer']);
-  await r.click('stop', 'b');
+  assert.deepEqual(chats.map(e => e.history.length), [0, 2]);
+  assert.deepEqual(chats[1].history.map(e => e.content), ['fixture-a', 'answer']);
+  await r.click('stop');
   activity(r, 'a');
   assert.equal(r.conn.receiver.speaking.listenerCount('start'), 0);
   assert.equal(r.events.at(-1), 'mute');
+});
+
+test('a second human prevents opening both modes, even with a music bot nickname', async () => {
+  for (const options of [auto, {}]) {
+    const r = rig({ handsFreePolicy: fixturePolicy });
+    r.add('other').displayName = 'Jockie Music';
+    assert.match(await r.start('a', options), /satu orang/);
+    assert.deepEqual(r.panels, []);
+    assert.deepEqual(r.events, []);
+  }
+});
+
+test('music can play throughout, never authorize or open a stream, and cannot mask a second person', async () => {
+  const r = await automatic();
+  const speaking = r.conn.receiver.speaking;
+  const bot = r.add('music', true);
+  r.sessions.voiceState({ channelId: null }, bot.voice);
+  speaking.users.set('music', true);
+  speaking.emit('start', 'music');
+  activity(r, 'a');
+  await flush();
+  assert.deepEqual(r.events.filter(e => String(e).startsWith('capture')), ['capture-a']);
+  assert.equal(r.events.filter(e => e === 'play').length, 1);
+  r.guild.voiceStates.cache.delete('music');
+  r.sessions.voiceState(bot.voice, { ...bot.voice, channelId: null });
+  assert.equal(speaking.listenerCount('start'), 1);
+  r.sessions.voiceState({ channelId: null }, r.add('second').voice);
+  await flush();
+  assert.match(r.panels.at(-1).content, /orang kedua/);
+  assert.equal(speaking.listenerCount('start'), 0);
+  assert.equal(r.conn.joinConfig.selfDeaf, true);
 });
 
 test('automatic capture checks the local policy, mute, quota, time and roster on each start', async () => {
@@ -139,8 +169,8 @@ test('stop, member change, disconnect and reset during hands-free capture discar
     r.io.capture = (_, id, scope) => { signal = scope; return gate.promise; };
     activity(r, 'a');
     assert.equal(signal.aborted, false);
-    if (action === 'stop') await r.click('stop', 'b');
-    if (action === 'reset') r.sessions.reset('home', 'b');
+    if (action === 'stop') await r.click('stop');
+    if (action === 'reset') r.sessions.reset('home', 'a');
     if (action === 'join') r.sessions.voiceState({ channelId: null }, r.add('other').voice);
     if (action === 'disconnect') r.conn.destroy();
     assert.equal(signal.aborted, true);
@@ -168,12 +198,11 @@ test('interrupted automatic playback starts no new capture and still respects th
 });
 
 test('voice command is opt-in, home only, never joins for the caller and rejects unverified members', async () => {
-  for (const fault of ['disabled', 'visitor', 'wrong-room', 'foreign', 'denied', 'unknown', 'other-bot', 'crowded', 'stream']) {
+  for (const fault of ['disabled', 'visitor', 'wrong-room', 'foreign', 'denied', 'unknown', 'crowded', 'stream']) {
     const r = rig({ disabled: fault === 'disabled' });
     if (fault === 'denied') r.guild.members.me.denied = true;
     if (fault === 'wrong-room') r.conn.joinConfig.channelId = 'elsewhere';
     if (fault === 'unknown') r.guild.voiceStates.cache.set('c', { channelId: 'vc' });
-    if (fault === 'other-bot') r.add('robot', true);
     if (fault === 'crowded') for (let i = 1; i <= 7; i++) r.add('m' + i);
     if (fault === 'stream') r.conn.receiver.subscriptions.set('a', {});
     await r.start(fault === 'visitor' ? 'outsider' : 'a', fault === 'foreign' ? { guildId: 'other' } : {});
@@ -186,15 +215,14 @@ test('no implicit consent from opening a session, no forged panel or replay, and
   const r = rig();
   await r.start();
   await r.click('talk');
-  await r.click('agree');
-  await r.click('agree');
+  await r.click('agree', 'b');
   await r.click('agree', 'outsider');
   for (const forged of [{ guildId: 'other' }, { channelId: 'bad' }, { message: { id: 'other' } }, { customId: 'hengs-talk:wrong:agree' }]) {
-    await r.click('agree', 'b', forged);
+    await r.click('agree', 'a', forged);
   }
   await r.click('talk');
-  await r.click('stop', 'b');
-  await r.click('agree', 'b');
+  await r.click('stop');
+  await r.click('agree');
   await r.click('talk');
   await flush();
   assert.deepEqual(r.events, []);
@@ -208,12 +236,11 @@ test('no implicit consent from opening a session, no forged panel or replay, and
 test('a failed acknowledgement or a late agreement after Stop cannot activate the mic', async () => {
   const r = rig();
   await r.start();
-  await r.click('agree');
-  await r.click('agree', 'b', { deferUpdate: async () => { throw Error('fixture'); } });
+  await r.click('agree', 'a', { deferUpdate: async () => { throw Error('fixture'); } });
   await r.click('talk');
-  assert.match(r.panels.at(-1).content, /1\/2 setuju/);
+  assert.match(r.panels.at(-1).content, /0\/1 setuju/);
   const gate = Promise.withResolvers();
-  const delayed = r.click('agree', 'b', { deferUpdate: () => gate.promise });
+  const delayed = r.click('agree', 'a', { deferUpdate: () => gate.promise });
   await r.click('stop');
   gate.resolve();
   await delayed;
@@ -234,10 +261,9 @@ test('only the requesting speaker is captured and follow-up context stays per sp
   await r.click('talk');
   const chats = r.events.filter(x => x.q);
   assert.deepEqual(chats[0].history, []);
-  assert.deepEqual(chats[1].history, []);
-  assert.deepEqual(chats[2].history.map(x => x.content), ['fixture-a', 'answer']);
-  assert.deepEqual(r.events.filter(x => String(x).startsWith('capture')), ['capture-a', 'capture-b', 'capture-a']);
-  assert.equal(r.events.filter(x => x === 'play').length, 3);
+  assert.deepEqual(chats[1].history.map(x => x.content), ['fixture-a', 'answer']);
+  assert.deepEqual(r.events.filter(x => String(x).startsWith('capture')), ['capture-a', 'capture-a']);
+  assert.equal(r.events.filter(x => x === 'play').length, 2);
   assert.equal(r.conn.joinConfig.selfMute, true);
   assert.equal(r.conn.joinConfig.selfDeaf, true);
   assert.doesNotMatch(JSON.stringify(r.panels), /fixture|answer/);
@@ -278,9 +304,9 @@ test('interrupt keeps consent, prior completed history and limits, without captu
   await r.click('talk');
   assert.deepEqual(r.events.filter(e => e.q).at(-1).history.map(m => m.content), ['fixture-a', 'answer']);
   await r.click('talk', 'b');
-  assert.deepEqual(r.events.filter(e => e.q).at(-1).history, []);
+  assert.ok(!r.events.includes('capture-b'));
   assert.deepEqual(r.logs, []);
-  assert.equal(r.events.filter(e => e === 'play').length, 3);
+  assert.equal(r.events.filter(e => e === 'play').length, 2);
   r.sessions.cancel();
 });
 
@@ -326,7 +352,7 @@ test('interrupt cannot defeat the turn limit or a full session stop', async () =
     r.io.playStream = async (_, conn, body, signal, check, cut) => {
       if (end === 'roster') r.add('other');
       cut.onSpeech();
-      if (end === 'stop') await r.click('stop', 'b');
+      if (end === 'stop') await r.click('stop');
       assert.equal(signal.aborted, true);
     };
     const count = end === 'cap' ? 6 : 1;
@@ -348,7 +374,7 @@ test('the original roster is binding during consent, recording, transcription, a
     target[stage] = (...args) => { started.resolve(args.at(stage === 'playStream' ? 3 : -1)); return gate.promise; };
     const attempt = r.click('talk');
     const signal = await started.promise;
-    await r.click('talk', 'b');
+    await r.click('talk');
     assert.match(r.replies.at(-1).content, /Belum/);
     const newcomer = r.add('c');
     r.sessions.voiceState({ channelId: null }, newcomer.voice);
@@ -366,7 +392,7 @@ test('the original roster is binding during consent, recording, transcription, a
 test('a changed roster without a gateway callback is revalidated before the next provider', async () => {
   const r = rig();
   await r.ready();
-  r.providers.transcribe = async () => { r.guild.voiceStates.cache.delete('b'); return 'late'; };
+  r.providers.transcribe = async () => { r.add('second'); return 'late'; };
   await r.click('talk');
   assert.deepEqual(r.events, ['spent-a', 'unmute', 'capture-a', 'mute']);
 });
@@ -397,7 +423,7 @@ test('consent, live window, disconnection, manual stop and turn caps all expire 
     else await r.ready();
     if (action === 'ttl') r.tick(SESSION_MS);
     if (action === 'disconnect') r.conn.emit('stateChange', null, { status: 'disconnected' });
-    if (action === 'stop') await r.click('stop', 'b');
+    if (action === 'stop') await r.click('stop');
     if (action === 'cap') for (let i = 0; i < 6; i++) await r.click('talk');
     await r.click('talk');
     await flush();
@@ -414,11 +440,12 @@ test('quota, mute and failed acknowledgement prevent capture, failed panel ends 
   r.quota.allows = () => true;
   r.guild.members.cache.get('a').voice.mute = true;
   await r.click('talk');
-  await r.click('talk', 'b', { deferUpdate: async () => { throw Error('private'); } });
+  r.guild.members.cache.get('a').voice.mute = false;
+  await r.click('talk', 'a', { deferUpdate: async () => { throw Error('private'); } });
   assert.deepEqual(r.events, []);
   r.panel.edit = async () => { throw Error('private'); };
-  await r.click('talk', 'b');
-  assert.deepEqual(r.events, ['spent-b', 'unmute', 'mute']);
+  await r.click('talk');
+  assert.deepEqual(r.events, ['spent-a', 'unmute', 'mute']);
   assert.doesNotMatch(JSON.stringify(r.logs), /private/);
 });
 
@@ -445,7 +472,7 @@ test('a participant reset, lost permission or removed panel stops an active sess
     r.sessions.removed({ id: 'other' });
     await flush();
     assert.ok(r.panels.at(-1).components.length);
-    if (reason === 'participant') r.sessions.reset('home', 'b');
+    if (reason === 'participant') r.sessions.reset('home', 'a');
     if (reason === 'panel') r.sessions.removed(r.panel);
     if (reason === 'permission') {
       r.guild.members.me.denied = true;

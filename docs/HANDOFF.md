@@ -2,6 +2,19 @@
 
 Updated: 2026-12-31
 
+## Hengs Discord v1.119.0
+
+- `feat(voice): Hengs Discord v1.119.0 - restrict voice to one human alongside other bots`.
+- Local only, no deployment, registration, provider traffic or live account changes.
+- Henry approved participant consent but limited this iteration to one human, including
+  silent joins and restore. Verified Discord bots may be present. They can hear public
+  playback, but cannot trigger capture, consent or count against the human limit.
+- Recheck before and after connection and during turns. A second human ends the session,
+  with no automatic resume. Hands-free uses participant scope when unset within the
+  existing optional voice feature. Explicit empty or invalid values disable that mode.
+- 128 focused checks passed, including a simulated competing join and simultaneous bot
+  activity. Next, persist member preferences with separate opt-in for voice wording.
+
 ## Hengs Discord v1.118.0
 
 - `feat(memory): Hengs Discord v1.118.0 - preview and isolate private member preferences`.

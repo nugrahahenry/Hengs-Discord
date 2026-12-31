@@ -519,7 +519,7 @@ const { createVoiceProviders } = require('./voice-turn/providers');
 const { handsFreePolicy } = require('./voice-turn/hands-free');
 const voiceSessions = createVoiceSessions({
   home: process.env.DISCORD_GUILD_ID, voice: require('@discordjs/voice'), chatQuota: homeChatQuota,
-  handsFreePolicy: handsFreePolicy(process.env.HENGS_HANDSFREE_SCOPE),
+  handsFreePolicy: handsFreePolicy(process.env.HENGS_HANDSFREE_SCOPE ?? 'participants'),
   providers: createVoiceProviders({ groq: agent.groq }),
 });
 client.on(Events.ShardDisconnect, voiceSessions.cancel);

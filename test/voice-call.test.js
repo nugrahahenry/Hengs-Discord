@@ -30,11 +30,41 @@ function rig() {
     },
   };
   const channel = { id: 'a', type: 2, name: 'Ngobrol', guildId: 'home', permissionsFor: () => ({ has: () => true }) };
-  const member = { voice: { channelId: 'a', channel }, permissions: { has: () => false } };
-  const guild = { id: 'home', members: { me: {} } };
+  const member = { id: 'speaker', user: { id: 'speaker', bot: false }, voice: { channelId: 'a', channel }, permissions: { has: () => false } };
+  const guild = { id: 'home', members: { me: {} }, voiceStates: { cache: new Map() } };
+  guild.voiceStates.cache.set(member.id, { id: member.id, member, channelId: 'a' });
+  function add(id, bot) {
+    guild.voiceStates.cache.set(id, { id, channelId: 'a',
+      member: { id, displayName: 'Jockie Music', user: { id, bot }, voice: { channelId: 'a' } } });
+  }
   const call = createVoiceCalls(voice, store);
-  return { invoke: (props = {}) => call({ member, guild, action: 'join', ...props }), voice, store, channel, member };
+  return { invoke: (props = {}) => call({ member, guild, action: 'join', ...props }), voice, store, channel, member, add };
 }
+
+test('join, explicit target and restore count actual humans, never names or bot accounts', async () => {
+  for (const mode of ['normal', 'target', 'restore']) {
+    const r = rig();
+    r.add('music', true);
+    r.add('other', false);
+    const props = mode === 'normal' ? {} : { target: r.channel, restore: mode === 'restore' };
+    assert.match(await r.invoke(props), /satu orang/);
+    assert.equal(r.voice.getVoiceConnection(), undefined);
+    r.add('other', true);
+    assert.match(await r.invoke(props), /masuk/);
+  }
+  const unknown = rig();
+  unknown.add('uncached');
+  assert.match(await unknown.invoke(), /memastikan/);
+  assert.equal(unknown.voice.getVoiceConnection(), undefined);
+});
+
+test('second human while connecting closes the new connection before saving', async () => {
+  const r = rig();
+  r.voice.entersState = async () => r.add('second', false);
+  assert.match(await r.invoke(), /satu orang/);
+  assert.equal(r.voice.getVoiceConnection(), null);
+  assert.equal(r.store.id, undefined);
+});
 
 test('join is silent, idempotent and cannot be hijacked or ended from another VC', async () => {
   const { invoke, voice, store, member, channel } = rig();
