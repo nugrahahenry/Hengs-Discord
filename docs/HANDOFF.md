@@ -2,9 +2,18 @@
 
 Updated: 2027-01-01
 
+## Hengs Discord v1.130.0
+
+- `feat(voice): Hengs Discord v1.130.0 - add opt-in solo hands-free and pinpoint failed turns`. Source checkpoint only. No deployment, slash schema change, new provider or persistent data.
+- From /voice ngobrol, first choose Cuma aku. Setuju keeps the manual button. Setuju Hands-Free is separate consent for the opener's mic only, without a wake word. The caller's mic can pick up nearby voices. Playback is audible to all. Everyone can veto. A human roster change closes the session. Group consent stays unanimous.
+- Live v1.129.0 logged two generic TURN_FAILED events around the reported test. One healthy consumer, no automatic restarts, self-muted and self-deaf between manual turns, no server mute. Old logs cannot locate the stage. Offline synthetic playback through FFmpeg and the real Discord player delivered 21 non-silence packets to a simulated connection on both hosts. This does not test real Discord audio.
+- Node 22 passed 1,489/1,489 offline. A local synthetic loop captured and decoded 21 packets and played 21 with mock providers. Checks covered stale consent, disabled auto, acknowledgment races, peer overlap, interruption, Stop, roster change, silent mic, short audio and rate limiting. No user audio was accessed. After an authorized rollout, check the fixed TURN_*_FAILED stage if the live test still fails. Use a separate approved synthetic provider probe to isolate upstream availability.
+
 ## Hengs Discord v1.129.0
 
-- `feat(voice): Hengs Discord v1.129.0 - simplify consent and add manual solo turns`. Development checkpoint only. The live release is v1.128.0. A later v1.129.0 rollout should sync the updated description of `/voice ngobrol`. No new options, secrets, dependencies or persistence.
+- Accepted 2027-01-01 WIB at 33b36cdccbb5c0c8aacae40487e4ce99996622ea. Server QA passed 1,478 with five checkout-only skips. Two advancing heartbeats, one process, no restarts, clean staging and synced slash commands. Previous v1.128.0 retained.
+
+- `feat(voice): Hengs Discord v1.129.0 - simplify consent and add manual solo turns`. No new options, secrets, dependencies or persistence.
 - Henry approved opener-only consent for manual **Cuma aku** turns. Select before activation, read the new panel, press **Setuju**, then **Bicara** per turn. Only the opener's mic can be selected. Everyone hears the reply and can stop the session. Nearby voices can enter the selected mic.
 - Keep the original consent deadline and invalidate group approvals on switch. Require all human participants for both group modes. Keep the full roster for movement and veto checks. A private Detail response holds the longer notice.
 - Node 22 offline suite passed 1,483/1,483. Tested peer isolation, slow acknowledgements, old buttons, forged inputs, changes in the room, failed edits, an interrupted capture and both group modes. Verify actual Discord rendering and live audio only after a separately authorized deployment.

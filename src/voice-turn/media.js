@@ -95,7 +95,11 @@ function capture(connection, memberId, signal) {
       signal.removeEventListener('abort', cancel);
       stream.destroy();
       try {
-        if (!ok || frames.length < 10) throw fail();
+        if (!ok) throw fail();
+        if (frames.length < 10) {
+          reject(Error(frames.length ? 'VOICE_TOO_SHORT' : 'VOICE_NO_AUDIO'));
+          return;
+        }
         resolve(packOpus(frames));
       } catch { reject(fail()); }
     }

@@ -129,7 +129,7 @@ async function execute(interaction, {
       'Isi catatan dan pengingat tidak dikirim ke AI.',
       'Statistik publik menghitung pemakaian dan feedback harian tanpa teks atau identitas.',
       '`/hengs reset` menghapus konteks dan menutup sesi. /hengs memory menyimpan preferensi terkonfirmasi sampai dipilih Hapus atau keluar server. Izin VC terpisah.',
-      'VC grup perlu persetujuan semua peserta. Cuma aku hanya memproses mic pemanggil setelah setuju dan klik Bicara. Maksimal 10 detik audio ke Groq per giliran, otomatis saat Hands-Free. Semua bisa mendengar Gemini. Stop atau 5 menit menghapus konteks suara.',
+      'VC grup perlu persetujuan semua peserta. Cuma aku hanya memproses mic pemanggil lewat Bicara atau Setuju Hands-Free (otomatis). Maksimal 10 detik audio ke Groq per giliran. Semua bisa dengar Gemini. Stop atau 5 menit menghapus konteks suara.',
       'Ingatan Canox privat khusus owner, disimpan setelah konfirmasi. Reset tidak menghapus catatan, ingatan tersimpan atau backup.',
       'Pengelola bisa menghapus pengaturan server lewat `/setup disable`.',
       'Hengs News menyimpan pengaturan dan hash URL, tanpa chat atau artikel. Hash dibersihkan saat data berubah setelah 30 hari. /setup disable menghentikan jadwal. Backup bisa tetap ada.',

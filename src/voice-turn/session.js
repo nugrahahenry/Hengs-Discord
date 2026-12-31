@@ -20,7 +20,7 @@ const CONSENT_MS = 120_000;
 const SESSION_MS = 300_000;
 const EXPIRED = 'Sesi ini sudah ditutup. Mulai lagi dengan /voice ngobrol.';
 const STATUS = {
-  ready: 'Tekan Bicara lalu tunggu tanda 🎙. Hanya suara penekan tombol yang diproses.',
+  ready: 'Tekan Bicara, tunggu tulisan “Silakan bicara”, lalu mulai. Hanya mic penekan tombol yang diproses.',
   listening: '🎙 Silakan bicara sekarang, maksimal 10 detik. Jeda 1 sampai 1,6 detik untuk selesai.',
   waitingMore: 'Aku tunggu lanjutannya. Tekan Bicara lagi kalau sudah siap.',
   quiet: 'Aku dengerin dulu. Tekan Bicara lalu bilang “sekarang jawab” untuk minta tanggapan.',
@@ -28,7 +28,6 @@ const STATUS = {
   repeat: 'Aku sudah siap menjawab. Ceritanya belum ada atau sudah lewat. Tekan Bicara untuk mengulang intinya.',
   thinking: 'Pengambilan suara sudah berhenti. Pembicara bisa menekan Potong untuk membatalkan jawaban ini.',
   interrupted: 'Jawaban dipotong. Tekan Bicara lagi dan tunggu tanda 🎙 sebelum melanjutkan.',
-  failed: 'Giliran gagal atau tidak terdengar jelas. Coba lagi dengan kalimat pendek.',
 };
 const AUTO_STATUS = {
   arming: 'Menyiapkan sesi. Tunggu tanda 🎙.',
@@ -39,8 +38,27 @@ const AUTO_STATUS = {
   acknowledged: '🎙 Lanjut kalau sudah siap.',
   repeat: '🎙 Aku sudah siap menjawab. Ceritanya belum ada atau sudah lewat. Ulangi intinya ya.',
   interrupted: 'Jawaban dipotong. 🎙 Beri jeda lalu mulai bicara lagi.',
-  failed: 'Giliran gagal atau suara terlalu singkat. 🎙 Beri jeda lalu coba lagi.',
 };
+
+// Only controlled stages reach the panel and logs. Never interpolate an error or transcript.
+const FAILURES = Object.freeze({
+  CONNECT: 'Aku belum bisa membuka audio VC. Cek izin mic dan sambungan Discord.',
+  CAPTURE: 'Aliran audio dari Discord terputus. Cek koneksi VC.',
+  NO_AUDIO: 'Belum ada suara masuk dari mic. Cek mute dan input Discord.',
+  TOO_SHORT: 'Suara yang masuk terlalu singkat. Coba satu kalimat utuh.',
+  STT: 'Audio masuk, tapi belum bisa kutranskripsikan. Coba kalimat pendek tanpa data pribadi.',
+  ANSWER: 'Transkripsi selesai, tapi aku belum bisa menyiapkan jawaban.',
+  TTS: 'Jawabanku sudah siap, tapi suara Hengs gagal dibuat.',
+  TTS_LIMIT: 'Layanan suara sedang membatasi permintaan. Coba lagi nanti.',
+  PLAYBACK: 'Suara balasan gagal diproses atau diputar ke VC. Cek sambungan dan izin Speak.',
+});
+
+function failureStage(stage, error) {
+  if (stage === 'CAPTURE' && error?.message === 'VOICE_NO_AUDIO') return 'NO_AUDIO';
+  if (stage === 'CAPTURE' && error?.message === 'VOICE_TOO_SHORT') return 'TOO_SHORT';
+  if (stage === 'TTS' && error?.message === 'VOICE_TTS_LIMIT') return 'TTS_LIMIT';
+  return stage;
+}
 
 function roster(guild, room, connection, voice) {
   const me = guild.members.me;
@@ -60,32 +78,49 @@ function roster(guild, room, connection, voice) {
   return humans;
 }
 
-const statusText = s => (s.auto && AUTO_STATUS[s.status]) || STATUS[s.status];
+function statusText(s) {
+  if (s.solo && s.auto && s.status === 'ready') return '🎙 Siap. Langsung bicara, lalu beri jeda saat selesai.';
+  if (s.solo && s.auto && s.status === 'listening') return '🎙 Aku mendengarkan mic pemanggil, maksimal 10 detik.';
+  if (Object.hasOwn(FAILURES, s.status)) {
+    return FAILURES[s.status] + (s.auto ? ' 🎙 Siap lagi.' : ' Tekan Bicara untuk mencoba lagi.');
+  }
+  return (s.auto && AUTO_STATUS[s.status]) || STATUS[s.status];
+}
 
 const required = s => s.solo ? 1 : s.ids.size;
 const eligible = (s, id) => s.ids.has(id) && (!s.solo || id === s.opener);
 const agreed = (s, id) => eligible(s, id) && s.consent.has(id) && s.consent.size === required(s);
 const consentAction = s => s.solo ? 'soloagree' : s.auto ? 'autoagree' : 'agree';
 const consentLabel = s => s.solo ? 'Setuju' : s.auto ? 'Setuju Hands-Free' : 'Saya setuju';
-const mode = s => s.solo ? 'Cuma aku' : s.auto ? 'Hands-Free' : 'Grup manual';
+const mode = s => s.solo ? (s.auto ? 'Cuma aku · Hands-Free' : 'Cuma aku') : s.auto ? 'Hands-Free' : 'Grup manual';
+
+function hasActivity(connection) {
+  const speaking = connection.receiver.speaking;
+  return Boolean(speaking?.users?.has && speaking.users.keys && speaking.on && speaking.off);
+}
 
 function instructions(s) {
+  if (s.solo && s.offerAuto) return 'Hanya mic pemanggil. Suara sekitar bisa ikut masuk.\n'
+    + '**Setuju** untuk tombol Bicara, atau **Setuju Hands-Free** untuk kirim suara otomatis tanpa kata pemicu.';
   if (s.solo) return 'Hanya pemanggil yang klik **Setuju**, lalu **Bicara** tiap giliran. Pakai headset agar suara sekitar tidak ikut tertangkap.';
   return (s.auto ? 'Tanpa kata pemicu. ' + s.auto.notice : 'Setelah semua setuju, tekan **Bicara** saat giliranmu.')
     + '\nSemua klik **' + consentLabel(s) + '** atau pemanggil pilih **Cuma aku**.';
 }
 
 function details(s) {
+  const soloNotice = s.solo && (s.auto || (!s.active && s.offerAuto))
+    ? 'Hanya mic pemanggil. Dengan Setuju Hands-Free, percakapan biasa bisa terkirim otomatis tanpa kata pemicu.'
+    : 'Hanya mic pemanggil diproses setelah menekan Bicara. Peserta lain tetap bisa menutup sesi.';
   return [
     '**' + mode(s) + ' · maksimal 5 menit, 6 giliran**',
-    s.solo ? 'Hanya mic pemanggil diproses setelah menekan Bicara. Peserta lain tetap bisa menutup sesi.'
+    s.solo ? soloNotice
       : s.auto ? s.auto.notice + ' Tanpa kata pemicu, percakapan biasa juga bisa terkirim. Semua peserta perlu setuju.'
         : 'Semua peserta perlu setuju. Hanya mic penekan Bicara yang diproses saat gilirannya.',
     'Groq menerima hingga 10 detik audio tiap giliran untuk transkripsi dan jawaban. Gemini menerima teks jawaban dan arahan nada. Seluruh VC mendengar jawaban, termasuk bot lain.',
     'Gunakan headset. Suara sekitar bisa tertangkap oleh mic yang aktif. Hindari data pribadi.',
     '“Dengerin dulu” menahan jawaban, transkripsi tetap aktif. Cerita bisa disambung hingga 30 detik. Riwayat terpisah per pembicara. Preferensi /hengs memory hanya dipakai dengan izin suara.',
     'Tanda aktivitas suara Discord dari pembicara yang sama bisa memotong balasan. ' +
-      (s.auto ? 'Tunggu tanda 🎙 untuk lanjut.' : 'Tekan Bicara lagi untuk giliran berikutnya.'),
+      (s.auto || (s.solo && !s.active && s.offerAuto) ? 'Tunggu tanda 🎙 untuk lanjut.' : 'Tekan Bicara lagi untuk giliran berikutnya.'),
     'Sesi berakhir saat peserta berubah atau siapa pun menekan Stop. Data yang sudah terkirim mengikuti kebijakan penyedia dan tidak bisa ditarik.',
   ].join('\n');
 }
@@ -99,6 +134,7 @@ function render(s) {
   if (!s.active) {
     buttons.push(button(consentAction(s), consentLabel(s), 3));
     if (!s.solo) buttons.push(button('solo', 'Cuma aku', 1));
+    else if (s.offerAuto) buttons.push(button('soloautoagree', 'Setuju Hands-Free', 1));
   } else if (!s.auto) buttons.push(button('talk-' + s.turns, '🎙 Bicara', 1, s.busy));
   if (s.interrupt) buttons.push(button('cut-' + s.turns, 'Potong', 2));
   buttons.push(button('detail', 'Detail', 2), button('stop', s.active ? 'Stop' : 'Tolak dan tutup', 4));
@@ -107,7 +143,7 @@ function render(s) {
     content: [
       '🎧 **' + mode(s) + '** · ' + progress + ' · ' + (s.active ? 'selesai' : 'batas') + ' <t:' + Math.floor(s.until / 1000) + ':R>',
       s.active ? statusText(s) : instructions(s),
-      s.active ? (s.solo ? 'Hanya pemanggil bisa bicara. Semua bisa dengar dan menekan Stop.' : '')
+      s.active ? (s.solo ? 'Hanya mic pemanggil diproses. Semua bisa dengar dan menekan Stop.' : '')
         : 'Audio ≤10 detik ke Groq · teks jawaban ke Gemini · seluruh VC bisa dengar.',
     ].filter(Boolean).join('\n'),
     components: [{ type: 1, components: buttons }], allowedMentions: NO_PINGS,
@@ -182,7 +218,7 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
         !s.ids.has(actor) || !matchesSession(s)) return null;
     if (s.solo) {
       if (actor !== s.opener) return 'Cuma mic pemanggil yang diproses. Kamu tetap bisa dengar jawaban dan menutup sesi.';
-      return s.active ? statusText(s) : 'Klik **Setuju** di panel Cuma aku. Setelah itu tekan **Bicara** tiap giliran.';
+      return s.active ? statusText(s) : instructions(s);
     }
     if (!s.active) {
       if (s.consent.has(actor)) return 'Aku masih nunggu persetujuan peserta lain. Mic tetap mati sampai semua setuju.';
@@ -223,7 +259,7 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
       }
       return 'Masuk VC biasa dengan 1 sampai 5 orang, lalu pakai /voice join. Pastikan aku bisa bicara dan menulis di chat VC.';
     }
-    if (automatic && !connection.receiver.speaking?.users) return 'Aktivitas suara belum tersedia. Coba sesi manual.';
+    if (automatic && !hasActivity(connection)) return 'Aktivitas suara belum tersedia. Coba sesi manual.';
     if (!openings.allows(i.user.id) || !daily.allows(home)) return 'Batas sesi suara hari ini sudah tercapai.';
     openings.spend(i.user.id);
     const s = live = { guild: i.guild, room, connection, ids, consent: new Set(), nonce: randomBytes(12).toString('hex'),
@@ -238,7 +274,7 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
       s.panel = await room.send(render(s));
       if (!valid(s)) { await refresh(s); return EXPIRED; }
       return 'Panel di chat VC terbuka 2 menit. Untuk grup, semua klik **' + consentLabel(s)
-        + '**. Kalau cuma kamu yang mau bicara, pilih **Cuma aku**.';
+        + '**. Untuk mic sendiri, pilih **Cuma aku** dulu, lalu pilih manual atau Hands-Free jika tersedia.';
     } catch {
       stop(s);
       return 'Panel belum terkirim. Cek izin chat Hengs di VC.';
@@ -283,7 +319,8 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
       if (!valid(s)) return;
       watchStarts({
         connection: s.connection, signal,
-        ignore: id => s.guild.voiceStates.cache.get(id)?.member?.user?.bot === true,
+        // A bystander's activity cannot start, block or interrupt a solo turn.
+        ignore: id => s.solo ? id !== s.opener : s.guild.voiceStates.cache.get(id)?.member?.user?.bot === true,
         eligible(id) {
           if (s.busy || !valid(s) || !s.active || !agreed(s, id)) return false;
           if (s.turns >= MAX_TURNS || !daily.allows(home) || s.connection.receiver.subscriptions.size) {
@@ -307,6 +344,7 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
     const turnController = new AbortController();
     const signal = AbortSignal.any([s.controller.signal, turnController.signal, AbortSignal.timeout(65_000)]);
     let interrupted = false;
+    let stage = 'CONNECT';
     let unwatch;
     function disarm() {
       unwatch?.();
@@ -330,8 +368,10 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
       if (s.auto) void refresh(s);
       else await refresh(s);
       check();
+      stage = 'CAPTURE';
       const audio = await io.capture(s.connection, id, signal);
       check();
+      stage = 'STT';
       s.interrupt = interrupt;
       s.status = 'thinking';
       void refresh(s);
@@ -347,6 +387,7 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
       signal.addEventListener('abort', disarm, { once: true });
       const text = await providers.transcribe(audio, signal);
       check();
+      stage = 'ANSWER';
       const decision = s.flows.get(id).decide(id, text);
       if (decision.status !== 'answer') {
         s.status = decision.status;
@@ -358,15 +399,21 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
       const answer = await providers.answer(question, history, signal, profile?.voice === true ? profile : undefined,
         { afterListening: decision.afterListening });
       check();
+      stage = 'TTS';
       const body = await providers.stream(answer, signal);
       check();
+      stage = 'PLAYBACK';
       await io.playStream(voice, s.connection, body, signal, check, control);
       check();
       s.history.set(id, voiceHistory(history, decision.historyText, answer.text));
       s.status = 'ready';
-    } catch {
+    } catch (error) {
       if (!s.closed && interrupted) s.status = 'interrupted';
-      else if (!s.closed) { s.status = 'failed'; logger('TURN_FAILED'); }
+      else if (!s.closed) {
+        s.status = failureStage(stage, error);
+        logger('TURN_' + s.status + '_FAILED');
+        if (s.status === 'TTS_LIMIT') stop(s, FAILURES.TTS_LIMIT);
+      }
     } finally {
       disarm();
       s.interrupt = null;
@@ -374,7 +421,9 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
       if (!s.auto) silence(s);
       s.busy = false;
       s.speaker = null;
-      if (s.turns >= MAX_TURNS || !daily.allows(home)) stop(s);
+      if (s.turns >= MAX_TURNS || !daily.allows(home)) {
+        stop(s, Object.hasOwn(FAILURES, s.status) ? FAILURES[s.status] + ' Batas giliran tercapai.' : undefined);
+      }
       else if (valid(s)) await refresh(s);
     }
   }
@@ -402,6 +451,7 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
       s.nonce = randomBytes(12).toString('hex');
       s.solo = true;
       s.auto = null;
+      s.offerAuto = Boolean(handsFreePolicy && hasActivity(s.connection));
       s.consent.clear();
       for (const [actor, flow] of s.flows) {
         if (actor !== s.opener) { flow.clear(); s.flows.delete(actor); }
@@ -417,9 +467,14 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
       if (s.active && s.busy && s.speaker === id && s.interrupt?.()) return i.deferUpdate();
       return reply('Hanya pembicara pada giliran ini yang bisa memotong jawaban. Stop menutup seluruh sesi.');
     }
-    if (action === consentAction(s) && !s.active) {
+    const soloAuto = s.solo && s.offerAuto && action === 'soloautoagree';
+    if ((action === consentAction(s) || soloAuto) && !s.active) {
       try { await i.deferUpdate(); } catch { return; }
       if (!valid(s) || s.nonce !== nonce || s.active || s.consent.has(id) || !eligible(s, id)) return;
+      if (soloAuto) {
+        if (!hasActivity(s.connection)) return stop(s, 'Aktivitas suara belum tersedia. Coba sesi manual.');
+        s.auto = handsFreePolicy;
+      }
       s.consent.add(id);
       if (s.consent.size === required(s)) {
         s.active = true;

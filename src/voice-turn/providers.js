@@ -84,6 +84,7 @@ function createVoiceProviders({ groq, env = process.env, request = fetch }) {
     if (!streaming) return wavResponse(response);
     if (!response.ok || !response.body || !/^text\/event-stream(?:;|$)/i.test(response.headers.get('content-type') || '')) {
       await response.body?.cancel();
+      if (response.status === 429) throw Error('VOICE_TTS_LIMIT');
       reject();
     }
     return response.body;

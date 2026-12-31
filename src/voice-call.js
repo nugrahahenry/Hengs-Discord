@@ -11,8 +11,8 @@ const { occupants } = require('./voice-turn/roster');
 const { parseVoiceRequest, hasVoiceDestination, localVoiceCue } = require('./voice-turn/request');
 const { createChoices, eligibleText } = require('./voice-turn/choices');
 
-const silentHint = 'Mic masih mati. Pakai `/voice ngobrol` lalu pilih **Cuma aku**. Untuk grup otomatis, aktifkan Hands-Free dan semua klik **Setuju Hands-Free**.';
-const talkHint = 'Aku udah di sini 🎧 Klik **Mulai ngobrol**, lalu pilih **Cuma aku**. Untuk grup, semua perlu klik **Setuju Hands-Free**. Ketik “setuju” aja belum cukup.';
+const silentHint = 'Mic masih mati. Pakai `/voice ngobrol` lalu pilih **Cuma aku** untuk manual atau Hands-Free sendiri. Untuk grup otomatis, semua klik **Setuju Hands-Free**.';
+const talkHint = 'Aku udah di sini 🎧 Klik **Mulai ngobrol**, lalu **Cuma aku** untuk manual atau Hands-Free sendiri. Untuk grup, semua klik **Setuju Hands-Free**. Ketik “setuju” aja belum cukup.';
 
 function voiceQuestion(msg, text, address) {
   if (!msg.id || !msg.author?.id || !msg.guildId || msg.guildId !== process.env.DISCORD_GUILD_ID

@@ -5,6 +5,13 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.130.0] - 2027-01-01
+
+### Hengs Discord v1.130.0
+
+- Add a separate Hands-Free opt-in inside Cuma aku. Only the caller's Discord stream can start a turn or interrupt speech. Other participants still hear playback and may stop the session. Group consent is unchanged.
+- Distinguish connection, silent mic, short utterance, interrupted audio, transcription, response, speech generation and playback failures. Stop on TTS throttling and keep provider details out of the panel and logs.
+
 ## [1.129.0] - 2027-01-01
 
 ### Hengs Discord v1.129.0

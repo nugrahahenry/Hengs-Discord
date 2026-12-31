@@ -1,15 +1,18 @@
 # 🤖 Hengs Discord Bot — Henzzz
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.129.0** · Panel VC ringkas dengan pilihan satu pembicara atau grup.
+**Hengs Discord v1.130.0** · Cuma aku dan mode grup bisa dipakai manual atau Hands-Free.
 
 ### Ngobrol saat VC ramai
 
 1. Panggil `/voice join` kalau Hengs belum ada di VC. Jalankan `/voice ngobrol` atau klik **Mulai ngobrol** di balasan Hengs.
-2. Sebelum sesi aktif, pilih **Cuma aku**. Hanya pemanggil yang bisa memilih mode ini. Klik **Setuju** di panel baru, lalu **Bicara** dan tunggu 🎙 tiap giliran.
+2. Sebelum sesi aktif, pilih **Cuma aku**. Hanya pemanggil yang bisa memilih mode ini. Pada panel baru, klik **Setuju Hands-Free** sekali lalu tunggu **🎙 Siap**. Setelah itu, langsung bicara tiap giliran. Obrolan biasa juga bisa terkirim tanpa kata pemicu.
+   Kalau ingin mengatur tiap giliran sendiri, klik **Setuju** saja. Tekan **Bicara** tiap giliran, tunggu tulisan **Silakan bicara**, lalu mulai.
 3. Hanya mic pemanggil yang diproses. **Seluruh VC tetap mendengar balasan**, termasuk bot lain. Suara sekitar bisa ikut masuk lewat mic kamu. Untuk obrolan privat, gunakan VC terkunci berdua dengan Hengs.
 
-Tidak ada giliran otomatis di mode ini. Peserta lain bisa membuka **Detail** secara privat dan menekan **Stop**. Beralih ke **Cuma aku** membatalkan persetujuan sebelumnya dan tetap memakai tenggat awal dua menit. Untuk kembali ke grup, tutup sesi lalu mulai lagi.
+Peserta lain bisa membuka **Detail** secara privat dan menekan **Stop**. Mic Discord mereka tidak membuka giliran atau menyela jawaban. Beralih ke **Cuma aku** membatalkan persetujuan sebelumnya dan tetap memakai tenggat awal dua menit. Untuk mengganti mode setelah aktif, tutup sesi lalu mulai lagi. Batas sesi lima menit atau enam giliran.
+
+Jika Hengs diam, baca status di panel. Setelah giliran manual, Hengs mematikan lagi mic dan pendengarannya. Kalau belum ada audio masuk, periksa input dan mute di Discord. Jika pemutaran gagal, periksa koneksi dan izin Speak. Panel juga membedakan kegagalan transkripsi, jawaban dan pembuatan suara. Batas permintaan suara menutup sesi tanpa mencoba ulang.
 
 ### Satu pertanyaan dalam beberapa pesan
 
@@ -43,7 +46,7 @@ Kalau Hengs menawarkan dua pilihan VC, balas "eh, yang kedua aja" untuk memperje
 
 Sapa dengan `@Hengs Bot oi` atau reply ke Hengs di chat VC, `bot-commands` atau `tanya-hengs` server utama. Sapaan singkat dijawab dengan teks secara lokal. Ucapan terima kasih di ruang bersama cukup dibalas 👋. Untuk percakapan teks lengkap, gunakan `tanya-hengs` atau `/hengs ask` untuk jawaban privat.
 
-Saat kamu memanggil Hengs lewat chat VC, tombol **Mulai ngobrol** di balasan join diam berlaku 90 detik khusus pemanggil. Panel yang terbuka menawarkan **Cuma aku** atau Hands-Free untuk grup. Untuk Hands-Free, tiap peserta punya 2 menit untuk membaca dan menekan **Setuju Hands-Free** sendiri. Mengetik “setuju” tidak membuka mic. Kalau tombol terlewat, gunakan `/voice ngobrol handsfree:true`.
+Saat kamu memanggil Hengs lewat chat VC, tombol **Mulai ngobrol** di balasan join diam berlaku 90 detik khusus pemanggil. Panel yang terbuka menawarkan **Cuma aku** atau Hands-Free untuk grup. Untuk Hands-Free grup, tiap peserta punya 2 menit untuk membaca dan menekan **Setuju Hands-Free** sendiri. Mengetik “setuju” tidak membuka mic. Kalau tombol terlewat, gunakan `/voice ngobrol handsfree:true`.
 
 Kalau Hengs diam, balas pesannya di chat VC dengan pertanyaan seperti "kok masih mute?". Hengs bisa menjelaskan langkah yang belum selesai, mulai dari persetujuan sampai giliran bicara. Pertanyaan ini tidak membuka mic. Untuk memilih tindakan, tekan tombolnya. Membalas "iya" ke pilihan hanya memberi petunjuk. Balas "gak jadi" untuk menutup pilihanmu.
 
@@ -67,7 +70,7 @@ Pemakaian di VC awalnya mati. Jika ingin memakai pilihanmu saat ngobrol, jalanka
 
 Untuk operator, gunakan satu proses penulis dan direktori privat `PERSONAL_DATA_DIR` yang bertahan di luar rilis. `smart-memory-v1.json` dibuat setelah penyimpanan pertama. Berkas ini memuat identitas server dan anggota, waktu perubahan, tiga pilihan jawaban dan izin suara. Tidak memuat chat, audio atau transkrip. Batasnya 1.000 profil dan 500 pratinjau aktif di RAM. Jika penyimpanan gagal, izin lama dapat kembali setelah restart. Periksa penyimpanan dan konfirmasi ulang pencabutan sebelum memakai VC. Salinan cadangan lama bisa tetap berisi preferensi lama.
 
-### Hands-Free Voice
+### Hands-Free Voice untuk grup
 
 Mode manual tetap bawaan. Setelah `/voice join`, jalankan `/voice ngobrol handsfree:true` di VC berisi 1 sampai 5 orang. Semua peserta perlu membaca cakupan pada panel di chat VC lalu menekan **Setuju Hands-Free** untuk sesi ini. Tekan **Stop** kapan saja. Pindah, putus koneksi, perubahan peserta, panel dihapus atau reset akan menutup sesi.
 
@@ -87,7 +90,7 @@ Cara Hengs mengambil giliran berlaku di sesi manual dan Hands-Free. Tunggu tanda
 
 Aturan bahasa Indonesia ini berjalan lokal dan bisa keliru membaca maksud atau hasil transkripsi. **Selama sesi berlangsung, audio giliran yang valid tetap dikirim ke Groq untuk transkripsi**, termasuk saat Hengs diam. Setiap upaya tetap dihitung. Hengs tidak meminta jawaban model atau sintesis suara saat menunggu. Fragmen ditahan di RAM sesi sampai 30 detik sejak bagian pertama, dengan batas gabungan 600 karakter. Mengganti topik membuang fragmen lama. Waktu habis tidak memicu jawaban otomatis. Saat kamu meminta tanggapan, cerita yang masih tersedia disertakan dalam pertanyaan ke model. Isi cerita yang ditahan tidak disalin ke Smart Memory. Tekan **Stop** untuk mengakhiri sesi dan membuang konteks suara.
 
-Untuk operator, saat fitur suara aktif, `HENGS_HANDSFREE_SCOPE` yang tidak disetel mengikuti `participants`. Nilai `opener` membatasi giliran otomatis ke pembuka sesi, tetap dengan persetujuan semua orang. Nilai kosong eksplisit atau tidak dikenal menonaktifkan mode otomatis. Mode **Cuma aku** selalu manual. Sinkronisasi perintah dan aktivasi terpisah dari pengembangan lokal.
+Untuk operator, saat fitur suara aktif, `HENGS_HANDSFREE_SCOPE` yang tidak disetel mengikuti `participants`. Nilai `opener` membatasi giliran otomatis ke pembuka sesi. Grup selalu memerlukan persetujuan semua peserta. Kedua nilai mengizinkan Hands-Free di **Cuma aku** dengan persetujuan khusus pemanggil. Nilai kosong eksplisit atau tidak dikenal menonaktifkan kedua pilihan otomatis. Sinkronisasi perintah dan aktivasi terpisah dari pengembangan lokal.
 
 ### Kontrol sesi manual
 

@@ -22,6 +22,20 @@ test('capture is scoped to one member, releases on abort and never accepts anoth
   assert.throws(() => capture({ receiver }, 'speaker', new AbortController().signal));
 });
 
+test('a silent mic and a clipped start have distinct safe failure codes', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const count of [0, 9]) {
+    const stream = new Readable({ read() {} });
+    const receiver = { subscriptions: new Map(), subscribe: () => stream };
+    const result = capture({ receiver }, 'speaker', new AbortController().signal);
+    stream.emit('data', Buffer.from([0xf8, 0xff, 0xfe]));
+    for (let i = 0; i < count; i++) stream.emit('data', Buffer.from([1, 2, 3]));
+    t.mock.timers.tick(10_000);
+    await assert.rejects(result, { message: count ? 'VOICE_TOO_SHORT' : 'VOICE_NO_AUDIO' });
+    assert.ok(stream.destroyed);
+  }
+});
+
 test('a short start and a natural pause extend the same capture without adding a subscription', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 100 });
   t.mock.method(performance, 'now', () => Date.now());
@@ -238,6 +252,16 @@ test('live speech is Puck Flash PCM with storage disabled and no retry to WAV on
   await assert.rejects(p.stream({ text: 'Coba lagi' }, signal), /VOICE_PROVIDER/);
   await assert.rejects(p.stream({ text: 'Stop' }, AbortSignal.abort()));
   assert.equal(count, 2);
+});
+
+test('Puck throttling returns a fixed limit code without retrying or exposing the response', async () => {
+  let calls = 0;
+  const p = createVoiceProviders({ ...fake(), request: async () => {
+    calls++;
+    return new Response('private', { status: 429 });
+  } });
+  await assert.rejects(p.stream({ text: 'tes' }, new AbortController().signal), { message: 'VOICE_TTS_LIMIT' });
+  assert.equal(calls, 1);
 });
 
 test('smart voice plans use one chat completion, fixed speech metadata and no extra profile or history disclosure', async () => {

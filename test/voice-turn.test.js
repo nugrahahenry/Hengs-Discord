@@ -144,6 +144,113 @@ test('solo in a five-person VC requires explicit opener opt-in then a fresh manu
   }
 });
 
+test('solo hands-free filters other speakers even during overlap and needs no second button', async t => {
+  for (const policy of [fixturePolicy, handsFreePolicy('opener')]) {
+    const profiles = [];
+    const r = rig({ handsFreePolicy: policy, voicePreferences: (_, id) => { profiles.push(id); } });
+    t.after(() => r.sessions.cancel());
+    for (const id of ['c', 'd', 'e', 'f']) r.add(id);
+    await r.start('c', policy === fixturePolicy ? auto : {});
+    const oldAgree = r.panels[0].components[0].components[0].custom_id;
+    await tap(r, 'Cuma aku', 'c');
+    const panel = r.panels.at(-1);
+    assert.ok(panel.content.length <= 400);
+    assert.match(panel.content, /tanpa kata pemicu/i);
+    assert.match(panel.content, /sekitar/i);
+    assert.match(panel.content, /Groq.*Gemini.*seluruh VC/);
+    await tap(r, 'Setuju Hands-Free', 'd');
+    await r.click('old', 'c', { customId: oldAgree });
+    await tap(r, 'Setuju Hands-Free', 'c', { deferUpdate: async () => { throw Error('no ack'); } });
+    activity(r, 'c');
+    assert.deepEqual(r.events, []);
+    await tap(r, 'Setuju Hands-Free', 'c');
+    assert.match(r.panels.at(-1).content, /Cuma aku.*Hands-Free/);
+    assert.doesNotMatch(JSON.stringify(r.panels.at(-1)), /Bicara/);
+    assert.match(r.sessions.guidance(r.guild, 'vc', 'c'), /🎙/);
+    await tap(r, 'Detail', 'a');
+    assert.match(r.replies.at(-1).content, /otomatis/);
+    assert.doesNotMatch(r.replies.at(-1).content, /setiap peserta bisa/i);
+    r.conn.receiver.speaking.users.set('d', true);
+    r.conn.receiver.speaking.emit('start', 'd');
+    activity(r, 'a');
+    activity(r, 'b');
+    assert.deepEqual(r.events, ['unmute']);
+    for (let turn = 0; turn < 2; turn++) {
+      activity(r, 'c');
+      assert.equal(r.events.at(-1), 'capture-c'); // subscribe in time for the first frame
+      await flush();
+    }
+    assert.deepEqual(profiles, ['c', 'c']);
+    assert.equal(r.events.filter(x => x === 'play').length, 2);
+    assert.deepEqual(r.events.filter(x => typeof x === 'string' && /^(spent|capture)-/.test(x)),
+      ['spent-c', 'capture-c', 'spent-c', 'capture-c']);
+    await tap(r, 'Stop', 'f');
+    assert.equal(r.conn.receiver.speaking.listenerCount('start'), 0);
+    activity(r, 'c');
+    assert.equal(r.events.at(-1), 'mute');
+  }
+});
+
+test('a friend cannot interrupt solo hands-free but can veto a pending reply and a new attendee closes it', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const change of ['stop', 'join']) {
+    const r = rig({ handsFreePolicy: fixturePolicy });
+    t.after(() => r.sessions.cancel());
+    r.add('c');
+    await r.start();
+    await tap(r, 'Cuma aku');
+    await tap(r, 'Setuju Hands-Free');
+    const gate = Promise.withResolvers(), started = Promise.withResolvers();
+    r.providers.transcribe = (_, signal) => { started.resolve(signal); return gate.promise; };
+    activity(r, 'a');
+    const signal = await started.promise;
+    await flush(); // The Potong control arrives via the serialized panel edit.
+    const speaking = r.conn.receiver.speaking;
+    speaking.users.set('c', true);
+    speaking.emit('start', 'c');
+    t.mock.timers.tick(600);
+    await tap(r, 'Potong', 'c');
+    assert.equal(signal.aborted, false);
+    if (change === 'stop') await tap(r, 'Stop', 'c');
+    else r.sessions.voiceState({ channelId: null }, r.add('other').voice);
+    assert.equal(signal.aborted, true);
+    gate.resolve('late');
+    await flush();
+    assert.deepEqual(r.events, ['unmute', 'spent-a', 'capture-a', 'mute']);
+    assert.equal(speaking.listenerCount('start'), 0);
+  }
+});
+
+test('solo automatic consent cannot be forged, reused after a manual choice or completed after Stop', async t => {
+  for (const scenario of ['disabled', 'unsupported', 'manual', 'stop', 'move', 'expired']) {
+    const r = rig({ handsFreePolicy: scenario === 'disabled' ? undefined : fixturePolicy });
+    t.after(() => r.sessions.cancel());
+    r.add('c');
+    if (scenario === 'unsupported') r.conn.receiver.speaking = null;
+    await r.start();
+    await tap(r, 'Cuma aku');
+    if (['disabled', 'unsupported'].includes(scenario)) {
+      assert.doesNotMatch(JSON.stringify(r.panels.at(-1)), /Hands-Free/);
+      await r.click('forged', 'a', { customId: control(r, 'Setuju').replace('soloagree', 'soloautoagree') });
+      assert.match(r.panels.at(-1).content, /0\/1 setuju/);
+    } else {
+      const delayed = Promise.withResolvers();
+      const click = tap(r, 'Setuju Hands-Free', 'a', { deferUpdate: () => delayed.promise });
+      if (scenario === 'manual') await tap(r, 'Setuju');
+      if (scenario === 'stop') await tap(r, 'Tolak dan tutup', 'c');
+      if (scenario === 'move') r.add('d');
+      if (scenario === 'expired') r.tick(CONSENT_MS);
+      delayed.resolve();
+      await click;
+      activity(r, 'a');
+      if (scenario === 'manual') control(r, '🎙 Bicara');
+      else assert.equal(r.sessions.guidance(r.guild, 'vc', 'a'), null);
+    }
+    assert.deepEqual(r.events, []);
+    assert.equal(r.conn.joinConfig.selfDeaf, true);
+  }
+});
+
 test('solo switch invalidates pending approvals but honors an in-flight group veto', async t => {
   for (const action of ['veto', 'move', 'expire', 'failed-switch']) {
     const r = rig({ handsFreePolicy: fixturePolicy });
@@ -927,6 +1034,33 @@ test('quota, mute and failed acknowledgement prevent capture, failed panel ends 
   assert.doesNotMatch(JSON.stringify(r.logs), /private/);
 });
 
+test('a failed turn shows its stage without provider details, raw errors or automatic retry', async t => {
+  for (const [step, message, code, hint] of [
+    ['capture', 'private', 'CAPTURE', /Discord/],
+    ['capture', 'VOICE_NO_AUDIO', 'NO_AUDIO', /mic/],
+    ['capture', 'VOICE_TOO_SHORT', 'TOO_SHORT', /singkat/],
+    ['transcribe', 'private', 'STT', /transkripsi/],
+    ['answer', 'private', 'ANSWER', /jawaban/],
+    ['stream', 'private', 'TTS', /suara/],
+    ['stream', 'VOICE_TTS_LIMIT', 'TTS_LIMIT', /membatasi/],
+    ['playStream', 'private', 'PLAYBACK', /diputar/],
+  ]) {
+    const r = rig();
+    t.after(() => r.sessions.cancel());
+    let calls = 0;
+    (step in r.io ? r.io : r.providers)[step] = async () => { calls++; throw Error(message); };
+    await r.ready();
+    await r.click('talk');
+    await flush();
+    assert.equal(calls, 1);
+    assert.deepEqual(r.logs, ['TURN_' + code + '_FAILED']);
+    assert.match(r.panels.at(-1).content, hint);
+    assert.doesNotMatch(JSON.stringify(r.panels), /private|VOICE_/);
+    assert.equal(r.conn.joinConfig.selfDeaf, true);
+    if (code === 'TTS_LIMIT') assert.deepEqual(r.panels.at(-1).components, []);
+  }
+});
+
 test('a voice provider failure cannot reach playback or history and restores silent presence', async () => {
   const r = rig();
   await r.ready();
@@ -938,7 +1072,7 @@ test('a voice provider failure cannot reach playback or history and restores sil
   r.providers.stream = stream;
   await r.click('talk');
   assert.deepEqual(r.events.filter(x => x.q).at(-1).history, []);
-  assert.deepEqual(r.logs, ['TURN_FAILED']);
+  assert.deepEqual(r.logs, ['TURN_TTS_FAILED']);
 });
 
 test('a participant reset, lost permission or removed panel stops an active session without external effects', async () => {
