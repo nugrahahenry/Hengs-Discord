@@ -2,7 +2,34 @@
 
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.110.0** · Pengaju bisa memasangkan akun Discord dengan nama pemain di pratinjau privat. Owner meninjau dan bisa menolak dengan alasan. Lihat [panduan prestasi](#sertifikat-di-kartu-apresiasi).
+**Hengs Discord v1.111.0** · Obrolan dua arah di VC dengan persetujuan semua peserta, jawaban chat yang diperiksa sebelum disimpan, dan panduan uji model. Mode suara mati secara default.
+
+### Ngobrol di VC
+
+1. Di server utama, masuk ruang suara biasa. Panggil `/voice join` di bot-commands. Hengs masuk diam seperti biasa.
+2. Jalankan `/voice ngobrol`. Di chat VC, baca panel bersama 1 sampai 8 peserta manusia. Semua orang termasuk pemohon harus menekan **Saya setuju** dalam dua menit. Siapa pun boleh menolak.
+3. Tekan **Bicara**, tunggu tanda 🎙 lalu tanyakan satu hal. Hingga 10 detik suara penekan tombol dikirim ke Groq untuk transkripsi dan jawaban. Jeda satu detik mengakhiri pengambilan. Gemini menerima teks jawaban untuk disuarakan ke seluruh VC. Jangan sebut data pribadi. Kebijakan penyedia berlaku untuk data yang sudah dikirim.
+4. Tekan **Bicara** lagi untuk melanjutkan. Setiap orang punya konteks sendiri sampai tiga pasang tanya jawab di RAM, terpisah dari riwayat chat. Tidak ada rekaman di disk atau transkrip di panel. **Stop**, `/hengs reset` oleh peserta, perubahan peserta, putus koneksi, enam giliran atau lima menit mengakhiri sesi. `/voice leave` mengeluarkan Hengs.
+
+Untuk operator, aktifkan hanya setelah memeriksa izin View Channel, Connect, Speak dan Send Messages, akses chat VC peserta, Discord Voice, FFmpeg dengan libopus, biaya dan kebijakan penyedia. Konfigurasi perlu `HENGS_VOICE_TURNS=1` dan `HENGS_VOICE_STT_MODEL` yang mendukung audio Ogg Opus melalui klien Groq yang sudah dikonfigurasi. Jawaban suara memakai Groq dan model TTS utama Gemini milik fitur caster. Tidak ada pengalihan transkrip ke OpenRouter. Perubahan slash command perlu sinkronisasi terpisah. Maksimal lima pembukaan per orang dan 12 upaya suara per server per hari WIB, ikut memakai kuota chat pemanggil. Batas lokal di RAM kembali kosong saat restart. Periksa juga batas biaya di penyedia.
+
+### Meninjau model chat
+
+Jalankan `npm run models:review` untuk melihat daftar bawaan dan enam kasus uji sintetis, tanpa jaringan. Untuk membandingkan daftar model secara manual, jalankan salah satu perintah berikut dari terminal operator. CLI tidak otomatis membaca file konfigurasi atau mengirim isi percakapan.
+
+```powershell
+npm run models:review -- --live groq
+npm run models:review -- --live openrouter
+Get-Content -Raw .\catalog.json | node scripts/chat-review.js --stdin groq
+```
+
+Groq menggunakan kredensial dari lingkungan proses. Pemeriksaan OpenRouter hanya membaca katalog publik dan menampilkan ID berakhiran `:free`. Gunakan JSON berisi `data` berupa array objek `id` untuk pemeriksaan lokal. Kode keluar 2 berarti ada model yang tidak terlihat dalam katalog, 1 berarti pengecekan gagal. Posisi model di `missingSlots` mulai dari 1. Urutan kandidat mengutamakan tanggal pembuatan jika tersedia. `reviewOnly` bisa memuat model selain chat. Tetap periksa jenis model, harga, retensi, latensi dan kualitas bahasa Indonesia secara manual. Label atau tanggal tidak membuktikan harga dan kualitas.
+
+Bandingkan model aktif dan kandidat dengan kasus yang sama. Tolak bila mengarang aksi, membocorkan data, salah mengikuti koreksi atau gagal memenuhi batas biaya. Hanya sesudah persetujuan operator, tetapkan `GROQ_CHAT_MODEL` khusus chat teks. Jika kosong, `GROQ_MODEL` atau model bawaan tetap dipakai. Cadangan OpenRouter ditinjau di `src/chat-models.js`. Untuk kembali, pulihkan konfigurasi atau versi terdahulu. Pemeriksaan katalog tidak mengubah pilihan apa pun. Maksimal tiga percobaan chat dalam 18 detik. Jawaban yang ditandai terpotong tidak masuk riwayat.
+
+### Fitur komunitas
+
+Pengaju bisa memasangkan akun Discord dengan nama pemain di pratinjau privat. Owner meninjau dan bisa menolak dengan alasan. Lihat [panduan prestasi](#sertifikat-di-kartu-apresiasi).
 
 Hengs menyesuaikan nada untuk obrolan santai, serius, dan koreksi pendek. Untuk permintaan seperti `@Hengs Bot sini merapat ke voice bareng kita`, Hengs bisa tanya dulu. Balas `join vc` atau `keluar vc` untuk menjalankan perintah. Tiap giliran perlu mention atau reply. Tebakan lokal tidak pernah menyambungkan VC atau menerbitkan kartu.
 

@@ -39,3 +39,26 @@ test('relevant exchange keeps a short correction that follows it', () => {
   const selected = selectHistory(history, 'lanjut proyek Orion', 'private');
   assert.match(selected.map(entry => entry.content).join(' '), /revisi proyeknya Orion/);
 });
+
+test('older facts never displace their own correction when a higher ranked topic leaves one slot', () => {
+  const turns = [];
+  const add = text => appendExchange(turns, text, 'ok', 'shared');
+  add('Nebula hari Kamis');
+  add('ralat Jumat');
+  add('jadwal Orion latihan');
+  for (let i = 0; i < 6; i++) add('selingan' + i);
+  const recall = query => selectHistory(turns, query, 'shared').map(entry => entry.content).join(' ');
+  assert.match(recall('latihan Orion dan Nebula'), /Orion/);
+  assert.doesNotMatch(recall('latihan Orion dan Nebula'), /Kamis/);
+  assert.match(recall('Nebula'), /Kamis.*ralat Jumat/);
+  assert.match(recall('Jumat'), /Nebula.*ralat Jumat/);
+});
+
+test('an oversized correction chain retains the newest complete pair', () => {
+  const history = [];
+  for (let i = 0; i < 12; i++) appendExchange(history, 'ralat ' + i + 'a'.repeat(950), 'b'.repeat(1100), 'shared');
+  const result = selectHistory(history, 'tadi', 'shared');
+  assert.match(result.at(-2).content, /^ralat 11/);
+  assert.ok(result.length <= LIMITS.shared.requestEntries);
+  assert.ok(result.reduce((sum, { content }) => sum + content.length, 0) <= LIMITS.shared.requestChars);
+});

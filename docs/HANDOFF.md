@@ -1,6 +1,32 @@
 # Hengs Discord Bot - Handoff
 
-Updated: 2026-12-26
+Updated: 2026-12-31
+
+## Hengs Discord v1.111.0 - two-way voice sessions and chat routing
+
+- Checkpoint `feat(assistant): Hengs Discord v1.111.0 - add consent-based voice conversations and reviewed chat routing`.
+- Code candidate only. Last known Discord deployment v1.110.0 at `e5d60940394c` per previous
+  session. No live verification here. No deployment, slash sync, provider calls, credentials,
+  server edits or changes to WhatsApp, Canox or the future app. Keep WA paused.
+- Home server only. Join silently first. Optional `/voice ngobrol` opens a VC panel, all
+  1 to 8 humans must consent in two minutes. Each button authorizes only one member's stream
+  for up to ten seconds, maximum six turns or five minutes. End on roster changes, veto, reset,
+  expiry, lost connection, lost access or deleted controls. Three most recent exchanges per
+  member in separate session RAM. No recording files, private history or action execution.
+  Groq receives Opus in Ogg and transcribes it, then answers. Gemini reads only the answer.
+  FFmpeg converts the speech for Discord. Never retry audio on another provider.
+- Keep voice disabled by default. See README for operator pins, costs and quotas. Before
+  activation, validate availability, data policies and limits for speech services, FFmpeg
+  with libopus, actual Discord voice permissions/encryption, and command registration.
+  Make an explicitly authorized test with consenting participants. Check voice quality,
+  delay, stop during capture and session invalidation on joins before widening access.
+- Chat router uses existing providers, up to three attempts within 18 seconds, complete
+  turns only. Use `npm run models:review` for six synthetic prompts or opt into a manual
+  metadata check. Test latency, quality, safety and cost before approving another model.
+  GROQ_CHAT_MODEL can override text chat independently. Catalog results never modify pins.
+- Node 22.23.3 full offline suite 1313/1313, no skips. Verified 18 JS files, command shape,
+  offline catalog simulation, provider mocks and FFmpeg decode/encode to 21 packets via
+  the Discord player resource. No live mic, provider, model ranking or connection test.
 
 ## Hengs Discord v1.110.0 - applicant tags, review decisions and expiry
 

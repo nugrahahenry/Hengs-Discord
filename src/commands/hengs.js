@@ -88,6 +88,7 @@ async function execute(interaction, {
   homeWelcomeStore,
   newsService,
   communitySharing,
+  voiceSessions,
   logger = console,
 }) {
   if (!interaction.inGuild?.() || !interaction.guildId) {
@@ -117,17 +118,17 @@ async function execute(interaction, {
   if (subcommand === 'privacy') {
     await replyPrivate(interaction, [
       '**Privasi Hengs**',
-      'Pertanyaanmu dan konteks percakapan terbaru dikirim ke penyedia AI untuk membuat balasan.',
-      'Cara penyedia menyimpan data mengikuti kebijakan layanan yang sedang dipakai. Jangan kirim kata sandi, token, atau data sensitif.',
-      'Riwayat chat tidak disimpan ke file. Konteks privat maksimal 64 dan publik 24 pesan (coach 12) per pengguna dan server, dengan batas ukuran dan kedaluwarsa enam jam. Hanya bagian terbaru/relevan dikirim ke AI.',
+      'Pertanyaan dan konteks percakapan relevan dikirim ke penyedia AI. Retensi mengikuti kebijakan layanan. Jangan kirim data sensitif.',
+      'Riwayat chat tidak disimpan ke file. Maksimal 64 pesan privat, 24 pesan publik dan 12 pesan coach per pengguna dan server, dibatasi ukuran dan kedaluwarsa enam jam.',
       'Hasil fitur privat hanya memberi status minimal ke konteks AI, bukan isi catatan, pengingat, atau data privat lainnya.',
       'Untuk server publik, Hengs menyimpan angka penggunaan harian dan pilihan feedback tanpa isi chat, jawaban, atau identitas member.',
-      'Gunakan `/hengs reset` kapan saja untuk menghapus semua konteks percakapanmu.',
+      'Gunakan `/hengs reset` untuk menghapus konteks dan menutup sesi suaramu.',
+      'Di server utama, /voice ngobrol perlu persetujuan semua peserta. Bicara mengirim hingga 10 detik audio ke Groq. Gemini menyuarakan jawaban ke VC. Konteks suara per orang hilang saat sesi berakhir (maksimal 5 menit).',
       'Fitur ingatan Canox opsional hanya untuk owner privat, disimpan setelah konfirmasi. Reset percakapan tidak menghapus catatan/ingatan tersimpan atau backup.',
       'Pengaturan server disimpan terpisah dan dapat dihapus oleh pengelola lewat `/setup disable`.',
-      'Hengs News menyimpan pengaturan serta receipt/hash URL berita, tanpa chat atau isi artikel. Receipt/hash dibersihkan pada perubahan state setelah 30 hari. `/setup disable` menghentikan jadwal news; pengaturan tetap tersimpan. Backup dapat menyimpan versi sebelumnya.',
+      'Hengs News menyimpan pengaturan dan hash URL, tanpa chat atau artikel. Hash dibersihkan saat data berubah setelah 30 hari. /setup disable menghentikan jadwal. Pengaturan dan backup bisa tetap ada.',
       'Casterin (khusus server utama): teks momen dikirim ke Groq, lalu teriakannya ke Google Gemini free tier yang datanya bisa dipakai Google untuk mengembangkan layanan. Audio tidak disimpan ke file dan preview hangus 10 menit.',
-      'Catatan scrim (server utama): per game Hengs menyimpan lawan, W/L plus alasan, lineup (ID Discord anggota Hengs Family), catatan, ID pencatat dan pesan. Stat per pemain cuma dikirim ke pemain itu lewat DM. Pencatat bisa menghapus game terakhirnya lewat /scrim hapus. SS tidak disimpan Hengs.',
+      'Scrim menyimpan lawan, hasil, alasan, lineup (ID Discord anggota Hengs Family), catatan, ID pencatat dan pesan, tanpa gambar. Stat cuma dikirim ke pemain itu lewat DM. Pencatat bisa menghapus game terakhirnya lewat /scrim hapus.',
       'Coach scrim: pertanyaan ke coach dikirim ke penyedia AI bersama rekap scrim tim dan target tim (/scrim target, disimpan sampai diganti), untuk /scrim tanya juga stat penanya sendiri.',
     ].join('\n'));
     return;
@@ -169,6 +170,7 @@ async function execute(interaction, {
   if (!agent) throw new Error('HENGS_DEPENDENCY_MISSING');
 
   if (subcommand === 'reset') {
+    voiceSessions?.reset(interaction.guildId, interaction.user.id);
     require('../ops/appreciation-pending').clear(interaction.guildId, interaction.user.id);
     newsService?.clear(interaction);
     communitySharing?.clear(interaction);

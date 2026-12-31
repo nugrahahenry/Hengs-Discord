@@ -1,19 +1,5 @@
-// ─── agent.js ─────────────────────────────────────────────────────────────
-// AI chat untuk Discord bot Henzzz.
-//
-// Analogi rantai model: bayangkan 3 lapis "tukang jawab".
-//   1. Groq (PRIMARY)      → karyawan tetap: cepat (<1s), hampir selalu ada.
-//   2. Groq model cadangan → karyawan tetap kedua kalau yang pertama izin.
-//   3. OpenRouter (FALLBACK) → tim freelance gratis: dipanggil hanya kalau
-//      Groq tumbang. Kadang sibuk/hilang, makanya dicoba satu per satu.
-//
-// Sebelumnya bot ini CUMA punya tim freelance (OpenRouter, ~200 req/hari) →
-// gampang habis & lelet. Sekarang Groq jadi andalan utama.
-//
-// Pembagian kunci (lihat API_KEY_ALLOCATION.md): Discord pakai key Groq SENDIRI,
-// terpisah dari WA bot dan dari Canox agar kuota tidak rebutan, dan Canox
-// (asisten utama) tetap di tier teratas.
-
+// Review chat pins separately from the editorial, intent and image routes.
+const { createChatRouter, turnStyle, answerGuidance } = require('./chat-models');
 require('dotenv').config();
 const OpenAI = require('openai');
 const { HISTORY_TTL_MS, cleanText, appendExchange, selectHistory, featureReceipt } = require('./conversation-context');
@@ -45,7 +31,12 @@ const openrouter = process.env.OPENROUTER_API_KEY
   })
   : null;
 
-// Diverifikasi 12 Juni 2026. Semua ID valid dan masih ':free'. Urut quality-first.
+const chatRouter = createChatRouter({
+  groq, openrouter, primary: process.env.GROQ_CHAT_MODEL || process.env.GROQ_MODEL,
+  now: () => Date.now(), log: code => console.log(code),
+});
+
+// Editorial workloads keep their existing model order, independent of chat promotions.
 const FREE_MODELS = [
   'google/gemma-4-31b-it:free',                // q65, terbaik di free tier
   'nvidia/nemotron-3-super-120b-a12b:free',    // q60
@@ -264,7 +255,9 @@ async function chat(userMessage, conversationKey, context = {}) {
   const pendingUser = { role: 'user', content: cleanText(userMessage, 1800) };
   const cues = adaptivePersona.classify(pendingUser.content, history);
   const fixedStyle = visibility === 'coach' || (context.kind === 'public' && (context.replyStyle ?? 'balanced') !== 'balanced');
-  const base = [buildSystemPrompt(context), adaptivePersona.buildGuidance(cues, { fixedStyle })].join('\n');
+  const style = turnStyle(pendingUser.content, context);
+  const base = [buildSystemPrompt(context), adaptivePersona.buildGuidance(cues, { fixedStyle }),
+    answerGuidance(style, context.kind !== 'public')].join('\n');
   // Coach mode adds its rules after the normal persona and safety rules. Its data card goes in as a user message right
   // before the question (never into history), so notes written by members carry no system authority.
   const system = typeof context?.system === 'string' && context.system ? `${base}\n\n${context.system}` : base;
@@ -281,69 +274,22 @@ async function chat(userMessage, conversationKey, context = {}) {
   const temperature = typeof context?.temperature === 'number' && context.temperature >= 0 && context.temperature <= 1
     ? context.temperature : 0.7;
   // Coach mode also asks for a little more room (reasoning counts against max_tokens), so answers are not cut.
+  const defaultTokens = style === 'analysis' ? 1200 : 700;
   const maxTokens = Number.isInteger(context?.maxTokens) && context.maxTokens >= 200 && context.maxTokens <= 1500
-    ? context.maxTokens : 700;
-  const params = { messages, max_tokens: maxTokens, temperature };
-  const commit = (reply) => {
-    if (stateless) return true;
-    if (histories.get(historyKey) !== conversation || conversation.generation !== generation
-        || Date.now() < now || Date.now() - now >= HISTORY_TTL_MS) return false;
-    appendExchange(history, pendingUser.content, reply, visibility);
+    ? context.maxTokens : defaultTokens;
+  const current = () => histories.get(historyKey) === conversation && conversation.generation === generation
+    && Date.now() >= now && Date.now() - now < HISTORY_TTL_MS;
+  const result = await chatRouter.complete({ messages, max_tokens: maxTokens, temperature }, { current, style });
+  if (!current() || result.code === 'STALE') return 'Percakapan baru saja direset. Kirim pertanyaan lagi ya.';
+  if (result.code === 'INCOMPLETE') return 'Jawabanku kepotong. Coba tanyakan satu bagian dulu ya.';
+  if (result.code === 'REFUSED' || result.code === 'REJECTED') return 'Aku belum bisa bantu permintaan itu.';
+  if (result.code !== 'OK') return 'Aduh, semua model lagi sibuk. Coba lagi nanti ya! 🙏';
+  const shown = finish(cleanText(result.text, 2000));
+  if (!stateless) {
+    appendExchange(history, pendingUser.content, shown, visibility);
     conversation.updatedAt[visibility] = Date.now();
-    return true;
-  };
-
-  // ── Lapis 1 & 2: Groq ──
-  if (groq) {
-    for (const model of GROQ_MODELS) {
-      try {
-        const res = await callWithTimeout(groq, { ...params, model }, 8000);
-        const reply = cleanText(res.choices[0]?.message?.content, 2000);
-        if (reply) {
-          const shown = finish(reply);
-          if (!commit(shown)) return 'Percakapan baru saja direset. Kirim pertanyaan lagi ya.';
-          console.log(`  ✓ AI replied (groq/${model})`);
-          return shown;
-        }
-      } catch (err) {
-        console.log('AI_CHAT_PROVIDER_FAILED provider=groq');
-      }
-    }
   }
-
-  // ── Lapis 3: OpenRouter fallback (urutan pintar) ──
-  for (const model of openrouter ? getSmartModelOrder() : []) {
-    try {
-      const res = await callWithTimeout(openrouter, { ...params, model }, 10000);
-      const reply = cleanText(res.choices[0]?.message?.content, 2000);
-      if (reply) {
-        modelStats.set(model, { ...modelStats.get(model) || {}, lastSuccessAt: Date.now() });
-        const shown = finish(reply);
-        if (!commit(shown)) return 'Percakapan baru saja direset. Kirim pertanyaan lagi ya.';
-        console.log(`  ✓ AI replied (${model.split('/')[1]})`);
-        return shown;
-      }
-    } catch (err) {
-      modelStats.set(model, { ...modelStats.get(model) || {}, lastFailedAt: Date.now() });
-      if (err.status === 401) { // key invalid → semua model share key, percuma lanjut
-        console.error('  ✖ OpenRouter 401 (API key invalid). Stop fallback.');
-        break;
-      }
-      const isRetryable =
-        err.name === 'AbortError' ||
-        [404, 429, 503].includes(err.status) ||
-        err.message?.includes('No endpoints') ||
-        err.message?.includes('unavailable');
-      if (isRetryable) {
-        console.log(`  ⚠ OpenRouter ${model} tidak tersedia, coba berikutnya...`);
-        await new Promise(r => setTimeout(r, 400));
-        continue;
-      }
-      console.log('AI_CHAT_PROVIDER_FAILED provider=openrouter');
-    }
-  }
-
-  return 'Aduh, semua model lagi sibuk. Coba lagi nanti ya! 🙏';
+  return shown;
 }
 
 // Reset history user tertentu

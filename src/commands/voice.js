@@ -1,8 +1,7 @@
 // ─── /voice ───────────────────────────────────────────────────────────────
-// Bot join/leave voice channel dengan silent presence (deaf + mute)
-// Cocok buat marathon study/nonton bareng di voice
+// Join/leave stays silent. The optional conversation has its own consent panel.
 
-const { SlashCommandBuilder, ChannelType } = require('discord.js');
+const { SlashCommandBuilder, ChannelType, MessageFlags } = require('discord.js');
 const { createVoiceCalls } = require('../voice-call');
 const call = createVoiceCalls(require('@discordjs/voice'), require('../utils/voice-store'));
 
@@ -23,12 +22,22 @@ module.exports = {
     )
 
     .addSubcommand(sub => sub
+      .setName('ngobrol')
+      .setDescription('Buka sesi suara 5 menit setelah semua orang di VC setuju')
+    )
+
+    .addSubcommand(sub => sub
       .setName('leave')
       .setDescription('Bot keluar dari voice channel')
     ),
 
   call,
-  async execute(interaction) {
+  async execute(interaction, { voiceSessions } = {}) {
+    if (interaction.options.getSubcommand() === 'ngobrol') {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const content = await voiceSessions.start(interaction);
+      return interaction.editReply({ content, allowedMentions: { parse: [] } });
+    }
     await interaction.deferReply();
     const member = interaction.guild.members.cache.get(interaction.user.id)
       || await interaction.guild.members.fetch(interaction.user.id).catch(() => null);

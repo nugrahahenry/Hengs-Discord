@@ -511,6 +511,20 @@ client.on(Events.GuildMemberUpdate, async (oldMember, newMember) => {
 const HOME_CHAT_DAILY_LIMIT = 40;
 const classifyIntent = createIntentClassifier({ complete: agent.completeIntent });
 const homeChatQuota = createCoachQuota({ limit: HOME_CHAT_DAILY_LIMIT });
+const { createVoiceSessions, PREFIX: voicePrefix } = require('./voice-turn/session');
+const { createVoiceProviders } = require('./voice-turn/providers');
+const voiceSessions = createVoiceSessions({
+  home: process.env.DISCORD_GUILD_ID, voice: require('@discordjs/voice'), chatQuota: homeChatQuota,
+  providers: createVoiceProviders({ groq: agent.groq }),
+});
+client.on(Events.ShardDisconnect, voiceSessions.cancel);
+client.on(Events.Invalidated, voiceSessions.cancel);
+client.on(Events.GuildUnavailable, guild => { if (guild.id === process.env.DISCORD_GUILD_ID) voiceSessions.cancel(); });
+client.on(Events.MessageDelete, voiceSessions.removed);
+client.on(Events.MessageBulkDelete, messages => messages.forEach(voiceSessions.removed));
+for (const event of [Events.ChannelUpdate, Events.GuildMemberUpdate, Events.GuildRoleUpdate]) {
+  client.on(event, (_, current) => voiceSessions.recheck(current));
+}
 const respondToVoice = createVoiceResponder(voiceCommand.call);
 const chatActions = createChatActions({ sharing: communitySharing, scrim: scrimResults, guildAccess });
 
@@ -528,6 +542,7 @@ async function homeRoute(msg, text) {
 
 // ── Voice rooms: joining a door creates a room, empty rooms close (owner request, 2026-10-26) ──
 client.on(Events.VoiceStateUpdate, (oldState, newState) => {
+  voiceSessions.voiceState(oldState, newState);
   voiceRooms.handleVoiceState(oldState, newState).catch(() => console.error('[voice-rooms] VOICE_STATE_FAILED'));
 });
 
@@ -810,7 +825,7 @@ client.on(Events.MessageCreate, async (msg) => {
     });
   } catch (err) {
     if (messageScope.kind === 'public') console.error('[public-ai] PUBLIC_AI_FAILED');
-    else console.error('❌ AI error:', err.message);
+    else console.error('[chat] HOME_AI_FAILED');
     await msg.reply({
       content: 'Aduh, lagi error nih. Coba lagi nanti! 🙏',
       allowedMentions: { parse: [] },
@@ -823,6 +838,11 @@ client.on(Events.MessageCreate, async (msg) => {
 
 // ── Slash command handler ─────────────────────────────────────────────────────
 client.on(Events.InteractionCreate, async (interaction) => {
+  if (interaction.isButton() && String(interaction.customId || '').startsWith(voicePrefix)) {
+    try { await voiceSessions.button(interaction); }
+    catch { console.error('[voice-turn] CONTROL_FAILED'); }
+    return;
+  }
   if (interaction.isButton() && String(interaction.customId || '').startsWith('hengs-chat:')) {
     try { await chatActions.handleButton(interaction); }
     catch { console.error('[chat-actions] INTERACTION_FAILED'); }
@@ -1065,6 +1085,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     await cmd.execute(interaction, {
       state,
       agent,
+      voiceSessions,
       opsHub,
       eventHub,
       personalAssistant,
@@ -1088,7 +1109,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
       homeWelcomeStore,
     });
   } catch (err) {
-    if (PUBLIC_COMMANDS.has(interaction.commandName)) {
+    if (interaction.commandName === 'voice') {
+      console.error('[voice] COMMAND_FAILED');
+    } else if (PUBLIC_COMMANDS.has(interaction.commandName)) {
       console.error('[public-command] PUBLIC_COMMAND_FAILED');
     } else if (interaction.commandName === 'reports') {
       console.error('[reports] command failed:', { code: err.code || 'COMMAND_FAILED' });

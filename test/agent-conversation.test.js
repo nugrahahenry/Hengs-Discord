@@ -13,7 +13,7 @@ function fixture() {
   let now = 10_000;
   const calls = [];
   const logs = [];
-  let responder = async () => ({ choices: [{ message: { content: 'Jawaban fixture' } }] });
+  let responder = async () => ({ choices: [{ finish_reason: 'stop', message: { content: 'Jawaban fixture' } }] });
   class FakeOpenAI {
     constructor() {
       this.chat = { completions: { create: async (params) => {
@@ -28,6 +28,7 @@ function fixture() {
     require(name) {
       if (name === 'dotenv') return { config() {} };
       if (name === 'openai') return FakeOpenAI;
+      if (name === './chat-models') return require('../src/chat-models');
       if (name === './conversation-context') return require('../src/conversation-context');
       if (name === './adaptive-persona') return require('../src/adaptive-persona');
       if (name === './news/completion') return require('../src/news/completion');
@@ -111,9 +112,9 @@ test('reset clears both surfaces only for its caller and blocks an old in-flight
   value.respondWith(() => new Promise(done => { resolve = done; }));
   const pending = value.agent.chat('OLD_PRIVATE', KEY, { visibility: 'private' });
   value.agent.clearHistory(KEY);
-  resolve({ choices: [{ message: { content: 'OLD_REPLY' } }] });
+  resolve({ choices: [{ finish_reason: 'stop', message: { content: 'OLD_REPLY' } }] });
   assert.match(await pending, /direset/i);
-  value.respondWith(async () => ({ choices: [{ message: { content: 'New reply' } }] }));
+  value.respondWith(async () => ({ choices: [{ finish_reason: 'stop', message: { content: 'New reply' } }] }));
   await value.agent.chat('NEW_PRIVATE', KEY, { visibility: 'private' });
   assert.deepEqual(turns(value.calls.at(-1)), ['NEW_PRIVATE']);
   value.tick();
@@ -138,7 +139,7 @@ test('longer private context recalls an older relevant exchange without storing 
   value.respondWith(async () => { throw new Error('PRIVATE_PROVIDER_DETAIL'); });
   await value.agent.chat('FAILED_TURN', KEY, { visibility: 'private' });
   value.tick();
-  value.respondWith(async () => ({ choices: [{ message: { content: 'Recovered' } }] }));
+  value.respondWith(async () => ({ choices: [{ finish_reason: 'stop', message: { content: 'Recovered' } }] }));
   await value.agent.chat('RECOVERED_TURN', KEY, { visibility: 'private' });
   assert.equal(turns(value.calls.at(-1)).includes('FAILED_TURN'), false);
   assert.equal(value.logs.some(line => line.includes('PRIVATE_PROVIDER_DETAIL')), false);
@@ -225,7 +226,7 @@ test('a guard rewrites the model reply before it is stored or returned, and fixe
   assert.match(await value.agent.chat('down', KEY, { visibility: 'coach', guard }), /semua model lagi sibuk/);
   assert.deepEqual(seen, ['Jawaban fixture']);
   value.tick();
-  value.respondWith(async () => ({ choices: [{ message: { content: 'next' } }] }));
+  value.respondWith(async () => ({ choices: [{ finish_reason: 'stop', message: { content: 'next' } }] }));
   await value.agent.chat('Q2', KEY, { visibility: 'coach', guard });
   assert.deepEqual(turns(value.calls.at(-1)), ['Q1', 'JAWABAN FIXTURE', 'Q2']);
 });
@@ -259,4 +260,40 @@ test('a stateless coach turn neither reads nor writes history', async () => {
   value.tick();
   await value.agent.chat('COACH_2', KEY, { visibility: 'coach' });
   assert.deepEqual(turns(value.calls[2]), ['COACH_1', 'Jawaban fixture', 'COACH_2']);
+});
+
+test('partial text never reaches a member or conversation and a complete fallback is kept once', async () => {
+  const value = fixture();
+  value.respondWith(async ({ model }) => ({ choices: [model.endsWith('120b')
+    ? { finish_reason: 'length', message: { content: 'PARTIAL' } }
+    : { finish_reason: 'stop', message: { content: 'DONE' } }] }));
+  assert.equal(await value.agent.chat('analisis kasus', KEY), 'DONE');
+  assert.equal(value.calls[0].max_tokens, 1200);
+  assert.equal(value.calls[0].reasoning_effort, 'medium');
+  assert.equal(value.calls[0].include_reasoning, false);
+  value.tick();
+  await value.agent.chat('lanjut', KEY);
+  assert.deepEqual(turns(value.calls[2]), ['analisis kasus', 'DONE', 'lanjut']);
+  assert.equal(value.calls[2].reasoning_effort, 'low');
+});
+
+test('failed or refused turns stay out of history and private home commands stay out of beta prompts', async () => {
+  const value = fixture();
+  value.respondWith(async () => ({ choices: [{ finish_reason: 'content_filter', message: { content: 'hidden' } }] }));
+  assert.doesNotMatch(await value.agent.chat('do not keep', KEY), /hidden/);
+  assert.equal(value.calls.length, 1);
+  assert.match(value.calls[0].messages[0].content, /\/voice join/);
+  value.tick();
+  await value.agent.chat('singkat aja', KEY, { kind: 'public', language: 'en' });
+  assert.deepEqual(turns(value.calls[1]), ['singkat aja']);
+  assert.doesNotMatch(value.calls[1].messages[0].content, /\/voice join|bot-commands/);
+  assert.match(value.calls[1].messages[0].content, /English/);
+});
+
+test('a reset during a failed request cancels fallback before another provider gets the prompt', async () => {
+  const value = fixture();
+  value.respondWith(async () => { value.agent.clearHistory(KEY); throw new Error('PRIVATE_FAILURE'); });
+  assert.match(await value.agent.chat('test', KEY), /direset/);
+  assert.equal(value.calls.length, 1);
+  assert.doesNotMatch(JSON.stringify(value.logs), /PRIVATE_FAILURE/);
 });

@@ -5,6 +5,14 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.111.0] - 2026-12-31
+
+### Hengs Discord v1.111.0
+
+- `/voice ngobrol` menawarkan sesi lima menit dengan persetujuan semua peserta. Setiap giliran memakai tombol Bicara. Konteks per pembicara, pembatalan langsung, tanpa file audio. Perlu aktivasi operator dan sinkronisasi command.
+- Chat membatasi percobaan dan waktu, mempertahankan koreksi bersama topiknya dan hanya menyimpan jawaban lengkap. Pertanyaan analitis mendapat ruang jawaban tambahan.
+- `npm run models:review` menyediakan kasus contoh serta pemeriksaan katalog manual Groq dan OpenRouter. Kandidat tetap menunggu tinjauan manusia.
+
 ## [1.110.0] - 2026-12-26
 
 ### Hengs Discord v1.110.0

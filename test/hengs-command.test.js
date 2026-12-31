@@ -219,6 +219,8 @@ test('/hengs privacy explains provider processing and bounded memory without mut
     assert.match(value.replyPayload.content, /\/hengs reset/i);
     assert.match(value.replyPayload.content, /Casterin/);
     assert.match(value.replyPayload.content, /Google Gemini free tier/);
+    assert.match(value.replyPayload.content, /10 detik audio ke Groq/);
+    assert.ok(value.replyPayload.content.length <= 2000, String(value.replyPayload.content.length));
     assert.doesNotMatch(value.replyPayload.content, /Henry|[\u2013\u2014]/i);
     assert.equal(deps.calls.length, 0);
   }

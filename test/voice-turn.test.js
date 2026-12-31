@@ -1,0 +1,223 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { EventEmitter } = require('node:events');
+const { setImmediate: flush } = require('node:timers/promises');
+const { createVoiceSessions, SESSION_MS, CONSENT_MS } = require('../src/voice-turn/session');
+
+function rig({ disabled = false } = {}) {
+  let now = 100;
+  const events = [], panels = [], replies = [], logs = [];
+  const panel = { id: 'panel', edit: async payload => { panels.push(payload); } };
+  const room = { guildId: 'home', id: 'vc', type: 2, name: 'Ngobrol',
+    permissionsFor: member => ({ has: () => !member.denied }),
+    send: async payload => { panels.push(payload); return panel; } };
+  const guild = { id: 'home', members: { cache: new Map() }, voiceStates: { cache: new Map() } };
+  function add(id, bot = false) {
+    const member = { id, user: { id, bot } };
+    member.voice = { id, guild, member, channel: room, channelId: room.id, selfMute: bot, selfDeaf: bot };
+    guild.members.cache.set(id, member);
+    guild.voiceStates.cache.set(id, member.voice);
+    return member;
+  }
+  const me = guild.members.me = add('hengs', true);
+  add('a');
+  add('b');
+  const conn = Object.assign(new EventEmitter(), {
+    state: { status: 'ready' }, receiver: { subscriptions: new Map() },
+    joinConfig: { channelId: 'vc', selfMute: true, selfDeaf: true },
+    rejoin(opts) {
+      Object.assign(conn.joinConfig, opts);
+      Object.assign(me.voice, opts);
+      events.push(opts.selfMute ? 'mute' : 'unmute');
+      return true;
+    },
+    destroy() { conn.state.status = 'destroyed'; conn.emit('stateChange', null, conn.state); },
+  });
+  const voice = { getVoiceConnection: () => conn, VoiceConnectionStatus: { Ready: 'ready', Destroyed: 'destroyed' } };
+  const providers = {
+    async transcribe(audio) { events.push('stt'); return 'fixture-' + audio; },
+    async answer(q, history) { events.push({ q, history }); return 'answer'; },
+    async speak() { events.push('tts'); return 'wav'; },
+  };
+  const io = {
+    async capture(c, user) { events.push('capture-' + user); return user; },
+    async encodeReply() { events.push('encode'); return 'ogg'; },
+    async play() { events.push('play'); },
+  };
+  const quota = { allows: () => true, spend: id => events.push('spent-' + id) };
+  const sessions = createVoiceSessions({ home: 'home', providers: disabled ? null : providers,
+    voice, chatQuota: quota, now: () => now, io, logger: code => logs.push(code) });
+  const start = (id = 'a', props = {}) => sessions.start({ guild, guildId: 'home', user: { id }, ...props });
+  const click = (action, id = 'a', props = {}) => sessions.button({
+    customId: action === 'talk' ? panels.at(-1).components[0]?.components[0]?.custom_id.replace(/agree$/, 'talk-0') || 'closed'
+      : panels[0].components[0].components[0].custom_id.replace(/agree$/, action),
+    channelId: room.id, guildId: 'home', user: { id }, message: panel,
+    reply: async payload => replies.push(payload), deferUpdate: async () => {}, ...props,
+  });
+  const ready = async () => { await start(); await click('agree'); await click('agree', 'b'); await flush(); };
+  return { sessions, ready, click, start, guild, conn, room, panel, panels, replies, logs, events, providers, io,
+    quota, add, tick(ms) { now += ms; } };
+}
+
+test('voice command is opt-in, home only, never joins for the caller and rejects unverified members', async () => {
+  for (const fault of ['disabled', 'visitor', 'wrong-room', 'foreign', 'denied', 'unknown', 'other-bot', 'crowded', 'stream']) {
+    const r = rig({ disabled: fault === 'disabled' });
+    if (fault === 'denied') r.guild.members.me.denied = true;
+    if (fault === 'wrong-room') r.conn.joinConfig.channelId = 'elsewhere';
+    if (fault === 'unknown') r.guild.voiceStates.cache.set('c', { channelId: 'vc' });
+    if (fault === 'other-bot') r.add('robot', true);
+    if (fault === 'crowded') for (let i = 1; i <= 7; i++) r.add('m' + i);
+    if (fault === 'stream') r.conn.receiver.subscriptions.set('a', {});
+    await r.start(fault === 'visitor' ? 'outsider' : 'a', fault === 'foreign' ? { guildId: 'other' } : {});
+    assert.deepEqual(r.panels, [], fault);
+    assert.deepEqual(r.events, []);
+  }
+});
+
+test('no implicit consent from opening a session, no forged panel or replay, and a single veto closes', async () => {
+  const r = rig();
+  await r.start();
+  await r.click('talk');
+  await r.click('agree');
+  await r.click('agree');
+  await r.click('agree', 'outsider');
+  for (const forged of [{ guildId: 'other' }, { channelId: 'bad' }, { message: { id: 'other' } }, { customId: 'hengs-talk:wrong:agree' }]) {
+    await r.click('agree', 'b', forged);
+  }
+  await r.click('talk');
+  await r.click('stop', 'b');
+  await r.click('agree', 'b');
+  await r.click('talk');
+  await flush();
+  assert.deepEqual(r.events, []);
+  assert.deepEqual(r.panels.at(-1).components, []);
+  assert.ok(r.replies.every(x => x.flags === 64));
+  await r.start();
+  await r.click('agree');
+  assert.match(r.replies.at(-1).content, /ditutup/);
+});
+
+test('only the requesting speaker is captured and follow-up context stays per speaker, never in controls', async () => {
+  const r = rig();
+  await r.ready();
+  const stale = r.panels.at(-1).components[0].components[0].custom_id;
+  await r.click('talk');
+  await r.click('talk', 'a', { customId: stale });
+  assert.match(r.replies.at(-1).content, /Belum/);
+  await r.click('talk', 'b');
+  await r.click('talk');
+  const chats = r.events.filter(x => x.q);
+  assert.deepEqual(chats[0].history, []);
+  assert.deepEqual(chats[1].history, []);
+  assert.deepEqual(chats[2].history.map(x => x.content), ['fixture-a', 'answer']);
+  assert.deepEqual(r.events.filter(x => String(x).startsWith('capture')), ['capture-a', 'capture-b', 'capture-a']);
+  assert.equal(r.events.filter(x => x === 'play').length, 3);
+  assert.equal(r.conn.joinConfig.selfMute, true);
+  assert.equal(r.conn.joinConfig.selfDeaf, true);
+  assert.doesNotMatch(JSON.stringify(r.panels), /fixture|answer/);
+  assert.ok(r.panels.every(p => !p.allowedMentions.parse.length));
+  r.sessions.cancel();
+});
+
+test('the original roster is binding during consent, recording, transcription, answer, synthesis and playback', async () => {
+  for (const stage of ['capture', 'transcribe', 'answer', 'speak', 'encodeReply', 'play']) {
+    const r = rig();
+    await r.ready();
+    const gate = Promise.withResolvers();
+    const started = Promise.withResolvers();
+    const target = Object.hasOwn(r.io, stage) ? r.io : r.providers;
+    target[stage] = (...args) => { started.resolve(args.at(-1)); return gate.promise; };
+    const attempt = r.click('talk');
+    const signal = await started.promise;
+    await r.click('talk', 'b');
+    assert.match(r.replies.at(-1).content, /Belum/);
+    const newcomer = r.add('c');
+    r.sessions.voiceState({ channelId: null }, newcomer.voice);
+    assert.equal(signal.aborted, true, stage);
+    const events = [...r.events];
+    gate.resolve('late');
+    await attempt;
+    assert.deepEqual(r.events, events, stage);
+    assert.equal(r.conn.joinConfig.selfDeaf, true);
+    assert.equal(r.conn.joinConfig.selfMute, true);
+    assert.deepEqual(r.panels.at(-1).components, []);
+  }
+});
+
+test('a changed roster without a gateway callback is revalidated before the next provider', async () => {
+  const r = rig();
+  await r.ready();
+  r.providers.transcribe = async () => { r.guild.voiceStates.cache.delete('b'); return 'late'; };
+  await r.click('talk');
+  assert.deepEqual(r.events, ['spent-a', 'unmute', 'capture-a', 'mute']);
+});
+
+test('consent, live window, disconnection, manual stop and turn caps all expire controls', async () => {
+  for (const action of ['consent', 'ttl', 'disconnect', 'stop', 'cap']) {
+    const r = rig();
+    if (action === 'consent') { await r.start(); r.tick(CONSENT_MS); await r.click('agree'); }
+    else await r.ready();
+    if (action === 'ttl') r.tick(SESSION_MS);
+    if (action === 'disconnect') r.conn.emit('stateChange', null, { status: 'disconnected' });
+    if (action === 'stop') await r.click('stop', 'b');
+    if (action === 'cap') for (let i = 0; i < 6; i++) await r.click('talk');
+    await r.click('talk');
+    await flush();
+    assert.deepEqual(r.panels.at(-1).components, [], action);
+    assert.equal(r.events.filter(x => x === 'play').length, action === 'cap' ? 6 : 0);
+  }
+});
+
+test('quota, mute and failed acknowledgement prevent capture, failed panel ends session', async () => {
+  const r = rig();
+  await r.ready();
+  r.quota.allows = () => false;
+  await r.click('talk');
+  r.quota.allows = () => true;
+  r.guild.members.cache.get('a').voice.mute = true;
+  await r.click('talk');
+  await r.click('talk', 'b', { deferUpdate: async () => { throw Error('private'); } });
+  assert.deepEqual(r.events, []);
+  r.panel.edit = async () => { throw Error('private'); };
+  await r.click('talk', 'b');
+  assert.deepEqual(r.events, ['spent-b', 'unmute', 'mute']);
+  assert.doesNotMatch(JSON.stringify(r.logs), /private/);
+});
+
+test('a voice provider failure cannot reach playback or history and restores silent presence', async () => {
+  const r = rig();
+  await r.ready();
+  const speak = r.providers.speak;
+  r.providers.speak = async () => { throw Error('private'); };
+  await r.click('talk');
+  assert.equal(r.events.at(-1), 'mute');
+  assert.equal(r.events.includes('play'), false);
+  r.providers.speak = speak;
+  await r.click('talk');
+  assert.deepEqual(r.events.filter(x => x.q).at(-1).history, []);
+  assert.deepEqual(r.logs, ['TURN_FAILED']);
+});
+
+test('a participant reset, lost permission or removed panel stops an active session without external effects', async () => {
+  for (const reason of ['participant', 'permission', 'panel']) {
+    const r = rig();
+    await r.ready();
+    r.sessions.reset('other', 'a');
+    r.sessions.reset('home', 'outsider');
+    r.sessions.removed({ id: 'other' });
+    await flush();
+    assert.ok(r.panels.at(-1).components.length);
+    if (reason === 'participant') r.sessions.reset('home', 'b');
+    if (reason === 'panel') r.sessions.removed(r.panel);
+    if (reason === 'permission') {
+      r.guild.members.me.denied = true;
+      r.sessions.recheck({ guild: r.guild });
+    }
+    await r.click('talk');
+    await flush();
+    assert.deepEqual(r.panels.at(-1).components, []);
+    assert.deepEqual(r.events, []);
+  }
+});

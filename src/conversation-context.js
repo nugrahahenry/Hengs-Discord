@@ -51,37 +51,43 @@ function selectHistory(history, message, visibility) {
       index += 1;
     }
   }
+  // Rank a fact and its follow-up corrections as one exchange. Never spend the
+  // last slot on an old value when the later correction would be dropped.
+  const groups = [];
   const recentStart = Math.max(0, pairs.length - limits.recent / 2);
-  const selected = new Set(pairs.slice(recentStart).map((_, index) => recentStart + index));
   const wanted = keywords(message);
-  const ranked = pairs.slice(0, recentStart).map((pair, index) => ({ index,
-    score: [...keywords(pair.map(entry => entry.content).join(' '))].filter(word => wanted.has(word)).length,
-  })).filter(entry => entry.score > 0).sort((a, b) => b.score - a.score || b.index - a.index);
-  function withCorrections(index) {
-    const indices = [index];
-    for (let next = index + 1; next < pairs.length && next < index + 3; next += 1) {
-      const userText = pairs[next][0]?.content || '';
-      if (!CORRECTION.test(userText)) break;
-      indices.push(next);
-    }
-    return indices;
+  for (const [index, pair] of pairs.entries()) {
+    if (!groups.length || !CORRECTION.test(pair[0].content)) groups.push({ start: index, entries: [] });
+    const group = groups.at(-1);
+    group.entries.push(...pair);
+    group.end = index;
   }
-  for (const { index } of ranked) {
-    if (selected.size * 2 >= limits.requestEntries) break;
-    for (const pairIndex of withCorrections(index)) {
-      if (selected.size * 2 >= limits.requestEntries) break;
-      selected.add(pairIndex);
-    }
+  for (const group of groups) {
+    group.recent = group.end >= recentStart;
+    const tokens = keywords(group.entries.map(entry => entry.content).join(' '));
+    group.score = [...tokens].filter(word => wanted.has(word)).length;
   }
+  groups.sort((a, b) => Number(b.recent) - Number(a.recent)
+    || (a.recent ? 0 : b.score - a.score) || b.end - a.end);
   let remaining = limits.requestChars;
-  const output = [];
-  for (const index of [...selected].sort((a, b) => b - a)) {
-    const pair = pairs[index];
-    const chars = pair.reduce((sum, entry) => sum + entry.content.length, 0);
-    if (chars > remaining) continue;
-    output.unshift(...pair);
-    remaining -= chars;
+  let slots = limits.requestEntries;
+  const selected = [];
+  for (const group of groups) {
+    if (!group.recent && !group.score || slots < 2) break;
+    let entries = group.entries;
+    const size = pair => pair.reduce((sum, entry) => sum + entry.content.length, 0);
+    if (entries.length > slots || size(entries) > remaining) {
+      if (!group.recent) continue;
+      // Preserve the newest complete pairs of an unusually long correction chain.
+      entries = entries.slice(-slots);
+      while (entries.length && size(entries) > remaining) entries = entries.slice(2);
+    }
+    if (!entries.length) continue;
+    selected.push({ start: group.start, entries });
+    remaining -= size(entries);
+    slots -= entries.length;
   }
+  const output = selected.sort((a, b) => a.start - b.start).flatMap(group => group.entries);
   return output;
 }
 
