@@ -2,7 +2,16 @@
 
 Updated: 2027-01-01
 
+## Hengs Discord v1.129.0
+
+- `feat(voice): Hengs Discord v1.129.0 - simplify consent and add manual solo turns`. Development checkpoint only. The live release is v1.128.0. A later v1.129.0 rollout should sync the updated description of `/voice ngobrol`. No new options, secrets, dependencies or persistence.
+- Henry approved opener-only consent for manual **Cuma aku** turns. Select before activation, read the new panel, press **Setuju**, then **Bicara** per turn. Only the opener's mic can be selected. Everyone hears the reply and can stop the session. Nearby voices can enter the selected mic.
+- Keep the original consent deadline and invalidate group approvals on switch. Require all human participants for both group modes. Keep the full roster for movement and veto checks. A private Detail response holds the longer notice.
+- Node 22 offline suite passed 1,483/1,483. Tested peer isolation, slow acknowledgements, old buttons, forged inputs, changes in the room, failed edits, an interrupted capture and both group modes. Verify actual Discord rendering and live audio only after a separately authorized deployment.
+
 ## Hengs Discord v1.128.0
+
+- Deployed and accepted on 2027-01-01 WIB at 15654dcb2d73837ef21bab026d2cfda370bed185. Prior v1.127.0 remains available. Two fresh heartbeats on a single process, zero automatic restarts, 24 matching changed files, clean staging and no slash drift. Server QA passed 1,474 with five checkout-only skips. WA and Canox unchanged. The two prior channel permission failures remain.
 
 - `feat(chat): Hengs Discord v1.128.0 - personalize greetings and guide voice consent`.
 - Based on live v1.127.0 at 32f377939425. Discord code only. No deployment, live inference, slash sync, WA or Canox changes. A read-only VC check confirmed a silent join with self-mute and self-deaf, without server mute.

@@ -65,6 +65,142 @@ function rig({ disabled = false, handsFreePolicy, voicePreferences } = {}) {
 const auto = { options: { getBoolean: name => name === 'handsfree' } };
 const fixturePolicy = handsFreePolicy('participants');
 
+function control(r, label, view = r.panels.at(-1)) {
+  const button = view.components.flatMap(row => row.components).find(b => b.label === label);
+  assert.ok(button, label);
+  return button.custom_id;
+}
+
+const tap = (r, label, id = 'a', patch = {}) =>
+  r.click('selected', id, { customId: control(r, label), ...patch });
+
+test('voice panel fits a short message and keeps provider notice visible before consent', async t => {
+  for (const options of [auto, {}]) {
+    const r = rig({ handsFreePolicy: fixturePolicy });
+    t.after(() => r.sessions.cancel());
+    r.add('c');
+    await r.start('a', options);
+    const panel = r.panels[0];
+    assert.ok(panel.content.length <= 400 && panel.content.split('\n').length <= 6);
+    assert.match(panel.content, /0\/2 setuju/);
+    assert.match(panel.content, /10 detik.*Groq.*Gemini/);
+    assert.match(panel.content, /semua|seluruh VC/i);
+    assert.match(panel.content, /Cuma aku/);
+    assert.doesNotMatch(panel.content, /🎙/);
+    assert.ok(panel.components[0].components.length <= 5);
+    await tap(r, 'Detail', 'c');
+    const detail = r.replies.at(-1);
+    assert.equal(detail.flags, 64);
+    assert.deepEqual(detail.allowedMentions.parse, []);
+    assert.match(detail.content, /30 detik/);
+    assert.match(detail.content, /aktivitas suara Discord/);
+    assert.match(detail.content, /tidak bisa ditarik/);
+    assert.match(detail.content, /5 menit.*6 giliran/);
+    assert.match(detail.content, /bot lain/);
+    assert.equal(r.panels.length, 1);
+    await tap(r, 'Detail', 'stranger');
+    assert.doesNotMatch(r.replies.at(-1).content, /Groq/);
+    assert.deepEqual(r.events, []);
+  }
+});
+
+test('solo in a five-person VC requires explicit opener opt-in then a fresh manual press for each turn', async t => {
+  for (const options of [auto, {}]) {
+    const r = rig({ handsFreePolicy: fixturePolicy });
+    t.after(() => r.sessions.cancel());
+    for (const id of ['c', 'd', 'e', 'f']) r.add(id);
+    await r.start('c', options);
+    const first = r.panels[0];
+    await tap(r, 'Cuma aku', 'a');
+    assert.equal(r.panels.length, 1);
+    await tap(r, options === auto ? 'Setuju Hands-Free' : 'Saya setuju', 'c');
+    await tap(r, 'Cuma aku', 'c');
+    assert.match(r.panels.at(-1).content, /Cuma aku.*0\/1 setuju/);
+    assert.match(r.panels.at(-1).content, /semua|seluruh VC/i);
+    assert.match(r.sessions.guidance(r.guild, 'vc', 'a'), /pemanggil/i);
+    assert.match(r.sessions.guidance(r.guild, 'vc', 'c'), /Setuju/);
+    await r.click('agree', 'c', { customId: first.components[0].components[0].custom_id });
+    await tap(r, 'Setuju', 'a');
+    await tap(r, 'Setuju', 'c', { channelId: 'elsewhere' });
+    await tap(r, 'Setuju', 'c', { message: { id: 'other' } });
+    await tap(r, 'Setuju', 'c', { deferUpdate: async () => { throw Error('fixture'); } });
+    assert.match(r.panels.at(-1).content, /0\/1 setuju/);
+    await tap(r, 'Setuju', 'c');
+    assert.equal(r.conn.receiver.speaking.listenerCount('start'), 0);
+    activity(r, 'c');
+    activity(r, 'a');
+    const prior = control(r, '🎙 Bicara');
+    await tap(r, '🎙 Bicara', 'a');
+    assert.deepEqual(r.events, []);
+    assert.equal(r.conn.joinConfig.selfDeaf, true);
+    await tap(r, '🎙 Bicara', 'c');
+    assert.equal(r.conn.joinConfig.selfDeaf, true);
+    assert.deepEqual(r.events.filter(x => typeof x === 'string' && x.startsWith('capture-')), ['capture-c']);
+    await r.click('talk', 'c', { customId: prior });
+    assert.equal(r.events.filter(e => e === 'unmute').length, 1);
+    await tap(r, 'Stop', 'a');
+    assert.deepEqual(r.panels.at(-1).components, []);
+    assert.equal(r.sessions.guidance(r.guild, 'vc', 'c'), null);
+  }
+});
+
+test('solo switch invalidates pending approvals but honors an in-flight group veto', async t => {
+  for (const action of ['veto', 'move', 'expire', 'failed-switch']) {
+    const r = rig({ handsFreePolicy: fixturePolicy });
+    t.after(() => r.sessions.cancel());
+    r.add('c');
+    await r.start('a', auto);
+    const veto = control(r, 'Tolak dan tutup');
+    const delayed = Promise.withResolvers();
+    const old = tap(r, 'Setuju Hands-Free', 'a', { deferUpdate: () => delayed.promise });
+    r.tick(CONSENT_MS - 500);
+    await tap(r, 'Cuma aku', 'a', action === 'failed-switch' ? { deferUpdate: async () => { throw Error('fixture'); } } : {});
+    delayed.resolve();
+    await old;
+    if (action !== 'failed-switch') assert.match(r.panels.at(-1).content, /0\/1 setuju/);
+    if (action === 'veto') await r.click('stop', 'c', { customId: veto });
+    if (action === 'move') { r.add('new'); r.sessions.recheck({ guild: r.guild }); }
+    if (action === 'expire') { r.tick(501); await tap(r, 'Setuju'); }
+    await flush();
+    assert.deepEqual(r.panels.at(-1).components, []);
+    assert.deepEqual(r.events, []);
+  }
+});
+
+test('solo does not continue capture after a peer veto, participant change or failed panel edit', async t => {
+  for (const fault of ['stop', 'move', 'panel', 'revoke']) {
+    const r = rig({ handsFreePolicy: fixturePolicy });
+    t.after(() => r.sessions.cancel());
+    r.add('c');
+    await r.start('a', auto);
+    await tap(r, 'Cuma aku');
+    await tap(r, 'Setuju');
+    const captured = Promise.withResolvers();
+    const entered = Promise.withResolvers();
+    r.io.capture = async (_, id, signal) => {
+      assert.equal(id, 'a');
+      entered.resolve(signal);
+      return captured.promise;
+    };
+    if (fault === 'panel') r.panel.edit = async () => { throw Error('fixture'); };
+    const speak = tap(r, '🎙 Bicara', 'a', fault === 'revoke' ? {
+      deferUpdate: async () => { r.guild.members.cache.get('a').denied = true; },
+    } : {});
+    if (fault === 'stop' || fault === 'move') {
+      const signal = await entered.promise;
+      if (fault === 'stop') await tap(r, 'Stop', 'c');
+      else r.sessions.voiceState({ channelId: 'vc' }, { guild: r.guild, channelId: null, id: 'c' });
+      assert.equal(signal.aborted, true);
+    }
+    captured.resolve('discard');
+    await speak;
+    assert.ok(!r.events.includes('stt'));
+    assert.equal(r.conn.joinConfig.selfMute, true);
+    assert.equal(r.conn.joinConfig.selfDeaf, true);
+    assert.equal(r.sessions.guidance(r.guild, 'vc', 'a'), null);
+  }
+});
+
 test('silent join in a five-person VC offers one requester button, then needs five independent consents', async t => {
   const r = rig({ handsFreePolicy: fixturePolicy });
   t.after(() => r.sessions.cancel());
@@ -615,7 +751,8 @@ test('only the requesting speaker is captured and follow-up context stays per sp
 test('interrupt keeps consent, prior completed history and limits, without capturing a new utterance', async () => {
   const r = rig();
   await r.ready();
-  assert.match(r.panels[0].content, /aktivitas suara Discord/);
+  await tap(r, 'Detail');
+  assert.match(r.replies.at(-1).content, /aktivitas suara Discord/);
   await r.click('talk');
   const play = r.io.playStream;
   let lateCallback;

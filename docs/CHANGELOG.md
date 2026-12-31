@@ -5,6 +5,14 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.129.0] - 2027-01-01
+
+### Hengs Discord v1.129.0
+
+- Shorten the voice panel. Keep audio scope, the consent deadline, Groq and Gemini processing and room-wide playback visible. Move longer instructions to a private Detail response.
+- Add **Cuma aku** for manual turns by the session opener in a room of one to five people. Switching clears prior approvals and keeps the original deadline. The opener must consent again and press Bicara for each turn. Everyone in the room can hear playback and stop the session.
+- Group manual and Hands-Free modes still require unanimous consent. Update the description of `/voice ngobrol` for the next command sync. No new options or persistent state.
+
 ## [1.128.0] - 2027-01-01
 
 ### Hengs Discord v1.128.0

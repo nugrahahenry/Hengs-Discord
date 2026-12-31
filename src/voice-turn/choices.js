@@ -14,7 +14,7 @@ const TTL = 90_000;
 const NO_PINGS = { parse: [], repliedUser: false };
 const actions = new Map([
   ['join', ['Masuk VC', 'Mau aku masuk dan nemenin di VC kamu?']],
-  ['join-talk', ['Masuk & ngobrol', 'Mau aku masuk dan buka sesi ngobrol? Semua orang perlu setuju dulu.']],
+  ['join-talk', ['Masuk & ngobrol', 'Mau aku masuk dan buka panel? Kamu bisa pilih Cuma aku atau ngobrol bareng.']],
   ['talk', ['Mulai ngobrol', 'Mau aku buka panel persetujuan di chat VC?']],
   ['leave', ['Keluar VC', 'Mau aku keluar dari VC sekarang?']],
 ]);
@@ -104,7 +104,7 @@ function createChoices({ home, complete, quota, now = Date.now }, execute) {
     if (!exact) return null;
     if (entry.options.length === 1 && entry.options[0] === 'talk' &&
         /^(?:ya|iya|oke|ok|gas|setuju|gw setuju|aku setuju)[?!.]*$/.test(text)) {
-      return { reply: 'Klik **Mulai ngobrol** di atas dulu. Setelah panelnya muncul, tiap orang perlu klik **Setuju Hands-Free** sendiri.', keep: true };
+      return { reply: 'Klik **Mulai ngobrol** dulu. Di panel, pilih **Cuma aku** atau ajak semua klik **Setuju Hands-Free**.', keep: true };
     }
     if (/^(?:batal(?:in)?|cancel|(?:ga|gak|nggak|tidak) ?jadi)(?: deh)?[!.]*$/.test(text)) {
       return { reply: 'Oke, pilihannya aku tutup.' };

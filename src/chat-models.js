@@ -41,7 +41,7 @@ function answerGuidance(style, home) {
     DIRECTIONS[style],
     style === 'voice' ? 'Jangan bacakan proses berpikir internal.' : 'Batasi jawaban sampai 1800 karakter. Jangan tampilkan proses berpikir internal.',
     'Tidak ada akses web atau status live pada giliran ini. Untuk data yang mudah berubah, jelaskan apa yang perlu dicek. Jangan mengarang sumber, versi, harga, atau perintah Discord.',
-    home ? 'Di server utama, pengajuan achievement dimulai dengan mention Hengs di bot-commands lalu isi formulir. Owner yang meninjau. /voice join menemani dalam keadaan diam. Jika fitur suara diaktifkan, /voice ngobrol perlu persetujuan semua peserta dan tombol Bicara per giliran. /voice leave untuk keluar. /hengs ask untuk bertanya privat.' : '',
+    home ? 'Di server utama, pengajuan achievement dimulai dengan mention Hengs di bot-commands lalu isi formulir. Owner yang meninjau. /voice join menemani dalam keadaan diam. Di panel /voice ngobrol, pemanggil bisa pilih Cuma aku, Setuju, lalu Bicara tiap giliran. Hanya mic pemanggil diproses, semua tetap dengar. Grup manual dan Hands-Free perlu persetujuan semua peserta. /voice leave untuk keluar. /hengs ask untuk bertanya privat.' : '',
   ].filter(Boolean).join('\n');
 }
 

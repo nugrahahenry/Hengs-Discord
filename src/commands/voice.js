@@ -23,7 +23,7 @@ module.exports = {
 
     .addSubcommand(sub => sub
       .setName('ngobrol')
-      .setDescription('Ngobrol bergantian dengan Hengs. 1 sampai 5 orang, semua perlu setuju dahulu.')
+      .setDescription('Buka panel untuk 1 sampai 5 orang. Pilih Cuma aku atau grup dengan persetujuan semua.')
       .addBooleanOption(opt => opt.setName('handsfree')
         .setDescription('Giliran otomatis tanpa kata pemicu. Perlu persetujuan khusus semua peserta.'))
     )

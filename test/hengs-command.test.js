@@ -248,6 +248,7 @@ test('/hengs privacy explains provider processing and bounded memory without mut
     assert.match(value.replyPayload.content, /10 detik audio ke Groq/);
     assert.match(value.replyPayload.content, /tanpa mention.*AI.*2,5 detik.*8 detik/);
     assert.match(value.replyPayload.content, /persetujuan semua peserta/);
+    assert.match(value.replyPayload.content, /Cuma aku.*mic pemanggil.*Bicara/);
     assert.ok(value.replyPayload.content.length <= 2000, String(value.replyPayload.content.length));
     assert.doesNotMatch(value.replyPayload.content, /Henry|[\u2013\u2014]/i);
     assert.equal(deps.calls.length, 0);
