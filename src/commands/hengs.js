@@ -16,6 +16,7 @@ const { applyHomeWelcomeAction } = require('../guilds/home-welcome-actions');
 const { createMemoryClient, createMemoryAssistant, createMemorySession, parseMemoryIntent, STALE: MEMORY_STALE } = require('../selective-memory');
 
 const memoryContexts = new WeakMap();
+const { memoryCommand } = require('../smart-memory/service');
 function memoryForOwner(agent, personalAssistant, scope) {
   const key = agent.buildConversationKey(scope.guildId, scope.userId);
   let memory = memoryContexts.get(agent);
@@ -60,7 +61,8 @@ const data = new SlashCommandBuilder()
     .setDescription('Undang Hengs ke server Discord lain'))
   .addSubcommand(subcommand => subcommand
     .setName('privacy')
-    .setDescription('Lihat cara Hengs menangani chat dan data'));
+    .setDescription('Lihat cara Hengs menangani chat dan data'))
+  .addSubcommand(memoryCommand);
 
 async function replyPrivate(interaction, content, components = []) {
   await interaction.reply({
@@ -89,6 +91,7 @@ async function execute(interaction, {
   newsService,
   communitySharing,
   voiceSessions,
+  smartMemory,
   logger = console,
 }) {
   if (!interaction.inGuild?.() || !interaction.guildId) {
@@ -120,12 +123,12 @@ async function execute(interaction, {
       '**Privasi Hengs**',
       'Pertanyaan dan konteks percakapan relevan dikirim ke penyedia AI. Retensi mengikuti kebijakan layanan. Jangan kirim data sensitif.',
       'Riwayat chat tidak disimpan ke file. Maksimal 64 pesan privat, 24 pesan publik dan 12 pesan coach per pengguna dan server, dibatasi ukuran dan kedaluwarsa enam jam.',
-      'Hasil fitur privat hanya memberi status minimal ke konteks AI, bukan isi catatan, pengingat, atau data privat lainnya.',
-      'Untuk server publik, Hengs menyimpan angka penggunaan harian dan pilihan feedback tanpa isi chat, jawaban, atau identitas member.',
-      'Gunakan `/hengs reset` untuk menghapus konteks dan menutup sesi suaramu.',
-      'Di server utama, /voice ngobrol perlu persetujuan semua peserta. Maksimal 10 detik audio ke Groq per giliran. Hands-Free mengirim otomatis tanpa kata pemicu sesuai panel. Gemini menyuarakan jawaban ke VC. Stop mengakhiri sesi dan menghapus konteks suara (maksimal 5 menit).',
+      'Isi catatan dan pengingat tidak dikirim ke AI.',
+      'Statistik publik hanya berisi jumlah penggunaan dan feedback harian tanpa isi chat atau identitas.',
+      'Gunakan `/hengs reset` untuk menghapus konteks dan menutup sesi suara. Preferensi /hengs memory hanya untuk jawaban privat setelah konfirmasi, di RAM sampai restart. Pilih Hapus untuk melupakannya.',
+      'VC utama perlu persetujuan semua peserta. Maksimal 10 detik audio ke Groq per giliran, otomatis tanpa kata pemicu saat Hands-Free. Gemini menyuarakan jawaban ke VC. Stop atau batas 5 menit menghapus konteks suara.',
       'Fitur ingatan Canox opsional hanya untuk owner privat, disimpan setelah konfirmasi. Reset percakapan tidak menghapus catatan/ingatan tersimpan atau backup.',
-      'Pengaturan server disimpan terpisah dan dapat dihapus oleh pengelola lewat `/setup disable`.',
+      'Pengelola bisa menghapus pengaturan server lewat `/setup disable`.',
       'Hengs News menyimpan pengaturan dan hash URL, tanpa chat atau artikel. Hash dibersihkan saat data berubah setelah 30 hari. /setup disable menghentikan jadwal. Pengaturan dan backup bisa tetap ada.',
       'Casterin (khusus server utama): teks momen dikirim ke Groq, lalu teriakannya ke Google Gemini free tier yang datanya bisa dipakai Google untuk mengembangkan layanan. Audio tidak disimpan ke file dan preview hangus 10 menit.',
       'Scrim menyimpan lawan, hasil, alasan, lineup (ID Discord anggota Hengs Family), catatan, ID pencatat dan pesan, tanpa gambar. Stat cuma dikirim ke pemain itu lewat DM. Pencatat bisa menghapus game terakhirnya lewat /scrim hapus.',
@@ -169,7 +172,13 @@ async function execute(interaction, {
   }
   if (!agent) throw new Error('HENGS_DEPENDENCY_MISSING');
 
+  if (subcommand === 'memory') {
+    if (scope.kind !== 'home' || !smartMemory) return replyPrivate(interaction, 'Preferensi hanya tersedia di server utama.');
+    return smartMemory.command(interaction);
+  }
+
   if (subcommand === 'reset') {
+    smartMemory?.cancel(interaction.guildId, interaction.user.id);
     voiceSessions?.reset(interaction.guildId, interaction.user.id);
     require('../ops/appreciation-pending').clear(interaction.guildId, interaction.user.id);
     newsService?.clear(interaction);
@@ -179,7 +188,9 @@ async function execute(interaction, {
     const memory = memoryContexts.get(agent);
     if (memory?.key === conversationKey) memory.session.invalidate();
     personalAssistant?.clear?.({ guildId: interaction.guildId, userId: interaction.user.id });
-    await replyPrivate(interaction, 'Ingatan percakapanmu dengan Hengs di server ini sudah dihapus.');
+    await replyPrivate(interaction, 'Ingatan percakapanmu dengan Hengs di server ini sudah dihapus.'
+      + (scope.kind === 'home' && smartMemory?.get(interaction.guildId, interaction.user.id)
+        ? ' Preferensi tetap ada. Untuk menghapusnya pilih Hapus di /hengs memory.' : ''));
     return;
   }
 
@@ -464,6 +475,10 @@ async function execute(interaction, {
       return;
     }
     if (evidence) context.memory = evidence;
+    if (scope.kind === 'home') {
+      const prefs = smartMemory?.get(interaction.guildId, interaction.user.id);
+      if (prefs) context.preferences = prefs;
+    }
     const answerLease = agent.createConversationLease?.(conversationKey);
     const answer = await agent.chat(prompt, conversationKey, context);
     if (evidence && !await memory.session.validate(evidence) || answerLease?.isCurrent && !answerLease.isCurrent()) {

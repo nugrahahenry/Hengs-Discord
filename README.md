@@ -2,7 +2,17 @@
 
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.117.0** · Hands-Free Voice memerlukan izin baru seluruh peserta dan cakupan operator. Mode manual tetap bawaan.
+**Hengs Discord v1.118.0** · Smart Memory menyarankan preferensi privat untuk tiap anggota setelah diminta. Hands-Free memerlukan persetujuan semua peserta.
+
+### Smart Memory untuk anggota
+
+Di server utama, jalankan `/hengs memory` untuk melihat preferensimu secara privat. Pilih **Atur** untuk mengubah gaya, panjang atau cara menjelaskan. Misalnya, pilih **Santai**, **Singkat** dan **Contoh dulu**.
+
+Pilihan **Sarankan dari chat privat** mencari petunjuk bahasa pada enam pasang percakapan privat terbaru yang masih aktif. Permintaan seperti “jelasin pakai contoh” bisa menghasilkan saran **Contoh dulu**. Pemeriksaan dilakukan lokal, tanpa permintaan model tambahan. Kamu bisa memeriksa hasilnya sebelum menekan **Simpan**. Pratinjau berlaku lima menit, satu kali, untuk akun dan kanal yang sama.
+
+Preferensi yang dikonfirmasi berlaku untuk jawaban AI privat `/hengs ask` milikmu. Permintaan terbaru dan kehati-hatian pada topik sensitif tetap diutamakan. Tidak ada pemakaian profil ini di VC, mention publik, coach atau server lain. Profil berisi pilihan tetap di RAM sampai proses dimulai ulang, pengguna keluar atau preferensi dihapus. Kapasitas 1.000 profil dan 500 pratinjau aktif.
+
+**Hapus** meminta konfirmasi. Menyimpan atau menghapus preferensi mengosongkan riwayat tanya jawab privat yang lama. `/hengs reset` menghapus konteks dan membatalkan pratinjau, dengan preferensi yang dikonfirmasi tetap berlaku. Ingatan owner, catatan dan pengingat dikelola terpisah.
 
 ### Hands-Free Voice
 

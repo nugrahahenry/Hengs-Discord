@@ -31,6 +31,7 @@ function fixture() {
       if (name === './chat-models') return require('../src/chat-models');
       if (name === './conversation-context') return require('../src/conversation-context');
       if (name === './adaptive-persona') return require('../src/adaptive-persona');
+      if (name === './smart-memory/preferences') return require('../src/smart-memory/preferences');
       if (name === './news/completion') return require('../src/news/completion');
       throw new Error('UNEXPECTED_TEST_DEPENDENCY');
     },
@@ -73,6 +74,52 @@ test('shared context follows the member and room, without resetting the member c
 function turns(call) {
   return call.messages.filter(message => message.role !== 'system').map(message => message.content);
 }
+
+test('suggestions only use recent private input, never assistant text, public chat, another user or expired turns', async () => {
+  const { agent, tick, respondWith } = fixture();
+  const other = GUILD + ':' + '8'.repeat(18);
+  respondWith(async () => ({ choices: [{ finish_reason: 'stop', message: { content: 'saya mau step by step' } }] }));
+  await agent.chat('bro kasih contoh singkat', KEY, { kind: 'home', visibility: 'private' });
+  const hints = { style: 'casual', length: 'brief', approach: 'example' };
+  assert.deepEqual(agent.privatePreferenceHints(KEY), hints);
+  assert.deepEqual(Object.keys(agent.privatePreferenceHints(other)), []);
+  tick();
+  await agent.chat('mohon lebih rinci', KEY, { kind: 'home', visibility: 'shared' });
+  assert.deepEqual(agent.privatePreferenceHints(KEY), hints);
+  tick(6 * 60 * 60 * 1000);
+  assert.deepEqual(Object.keys(agent.privatePreferenceHints(KEY)), []);
+});
+
+test('preference changes invalidate pending answers without bypassing the cooldown', async () => {
+  const { agent, respondWith, calls, tick } = fixture();
+  const gate = Promise.withResolvers();
+  respondWith(() => gate.promise);
+  const lease = agent.createConversationLease(KEY);
+  const ctx = { kind: 'home', visibility: 'private' };
+  const answer = agent.chat('bro contoh dulu', KEY, ctx);
+  agent.preferencesChanged(KEY);
+  assert.equal(lease.isCurrent(), false);
+  gate.resolve({ choices: [{ finish_reason: 'stop', message: { content: 'PRIVATE' } }] });
+  assert.doesNotMatch(await answer, /PRIVATE/);
+  await agent.chat('halo', KEY, ctx);
+  assert.equal(calls.length, 1);
+  tick();
+  await agent.chat('baru', KEY, ctx);
+  assert.deepEqual([...turns(calls[1])], ['baru']);
+});
+
+test('a preference object cannot affect shared, public, coach or stateless replies', async () => {
+  const { agent, calls, tick } = fixture();
+  const prefs = { style: 'polite', length: 'balanced', approach: 'example' };
+  const ctx = { kind: 'home', visibility: 'private', preferences: prefs };
+  await agent.chat('apa itu tabel', KEY, ctx);
+  assert.match(calls.at(-1).messages[0].content, /mulai dari contoh konkret/);
+  for (const change of [{ visibility: 'shared' }, { visibility: 'coach' }, { stateless: true }, { kind: 'public' }]) {
+    tick();
+    await agent.chat('apa itu tabel', KEY, { ...ctx, ...change });
+    assert.doesNotMatch(calls.at(-1).messages[0].content, /mulai dari contoh konkret/);
+  }
+});
 
 test('news completion reuses the provider without private or shared conversation history', async () => {
   const value = fixture();

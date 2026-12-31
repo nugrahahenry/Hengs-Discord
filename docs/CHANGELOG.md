@@ -5,6 +5,13 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.118.0] - 2026-12-31
+
+### Hengs Discord v1.118.0
+
+- Tambahkan `/hengs memory` untuk melihat, mengatur, meminta saran lokal dan menghapus preferensi anggota. Perubahan memerlukan pratinjau pribadi dan konfirmasi satu kali.
+- Terapkan pilihan hanya pada jawaban AI privat pemiliknya. Simpan di RAM tanpa menyalin pesan. Batalkan jawaban lama saat pengaturan berubah dan pertahankan batas pemakaian.
+
 ## [1.117.0] - 2026-12-31
 
 ### Hengs Discord v1.117.0

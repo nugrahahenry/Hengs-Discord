@@ -2,6 +2,23 @@
 
 Updated: 2026-12-31
 
+## Hengs Discord v1.118.0
+
+- `feat(memory): Hengs Discord v1.118.0 - preview and isolate private member preferences`.
+- Local main only. Henry handles push. Hands-free is in 64279e6, with no runtime scope
+  selected. Both slash commands need a separate registration decision before rollout.
+- Temporary private preferences only. No disk, voice recall, notes, Canox changes, provider
+  benchmark, production connection or deployment. No new dependencies or provider calls.
+- Private suggestions inspect the member's own recent user turns locally. Five-minute
+  confirmation is bound to the member, guild, channel and random nonce. Changes invalidate
+  pending replies and clear old private history without resetting the rate limit.
+- Node 22 regression passed 1370/1370, zero skips. Release scanner accepted 480 files.
+  An offline Discord VoiceReceiver smoke using generated packets confirmed immediate
+  capture after consent, one synthetic reply, no second stream during overlap and zero
+  subscriptions or start listeners after Stop. No real VC or provider round trip.
+- Before activation confirm automatic speaker scope. Longer retention and use of member
+  preferences in voice remain undecided and are not implemented in this checkpoint.
+
 ## Hengs Discord v1.117.0
 
 - `feat(voice): Hengs Discord v1.117.0 - gate hands-free turns on unanimous session consent`.

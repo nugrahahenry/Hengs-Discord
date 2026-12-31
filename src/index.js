@@ -63,6 +63,8 @@ const { createPersonalAssistant } = require('./personal-assistant');
 const setupCommand = require('./commands/setup');
 const packageMetadata = require('../package.json');
 const personalAssistant = createPersonalAssistant();
+const { createSmartMemory, PREFIX: preferencePrefix } = require('./smart-memory/service');
+const smartMemory = createSmartMemory({ home: process.env.DISCORD_GUILD_ID, agent });
 const { createNewsService } = require('./news/service');
 const { createEsportsService } = require('./esports/service');
 const { createVoiceRooms } = require('./voice-rooms/service');
@@ -439,6 +441,7 @@ client.on(Events.GuildMemberAdd, async (member) => {
 
 // Leave message
 client.on(Events.GuildMemberRemove, async (member) => {
+  smartMemory.remove(member.guild.id, member.id);
   const scope = guildAccess.classify(member.guild.id);
   if (scope.kind === 'public') {
     await communityPack.sendMemberEvent(member, 'leave', scope.config);
@@ -840,6 +843,11 @@ client.on(Events.MessageCreate, async (msg) => {
 
 // ── Slash command handler ─────────────────────────────────────────────────────
 client.on(Events.InteractionCreate, async (interaction) => {
+  if (interaction.isButton() && String(interaction.customId || '').startsWith(preferencePrefix)) {
+    try { await smartMemory.button(interaction); }
+    catch { console.error('[preferences] CONTROL_FAILED'); }
+    return;
+  }
   if (interaction.isButton() && String(interaction.customId || '').startsWith(voicePrefix)) {
     try { await voiceSessions.button(interaction); }
     catch { console.error('[voice-turn] CONTROL_FAILED'); }
@@ -1088,6 +1096,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       state,
       agent,
       voiceSessions,
+      smartMemory,
       opsHub,
       eventHub,
       personalAssistant,

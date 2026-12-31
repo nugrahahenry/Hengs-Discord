@@ -172,11 +172,34 @@ test('/hengs exposes bounded chat, self-service, privacy, and caller-only reset'
     'help',
     'invite',
     'privacy',
+    'memory',
   ]);
   const prompt = json.options[0].options[0];
   assert.equal(prompt.required, true);
   assert.ok(prompt.max_length <= 1800);
   assert.deepEqual(json.options[1].options || [], []);
+});
+
+test('member memory is home-only and reaches only that caller’s private ask', async () => {
+  const prefs = { style: 'polite', length: 'balanced', approach: 'example' };
+  const home = dependencies('home');
+  const publicServer = dependencies();
+  let reads = 0, commands = 0;
+  home.smartMemory = publicServer.smartMemory = {
+    get(guild, user) { assert.equal(guild, GUILD); assert.equal(user, USER); reads++; return prefs; },
+    async command(i) { commands++; await i.reply({ content: 'preview', flags: MessageFlags.Ephemeral }); },
+  };
+  await hengs.execute(interaction({ subcommand: 'memory' }), home);
+  const denied = interaction({ subcommand: 'memory' });
+  await hengs.execute(denied, publicServer);
+  assertPrivate(denied.replyPayload);
+  assert.equal(commands, 1);
+  for (const deps of [home, publicServer]) {
+    await hengs.execute(interaction({ subcommand: 'ask', prompt: 'Apa itu tabel?' }), deps);
+    const chat = deps.calls.find(c => c.chat).chat;
+    assert.deepEqual(chat.context.preferences, deps === home ? prefs : undefined);
+  }
+  assert.equal(reads, 1);
 });
 
 test('/hengs invite returns the fixed least-privilege Discord link privately', async () => {

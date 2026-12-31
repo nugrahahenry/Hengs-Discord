@@ -79,4 +79,21 @@ function polish(reply, state, language = 'id') {
   return rest.replace(/^[a-z](?=[a-z])/, c => c.toUpperCase());
 }
 
-module.exports = { classify, buildGuidance, polish, cueText };
+// Only a private, self-requested preview may call this. Return enums, never source text.
+function suggestPreferences(history) {
+  const result = {};
+  for (const row of history.slice(-12).reverse()) {
+    if (row.role !== 'user') continue;
+    const text = cueText(row.content);
+    const cues = classify(text);
+    if (!text || cues.sober) continue;
+    if (cues.style) result.style ||= cues.style;
+    if (cues.detail) result.length ||= cues.detail === 'expand' ? 'detailed' : 'brief';
+    if (/\b(?:tanpa contoh|langsung (?:ke )?inti(?:nya)?)\b/.test(text)) result.approach ||= 'direct';
+    else if (/\b(?:kasih contoh|pakai contoh|contoh dulu|misalnya gimana)\b/.test(text)) result.approach ||= 'example';
+    else if (/\b(?:step by step|langkah demi langkah|bertahap)\b/.test(text)) result.approach ||= 'steps';
+  }
+  return result;
+}
+
+module.exports = { classify, buildGuidance, polish, cueText, suggestPreferences };

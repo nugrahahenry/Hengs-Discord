@@ -206,6 +206,13 @@ function freshSurface(conversation, visibility) {
   if (elapsed < 0 || elapsed >= HISTORY_TTL_MS) conversation[visibility].length = 0;
 }
 
+function privatePreferenceHints(conversationKey) {
+  const conversation = histories.get(conversationKey);
+  if (!conversation) return {};
+  freshSurface(conversation, 'private');
+  return adaptivePersona.suggestPreferences(conversation.private);
+}
+
 function createConversationLease(conversationKey) {
   const conversation = ensureConversation(conversationKey);
   const generation = conversation.generation;
@@ -255,8 +262,10 @@ async function chat(userMessage, conversationKey, context = {}) {
   const fixedStyle = visibility === 'coach' || (context.kind === 'public' && (context.replyStyle ?? 'balanced') !== 'balanced');
   const style = turnStyle(pendingUser.content, context);
   const reasoning = needsReasoning(pendingUser.content, style, cues, history);
-  const base = [buildSystemPrompt(context), adaptivePersona.buildGuidance(cues, { fixedStyle }),
-    answerGuidance(style, context.kind !== 'public')].join('\n');
+  const savedStyle = visibility === 'private' && context.kind === 'home' && !stateless && context.preferences
+    ? require('./smart-memory/preferences').guidance(context.preferences, cues) : '';
+  const base = [buildSystemPrompt(context), adaptivePersona.buildGuidance(cues, { fixedStyle }), savedStyle,
+    answerGuidance(style, context.kind !== 'public')].filter(Boolean).join('\n');
   // Coach mode adds its rules after the normal persona and safety rules. Its data card goes in as a user message right
   // before the question (never into history), so notes written by members carry no system authority.
   const system = typeof context?.system === 'string' && context.system ? `${base}\n\n${context.system}` : base;
@@ -307,6 +316,14 @@ function clearPrivateHistory(conversationKey) {
   conversation.private.length = 0;
   conversation.generation += 1;
   lastChatAt.delete(conversationKey);
+}
+
+// Do not allocate a new history or reset a rate limit when editing personal preferences.
+function preferencesChanged(conversationKey) {
+  const conversation = histories.get(conversationKey);
+  if (!conversation) return;
+  conversation.private.length = 0;
+  conversation.generation += 1;
 }
 
 function getConversationGeneration(conversationKey) {
@@ -475,6 +492,8 @@ module.exports = {
   buildSystemPrompt,
   personaForChannel,
   createConversationLease,
+  privatePreferenceHints,
+  preferencesChanged,
   chat,
   clearHistory,
   clearPrivateHistory,
