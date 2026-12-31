@@ -513,8 +513,10 @@ const classifyIntent = createIntentClassifier({ complete: agent.completeIntent }
 const homeChatQuota = createCoachQuota({ limit: HOME_CHAT_DAILY_LIMIT });
 const { createVoiceSessions, PREFIX: voicePrefix } = require('./voice-turn/session');
 const { createVoiceProviders } = require('./voice-turn/providers');
+const { handsFreePolicy } = require('./voice-turn/hands-free');
 const voiceSessions = createVoiceSessions({
   home: process.env.DISCORD_GUILD_ID, voice: require('@discordjs/voice'), chatQuota: homeChatQuota,
+  handsFreePolicy: handsFreePolicy(process.env.HENGS_HANDSFREE_SCOPE),
   providers: createVoiceProviders({ groq: agent.groq }),
 });
 client.on(Events.ShardDisconnect, voiceSessions.cancel);

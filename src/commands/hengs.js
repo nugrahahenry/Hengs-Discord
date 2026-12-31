@@ -123,7 +123,7 @@ async function execute(interaction, {
       'Hasil fitur privat hanya memberi status minimal ke konteks AI, bukan isi catatan, pengingat, atau data privat lainnya.',
       'Untuk server publik, Hengs menyimpan angka penggunaan harian dan pilihan feedback tanpa isi chat, jawaban, atau identitas member.',
       'Gunakan `/hengs reset` untuk menghapus konteks dan menutup sesi suaramu.',
-      'Di server utama, /voice ngobrol perlu persetujuan semua peserta. Bicara mengirim hingga 10 detik audio ke Groq. Gemini menyuarakan jawaban ke VC. Konteks suara per orang hilang saat sesi berakhir (maksimal 5 menit).',
+      'Di server utama, /voice ngobrol perlu persetujuan semua peserta. Maksimal 10 detik audio ke Groq per giliran. Hands-Free mengirim otomatis tanpa kata pemicu sesuai panel. Gemini menyuarakan jawaban ke VC. Stop mengakhiri sesi dan menghapus konteks suara (maksimal 5 menit).',
       'Fitur ingatan Canox opsional hanya untuk owner privat, disimpan setelah konfirmasi. Reset percakapan tidak menghapus catatan/ingatan tersimpan atau backup.',
       'Pengaturan server disimpan terpisah dan dapat dihapus oleh pengelola lewat `/setup disable`.',
       'Hengs News menyimpan pengaturan dan hash URL, tanpa chat atau artikel. Hash dibersihkan saat data berubah setelah 30 hari. /setup disable menghentikan jadwal. Pengaturan dan backup bisa tetap ada.',

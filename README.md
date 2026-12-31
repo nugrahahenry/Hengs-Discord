@@ -2,7 +2,15 @@
 
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.116.0** · Pembicara dapat menyela Puck atau menekan Potong tanpa menutup sesi. Mode suara tetap mati secara default.
+**Hengs Discord v1.117.0** · Hands-Free Voice memerlukan izin baru seluruh peserta dan cakupan operator. Mode manual tetap bawaan.
+
+### Hands-Free Voice
+
+Mode manual tetap bawaan. Opsi `/voice ngobrol handsfree:true` memerlukan pengaktifan operator terpisah dan persetujuan baru dari seluruh peserta di chat VC. Jika tersedia, baca cakupan pada panel lalu tekan **Setuju Hands-Free**. Siapa pun bisa menolak atau menekan **Stop**. Pindah, putus koneksi, anggota masuk atau keluar, panel dihapus, maupun reset peserta menutup sesi.
+
+Setelah tanda 🎙 muncul, bicara bergiliran. **Tanpa kata pemicu, obrolan biasa bisa ikut dikirim.** Aliran pertama yang memenuhi izin diproses hingga 10 detik. Jeda satu detik mengakhiri giliran. Ucapan bersamaan, saat pemrosesan dan saat pemutaran tidak masuk antrean. Setelah menyela, berhenti sejenak lalu mulai bicara lagi setelah panel siap. Batas enam upaya atau lima menit tetap berlaku. Bunyi terlalu singkat dibuang sebelum transkripsi tetapi tetap memakan satu upaya.
+
+Untuk operator, `HENGS_HANDSFREE_SCOPE` kosong atau tidak dikenal menonaktifkan mode otomatis. Setelah cakupan disetujui, nilai `opener` hanya mengizinkan pembuka sesi sebagai pembicara otomatis dan `participants` mengizinkan semua peserta secara bergiliran. Keduanya memerlukan pengaturan suara biasa, server utama dan persetujuan semua peserta. Tidak ada izin yang terbawa ke sesi baru. Sinkronisasi perintah dan aktivasi terpisah dari pengembangan lokal.
 
 ### Ngobrol di VC
 

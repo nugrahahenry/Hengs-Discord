@@ -5,6 +5,13 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.117.0] - 2026-12-31
+
+### Hengs Discord v1.117.0
+
+- Tambahkan pilihan Hands-Free pada sesi suara dengan persetujuan terpisah. Tangani satu pembicara, batasi durasi dan kuota, hentikan saat daftar peserta berubah.
+- Persetujuan harus berhasil diakui Discord. Jangan teruskan ucapan selama pemrosesan atau pemutaran ke giliran berikutnya.
+
 ## [1.116.0] - 2026-12-31
 
 ### Hengs Discord v1.116.0

@@ -2,6 +2,18 @@
 
 Updated: 2026-12-31
 
+## Hengs Discord v1.117.0
+
+- `feat(voice): Hengs Discord v1.117.0 - gate hands-free turns on unanimous session consent`.
+- Local main only. Henry handles push. No runtime policy selected, provider traffic,
+  live capture, deployment or command registration. Manual mode remains the default.
+- The automatic session branch uses fresh explicit consent, a distinct action and an
+  operator-approved scope. No wake word. Subscribe synchronously on fresh eligible activity.
+  Stop discards the subscription, listeners and per-speaker history. Unknown scope is off.
+- 76 focused checks passed with synthetic participants including interrupted turns, concurrent
+  activity, denied or stale consent, membership changes, session limits and private controls.
+- Next checkpoint isolates Smart Memory. Confirm operator scope before any live use.
+
 ## Hengs Discord v1.116.0
 
 - `feat(voice): Hengs Discord v1.116.0 - interrupt a spoken reply without ending the session`.
