@@ -531,7 +531,7 @@ const respondToVoice = createVoiceResponder(voiceCommand.call, voiceSessions, {
 const chatActions = createChatActions({ sharing: communitySharing, scrim: scrimResults, guildAccess });
 
 // One home LLM message: the daily cap (owner exempt), then the intent classifier. Null means the cap answered already.
-async function homeRoute(msg, text) {
+async function homeRoute(msg, text, allowFollowUp = false) {
   const exempt = msg.author.id === msg.guild?.ownerId;
   if (!exempt && !homeChatQuota.allows(msg.author.id)) {
     await msg.reply({ content: `Jatah ngobrol sama Hengs hari ini udah habis (${HOME_CHAT_DAILY_LIMIT} pesan). Lanjut besok ya.`,
@@ -539,6 +539,10 @@ async function homeRoute(msg, text) {
     return null;
   }
   if (!exempt) homeChatQuota.spend(msg.author.id);
+  if (allowFollowUp && !msg.attachments?.size &&
+      agent.continuesChat(agent.buildConversationKey(msg.guildId, msg.author.id), msg.channelId, text)) {
+    return { intent: 'chat', slots: {} };
+  }
   return classifyIntent(text);
 }
 
@@ -760,7 +764,7 @@ client.on(Events.MessageCreate, async (msg) => {
   // Home chat mode: a per-member daily cap (the owner is exempt), then the intent classifier. A feature intent gets a
   // fixed guide (links, slash commands), never feature content; anything else goes on to the normal chat below.
   if (messageScope.kind === 'home') {
-    const route = await homeRoute(msg, text);
+    const route = await homeRoute(msg, text, place === 'chat' && promptRoute.kind === 'chat');
     if (!route) return;
     // Sending a meme (an attached image) or news (an HTTPS link) by chat: a requester-only button, then /kirim's flow.
     const kirim = route.intent === 'kirim' ? readKirim(msg) : null;
@@ -1119,6 +1123,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       state,
       agent,
       voiceSessions,
+      voiceRequests: respondToVoice,
       smartMemory,
       opsHub,
       eventHub,

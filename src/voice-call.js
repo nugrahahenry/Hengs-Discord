@@ -97,6 +97,10 @@ function createVoiceResponder(call, sessions, options) {
     const local = options?.home && msg.guildId === options.home && msg.guild?.id === options.home &&
       msg.author?.id && msg.author.id === msg.member?.id && msg.channelId === msg.channel?.id ? choices : null;
     const request = voiceDecision(msg, botId, true, local);
+    if (request?.reset) {
+      local.cancel(msg.author.id);
+      return false;
+    }
     if (!request || (!request.action && !request.reply && !choices)) return false;
     // Discord snowflakes identify deliveries. Claim before awaiting the VC or reply.
     if (msg.id) {
@@ -105,6 +109,10 @@ function createVoiceResponder(call, sessions, options) {
       if (handled.size > 256) handled.delete(handled.keys().next().value);
     }
     if (!request.keep && msg.guildId === options?.home && msg.author?.id) choices?.cancel(msg.author.id);
+    if (request.revision) {
+      if (await local.offer(msg, null, null, request.revision)) return true;
+      request.reply = 'Pilihan VC tadi sudah tidak tersedia. Panggil aku lagi dari chat VC kamu ya.';
+    }
     if (request.cue) {
       const me = msg.guild.members?.me?.voice;
       const room = msg.member.voice?.channelId;
@@ -131,7 +139,10 @@ function createVoiceResponder(call, sessions, options) {
       .catch(() => console.warn('[voice] REPLY_FAILED'));
     return true;
   }
-  return Object.assign(respond, { button: choices?.button, voiceState: choices?.voiceState });
+  function reset(guildId, actor) {
+    if (guildId === options?.home) choices?.cancel(actor);
+  }
+  return Object.assign(respond, { button: choices?.button, voiceState: choices?.voiceState, reset });
 }
 
 function createVoiceCalls(voice, store) {

@@ -2,7 +2,7 @@
 const { createChatRouter, turnStyle, needsReasoning, answerGuidance } = require('./chat-models');
 require('dotenv').config();
 const OpenAI = require('openai');
-const { HISTORY_TTL_MS, cleanText, appendExchange, selectHistory, featureReceipt } = require('./conversation-context');
+const { HISTORY_TTL_MS, cleanText, appendExchange, selectHistory, featureReceipt, turnKind, followUpGuidance } = require('./conversation-context');
 const { createNewsCompletion, createMemeCompletion, createMemeJudge, createVisionReview } = require('./news/completion');
 const adaptivePersona = require('./adaptive-persona');
 
@@ -206,6 +206,15 @@ function freshSurface(conversation, visibility) {
   if (elapsed < 0 || elapsed >= HISTORY_TTL_MS) conversation[visibility].length = 0;
 }
 
+// No new history for a probe. The router only gets a boolean, never the conversation.
+function continuesChat(key, channelId, message) {
+  if (!/^\d{17,20}:\d{17,20}$/.test(key) || !/^\d{17,20}$/.test(channelId)) return false;
+  const conversation = histories.get(key + ':' + channelId);
+  if (!conversation) return false;
+  freshSurface(conversation, 'shared');
+  return conversation.shared.length >= 2 && ['repair', 'follow'].includes(turnKind(message));
+}
+
 function privatePreferenceHints(conversationKey) {
   const conversation = histories.get(conversationKey);
   if (!conversation) return {};
@@ -252,27 +261,33 @@ async function chat(userMessage, conversationKey, context = {}) {
   freshSurface(conversation, visibility);
   // Stateless turns (/scrim tanya with private stats) neither read nor leave any history.
   const stateless = context?.stateless === true;
+  // Detach older in-flight completions on this surface. A correction keeps
+  // completed pairs, a topic change starts empty even if inference fails.
+  const kind = turnKind(userMessage);
+  if (!stateless && kind === 'switch') conversation[visibility] = [];
+  if (!stateless && kind === 'repair') conversation[visibility] = conversation[visibility].slice();
   const history = stateless ? [] : conversation[visibility];
   const generation = conversation.generation;
 
   // user-turn baru masuk ke 'messages' tapi BELUM di-commit ke history agar kalau
   // semua model gagal, history nggak ketambahan user-turn yatim (bikin context rusak).
   const pendingUser = { role: 'user', content: cleanText(userMessage, 1800) };
-  const cues = adaptivePersona.classify(pendingUser.content, history);
+  const selected = selectHistory(history, pendingUser.content, visibility);
+  const cues = adaptivePersona.classify(pendingUser.content, selected);
   const fixedStyle = visibility === 'coach' || (context.kind === 'public' && (context.replyStyle ?? 'balanced') !== 'balanced');
   const style = turnStyle(pendingUser.content, context);
-  const reasoning = needsReasoning(pendingUser.content, style, cues, history);
+  const reasoning = needsReasoning(pendingUser.content, style, cues, selected);
   const savedStyle = visibility === 'private' && context.kind === 'home' && !stateless && context.preferences
     ? require('./smart-memory/preferences').guidance(context.preferences, cues) : '';
   const base = [buildSystemPrompt(context), adaptivePersona.buildGuidance(cues, { fixedStyle }), savedStyle,
-    answerGuidance(style, context.kind !== 'public')].filter(Boolean).join('\n');
+    followUpGuidance(pendingUser.content, selected), answerGuidance(style, context.kind !== 'public')].filter(Boolean).join('\n');
   // Coach mode adds its rules after the normal persona and safety rules. Its data card goes in as a user message right
   // before the question (never into history), so notes written by members carry no system authority.
   const system = typeof context?.system === 'string' && context.system ? `${base}\n\n${context.system}` : base;
   const data = typeof context?.data === 'string' && context.data ? [{ role: 'user', content: context.data }] : [];
   const messages = [{ role: 'system', content: system },
     ...(visibility === 'private' && context.memory?.recall ? require('./selective-memory').memoryMessages(context.memory.recall) : []),
-    ...selectHistory(history, pendingUser.content, visibility), ...data, pendingUser];
+    ...selected, ...data, pendingUser];
   // A guard (coach mode) rewrites a real model reply before it is stored or returned; fixed replies below skip it.
   const guard = typeof context?.guard === 'function' ? context.guard : reply => reply;
   const finish = reply => guard(adaptivePersona.polish(dropSorryOpener(reply), cues, context.language));
@@ -286,8 +301,11 @@ async function chat(userMessage, conversationKey, context = {}) {
   const maxTokens = Number.isInteger(context?.maxTokens) && context.maxTokens >= 200 && context.maxTokens <= 1500
     ? context.maxTokens : defaultTokens;
   const current = () => histories.get(historyKey) === conversation && conversation.generation === generation
+    && (stateless || conversation[visibility] === history)
     && Date.now() >= now && Date.now() - now < HISTORY_TTL_MS;
   const result = await chatRouter.complete({ messages, max_tokens: maxTokens, temperature }, { current, style, reasoning });
+  if (!stateless && conversation[visibility] !== history && histories.get(historyKey) === conversation
+      && conversation.generation === generation) return 'Aku lewati jawaban lama karena kamu sudah mengoreksi atau mengganti topik.';
   if (!current() || result.code === 'STALE') return 'Percakapan baru saja direset. Kirim pertanyaan lagi ya.';
   if (result.code === 'INCOMPLETE') return 'Jawabanku kepotong. Coba tanyakan satu bagian dulu ya.';
   if (result.code === 'REFUSED' || result.code === 'REJECTED') return 'Aku belum bisa bantu permintaan itu.';
@@ -492,6 +510,7 @@ module.exports = {
   buildSystemPrompt,
   personaForChannel,
   createConversationLease,
+  continuesChat,
   privatePreferenceHints,
   preferencesChanged,
   chat,

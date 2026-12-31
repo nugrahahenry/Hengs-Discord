@@ -11,9 +11,10 @@ const vc = { id: 'voice', type: 2, guildId: 'home', name: 'Hangout' };
 const msg = (room = channel) => ({ channel: room, channelId: room.id, guildId: 'home', guild: { id: 'home' } });
 
 // Exercise the real message listener with injected dependencies, never start a client.
-function listener() {
+function listener(deps = {}) {
   const source = fs.readFileSync(require.resolve('../src/index'), 'utf8');
   const start = source.indexOf('async function sharedReply(');
+  const router = source.indexOf('async function homeRoute(');
   const end = source.indexOf('\n});', start);
   assert.ok(start > 0 && end > start);
   let receive;
@@ -21,7 +22,8 @@ function listener() {
   const respondToVoice = createVoiceResponder(() => assert.fail('unexpected voice operation'), null, {
     home: 'home', complete: () => assert.fail('unexpected classifier'),
   });
-  vm.runInNewContext(source.slice(start, end + 4), {
+  vm.runInNewContext(source.slice(router, source.indexOf('\n}', router) + 2) + '\n' + source.slice(start, end + 4), {
+    ...deps,
     ...require('../src/chat-mode'), ...require('../src/prompt-assistant'), respondToVoice,
     client: { user: bot, on: (_, fn) => { receive = fn; } }, Events: { MessageCreate: 'message' },
     guildAccess: { classify: () => ({ kind: 'home' }) },
@@ -48,6 +50,31 @@ function listener() {
     return out;
   };
 }
+
+test('a confirmed shared chat follow-up skips only the feature classifier, never quota or moderation', async () => {
+  const events = [];
+  let available = true;
+  const send = listener({
+    HOME_CHAT_DAILY_LIMIT: 40,
+    scrimResults: { coach: () => false },
+    homeChatQuota: { allows: () => available, spend: () => events.push('quota') },
+    classifyIntent: () => { events.push('classify'); return { intent: 'help' }; },
+    agent: { buildConversationKey: () => 'key', continuesChat: (key, room, message) =>
+      key === 'key' && room === 'tanya' && message === 'maksud gw yang kedua',
+      chat: async () => { events.push('chat'); return 'revised'; } },
+    startTypingIndicator: async () => () => {},
+  });
+  const room = { id: 'tanya', name: 'tanya-hengs', type: 0 };
+  assert.equal((await send('maksud gw yang kedua', 'mention', room))[0].content, 'revised');
+  assert.deepEqual(events, ['quota', 'chat']);
+  await send('pertanyaan lain', 'mention', room);
+  await send('maksud gw yang kedua', 'mention', room, { attachments: { size: 1 } });
+  assert.deepEqual(events.slice(2), ['quota', 'classify', 'quota', 'classify']);
+  available = false;
+  assert.match((await send('maksud gw yang kedua', 'mention', room))[0].content, /habis/);
+  assert.deepEqual(await send('maksud gw yang kedua', 'mention', room, { blocked: true }), []);
+  assert.equal(events.length, 6);
+});
 
 test('message listener clarifies directed requests once, with and without reply notifications', async () => {
   const send = listener();

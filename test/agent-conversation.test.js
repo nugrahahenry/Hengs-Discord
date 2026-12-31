@@ -71,6 +71,51 @@ test('shared context follows the member and room, without resetting the member c
   assert.match(calls[3].messages[0].content, /tanpa slang/);
 });
 
+test('a follow-up stays with its room, topic and user and cannot become a feature classification', async () => {
+  const { agent, calls, tick } = fixture();
+  const a = { channelId: '1'.repeat(18), visibility: 'shared', kind: 'home' };
+  const b = { ...a, channelId: '2'.repeat(18) };
+  const other = agent.buildConversationKey(GUILD, '3'.repeat(18));
+  const follows = (key, ctx, text = 'eh bukan itu, yang kedua') => agent.continuesChat(key, ctx.channelId, text);
+  assert.equal(follows(KEY, a), false);
+  await agent.chat('susun tiga strategi buat tim Orbit', KEY, a);
+  tick();
+  assert.equal(follows(KEY, a), true);
+  assert.equal(follows(other, a), false);
+  assert.equal(follows(KEY, b), false);
+  assert.equal(follows(KEY, a, 'ganti topik dulu'), false);
+  assert.equal(follows(KEY, a, 'kirim meme ini'), false);
+  assert.equal(follows(KEY, a, 'yang kedua dong'), true);
+  await agent.chat('eh, maksud gw strategi yang kedua', KEY, a);
+  assert.match(calls.at(-1).messages[0].content, /Pertahankan topik/);
+  assert.doesNotMatch(calls.at(-1).messages[0].content, /Orbit|strategi yang kedua/);
+  tick();
+  await agent.chat('lebih singkat aja', KEY, a);
+  assert.match(turns(calls.at(-1)).join(' '), /Orbit.*strategi yang kedua.*lebih singkat/);
+  tick(6 * 3600_000);
+  assert.equal(follows(KEY, a), false);
+  await agent.chat('bukan itu', KEY, a);
+  assert.deepEqual([...turns(calls.at(-1))], ['bukan itu']);
+  assert.match(calls.at(-1).messages[0].content, /satu petunjuk/);
+  agent.clearHistory(KEY);
+  assert.equal(follows(KEY, a), false);
+});
+
+test('topic changes do not inherit prior style or reopen older shared or private material', async () => {
+  for (const visibility of ['private', 'shared']) {
+    const { agent, calls, tick } = fixture();
+    const ctx = { visibility, kind: 'home' };
+    await agent.chat('gw lagi sedih soal Orbit', KEY, ctx);
+    tick();
+    await agent.chat('ganti topik, jelasin gitar', KEY, ctx);
+    assert.deepEqual([...turns(calls.at(-1))], ['ganti topik, jelasin gitar']);
+    tick();
+    await agent.chat('maksud gw gitar klasik', KEY, ctx);
+    assert.doesNotMatch(JSON.stringify(calls.at(-1).messages), /Orbit|gw lagi sedih/);
+    assert.ok(turns(calls.at(-1)).includes('ganti topik, jelasin gitar'));
+  }
+});
+
 function turns(call) {
   return call.messages.filter(message => message.role !== 'system').map(message => message.content);
 }
@@ -147,6 +192,28 @@ test('private AI turns never reach shared chat for the same guild and user', asy
   value.tick();
   await value.agent.chat('DEFAULT_SHARED', KEY);
   assert.deepEqual(turns(value.calls[3]), ['SHARED_FIXTURE', 'Jawaban fixture', 'DEFAULT_SHARED']);
+});
+
+test('a delayed answer cannot overwrite a newer correction or revive a previous topic', async () => {
+  for (const update of ['eh, ralat hari Jumat', 'ganti topik ke gitar']) {
+    const r = fixture();
+    await r.agent.chat('latihan Orbit', KEY);
+    r.tick();
+    const pending = Promise.withResolvers();
+    r.respondWith(() => pending.promise);
+    const old = r.agent.chat('hari Kamis', KEY);
+    r.tick();
+    r.respondWith(async () => ({ choices: [{ finish_reason: 'stop', message: { content: 'Terkini' } }] }));
+    await r.agent.chat(update, KEY);
+    pending.resolve({ choices: [{ finish_reason: 'stop', message: { content: 'Terlambat' } }] });
+    assert.doesNotMatch(await old, /Terlambat/);
+    r.tick();
+    await r.agent.chat('terus gimana?', KEY);
+    const context = turns(r.calls.at(-1));
+    assert.ok(context.includes(update));
+    assert.equal(context.includes('latihan Orbit'), update.includes('ralat'));
+    assert.doesNotMatch(context.join(' '), /Kamis|Terlambat/);
+  }
 });
 
 test('reset clears both surfaces only for its caller and blocks an old in-flight reply', async () => {

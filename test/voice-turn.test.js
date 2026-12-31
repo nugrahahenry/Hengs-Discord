@@ -524,6 +524,19 @@ test('a failed acknowledgement or a late agreement after Stop cannot activate th
   assert.equal(r.conn.joinConfig.selfDeaf, true);
 });
 
+test('a spoken correction chain keeps its subject in three pairs without publishing a transcript', async () => {
+  const r = rig();
+  const lines = ['Susun latihan Orbit', 'ralat hari Rabu', 'maksudku hari Jumat', 'yang kedua aja', 'lebih singkat'];
+  r.providers.transcribe = async () => lines.shift();
+  await r.ready();
+  for (let index = 0; index < 5; index++) await r.click('talk');
+  const last = r.events.filter(e => e.q).at(-1);
+  assert.deepEqual(last.history.filter(m => m.role === 'user').map(m => m.content),
+    ['Susun latihan Orbit', 'maksudku hari Jumat', 'yang kedua aja']);
+  assert.doesNotMatch(JSON.stringify(r.panels), /Orbit|Rabu|Jumat/);
+  r.sessions.cancel();
+});
+
 test('only the requesting speaker is captured and follow-up context stays per speaker, never in controls', async () => {
   const r = rig();
   await r.ready();

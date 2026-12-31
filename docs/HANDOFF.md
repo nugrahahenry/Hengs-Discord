@@ -2,6 +2,13 @@
 
 Updated: 2027-01-01
 
+## Hengs Discord v1.126.0
+
+- `feat(chat): Hengs Discord v1.126.0 - keep multi-turn corrections on topic in chat and voice`.
+- Baseline ad93d13 on main. Discord only, no deploy, provider calls, slash sync or runtime changes.
+- Chat follow-ups retain the latest revision and subject within existing limits. A topic switch separates prior text and spoken turns. In shared bot-commands and VC chat, only matching live choices support numbered corrections. An explicit revision cannot approve a voice action.
+- Focused Node 22 checks passed 200/200. Full offline suite passed 1,453/1,453 with 17 new tests. An additional 960 synthetic cases verified pair order, boundaries and character budgets. Continue with a separately requested rollout and live chat or audio testing when ready.
+
 ## Hengs Discord v1.125.0
 
 - `feat(chat): Hengs Discord v1.125.0 - clarify unresolved requests before waving`.

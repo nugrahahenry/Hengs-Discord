@@ -91,6 +91,7 @@ async function execute(interaction, {
   newsService,
   communitySharing,
   voiceSessions,
+  voiceRequests,
   smartMemory,
   logger = console,
 }) {
@@ -180,6 +181,7 @@ async function execute(interaction, {
   if (subcommand === 'reset') {
     smartMemory?.cancel(interaction.guildId, interaction.user.id);
     voiceSessions?.reset(interaction.guildId, interaction.user.id);
+    voiceRequests?.reset(interaction.guildId, interaction.user.id);
     require('../ops/appreciation-pending').clear(interaction.guildId, interaction.user.id);
     newsService?.clear(interaction);
     communitySharing?.clear(interaction);

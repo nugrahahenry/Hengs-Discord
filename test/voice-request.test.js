@@ -183,6 +183,113 @@ test('only an exact reply can query or cancel a suggestion without clicking, nev
   assert.equal(r.inputs.length, 1);
 });
 
+test('revise a VC choice by reply or mention without approval, extra model calls or extending the first deadline', async () => {
+  const r = rig({ allowed: false });
+  await r.say(ambiguous);
+  const original = r.button(0);
+  const deadline = r.replies[0].content.match(/<t:\d+:R>/)[0];
+  r.advance(50000);
+  const revise = content => r.say('', { content, reference: { messageId: r.button().message.id, channelId: 'shared' },
+    mentions: { repliedUser: r.me } });
+  assert.equal(await revise('eh, yang kedua aja'), true);
+  assert.match(r.button().customId, /:join-talk$/);
+  await r.respond.button(original);
+  const old = r.button();
+  assert.equal(await r.say('bukan itu, maksud gw cuma temenin aja'), true);
+  assert.match(r.button().customId, /:join$/);
+  assert.ok(r.replies.at(-1).content.includes(deadline));
+  await r.respond.button(old);
+  assert.deepEqual([r.calls, r.inputs, r.spent], [[], [], []]);
+  await r.respond.button(r.button());
+  assert.deepEqual(r.calls, ['join']);
+});
+
+test('short ordinal variants refer to displayed VC options only, with no hidden or automatic selection', async () => {
+  for (const text of ['btw, yang kedua', 'yg ke-2 aja', 'nomor dua dong', 'eh maksud gw yg no. 2']) {
+    const r = rig({ allowed: false });
+    await r.say(ambiguous);
+    await r.say(text);
+    assert.equal(r.replies.length, 2, text);
+    assert.match(r.button().customId, /:join-talk$/);
+    assert.deepEqual([r.inputs, r.calls], [[], []]);
+  }
+  const one = rig({ complete: async () => '{"intent":"join"}' });
+  await one.say(ambiguous);
+  await one.say('nomor dua dong');
+  assert.deepEqual(one.replies.at(-1).components[0].components.map(b => b.label), ['Masuk VC', 'Masuk & ngobrol', 'Batal']);
+  assert.deepEqual(one.calls, []);
+});
+
+test('after a silent join the same-room speaker can correct the purpose without repeating VC', async () => {
+  const r = rig();
+  await r.say('join voice sini');
+  await r.respond(inVoice(r, 'bukan itu, maksud gw mau ngobrol', 'cached'), r.me.id);
+  assert.equal(r.replies.length, 2);
+  assert.match(r.button().customId, /:talk$/);
+  assert.deepEqual(r.calls, ['join']);
+  assert.deepEqual(r.inputs, []);
+  await r.respond.button(r.button(0, { channelId: 'room' }));
+  assert.deepEqual(r.calls, ['join', 'consent']);
+});
+
+test('a voice correction replaces a model suggestion locally and still needs consent', async () => {
+  const r = rig({ complete: async () => '{"intent":"join"}' });
+  await r.say(ambiguous);
+  assert.match(r.button().customId, /:join$/);
+  await r.say('eh maksud gue mau ngobrol dong');
+  assert.equal(r.inputs.length, 1);
+  assert.deepEqual(r.calls, []);
+  assert.match(r.button().customId, /:join-talk$/);
+  await r.respond.button(r.button());
+  assert.deepEqual(r.calls, ['join', 'consent']);
+});
+
+test('a correction cannot use another actor, channel, reference, expired choice or instructions in a quote', async () => {
+  for (const kind of ['author', 'guild', 'room', 'message', 'channel', 'timeout', 'quote', 'negated', 'story', 'unrelated']) {
+    const r = rig({ allowed: false });
+    await r.say(ambiguous);
+    const m = r.msg('yang kedua aja');
+    if (kind === 'author') m.author = { id: 'other' };
+    if (kind === 'guild') m.guildId = 'other';
+    if (kind === 'room') r.member.voice.channelId = 'elsewhere';
+    if (kind === 'message') m.reference = { channelId: m.channelId, messageId: 'unrelated' };
+    if (kind === 'channel') m.channel = { ...m.channel, id: m.channelId = 'other' };
+    if (kind === 'timeout') r.advance(91000);
+    if (kind === 'quote') m.content = '<@123> “yang kedua aja”';
+    if (kind === 'negated') m.content = '<@123> jangan pilih yang kedua';
+    if (kind === 'story') m.content = '<@123> dia bilang yang kedua';
+    if (kind === 'unrelated') m.content = '<@123> maksud gw tugas kedua';
+    assert.equal(await r.respond(m, r.me.id), false, kind);
+    assert.equal(r.replies.length, 1, kind);
+    assert.deepEqual([r.calls, r.inputs], [[], []]);
+  }
+});
+
+test('a topic change or a caller reset makes an old VC choice unusable, including during classification', async () => {
+  for (const kind of ['topic', 'reset', 'pending']) {
+    const r = rig();
+    await r.say(ambiguous);
+    const button = r.button();
+    if (kind === 'topic') await r.say('ganti topik, bahas gitar');
+    else if (kind === 'reset') r.respond.reset('home', 'a');
+    else {
+      r.respond.reset('elsewhere', 'a');
+      r.respond.reset('home', 'other');
+      assert.equal(r.edits.length, 0);
+      r.respond.reset('home', 'a');
+    }
+    await r.respond.button(button);
+    assert.deepEqual(r.calls, [], kind);
+  }
+  const gate = Promise.withResolvers();
+  const r = rig({ complete: () => gate.promise });
+  const work = r.say(ambiguous);
+  r.respond.reset('home', 'a');
+  gate.resolve('{"intent":"join"}');
+  await work;
+  assert.deepEqual(r.replies, []);
+});
+
 test('voice hints cannot turn quotes, negation, mixed subjects or missing addressing into controls', async () => {
   const r = rig();
   for (const text of ['jangan sini', 'dia bilang merapat yuk', 'contoh ngobrol', 'gw mau ngobrol besok', 'sini kirim file', 'ayo ngobrol https://example.org', 'baca kode ini dong', '“sini dong”',

@@ -2,7 +2,15 @@
 Setelah `/voice join`, balas pesan Hengs dengan `gw mau ngobrol, coba stop mute` atau jalankan `/voice ngobrol handsfree:true`. Untuk langsung meminta keduanya, tulis `@Hengs Bot sini join vc buat ngobrol`. Buka chat VC dan baca cakupannya. Semua orang perlu menekan **Setuju Hands-Free** sebelum mikrofon dan pendengaran Hengs aktif. Setiap orang bisa menekan **Stop**. Jika ada yang masuk, keluar atau pindah, mulai lagi dengan persetujuan baru.
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.125.0** · Hengs menanyakan bagian yang belum jelas dan bisa menjelaskan kenapa mic masih mati di chat VC.
+**Hengs Discord v1.126.0** · Koreksi beruntun mengikuti topik sebelumnya di chat AI dan sesi suara. Pilihan VC bisa direvisi sebelum konfirmasi.
+
+### Koreksi tanpa mengulang topik
+
+Di `tanya-hengs`, mention atau balas Hengs dalam channel yang sama. Untuk pertanyaan privat, lanjutkan lewat `/hengs ask`. Misalnya, minta tiga opsi latihan untuk Jumat, lalu bilang "eh, maksud gue Sabtu", "yang kedua aja", dan "lebih singkat". Hengs memprioritaskan permintaan awal dan perubahan terbaru selama masih ada di riwayat. Kalau acuannya kurang jelas, Hengs diarahkan untuk menanyakan detail yang kurang. Hasil akhirnya tetap bergantung pada model.
+
+Awali dengan "ganti topik" untuk memisahkan obrolan baru. Riwayat privat, chat per channel, coach dan suara tiap peserta tetap terpisah. Sesi suara mempertahankan maksimal tiga pasang tanya jawab per pembicara. `/hengs reset` menghapus konteks percakapanmu dan membatalkan pilihan VC yang masih terbuka.
+
+Kalau Hengs menawarkan dua pilihan VC, balas "eh, yang kedua aja" untuk memperjelas maksudmu. Hengs mengganti tombol lama dan tetap menunggu klikmu dalam batas 90 detik sejak tawaran pertama. Semua peserta perlu menyetujui sesi sebelum Hengs mendengar suara.
 
 ### Panggil Hengs ke VC
 

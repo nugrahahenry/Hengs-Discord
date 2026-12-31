@@ -5,6 +5,14 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.126.0] - 2027-01-01
+
+### Hengs Discord v1.126.0
+
+- Recognize follow-ups in Indonesian, preserve the original request and latest correction under the existing budgets, and cut history at explicit topic changes. Late completions cannot overwrite a correction or reopen a prior topic.
+- Keep established home chat follow-ups out of the standalone feature classifier after quota and explicit routing checks. Spoken corrections stay within one consenting speaker's three conversation pairs.
+- Revise pending VC suggestions locally. Preserve the original deadline and require a fresh button click. A reset or topic change invalidates older choices. No new provider, persistent state or command registration.
+
 ## [1.125.0] - 2027-01-01
 
 ### Hengs Discord v1.125.0

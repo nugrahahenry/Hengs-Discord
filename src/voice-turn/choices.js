@@ -7,6 +7,7 @@ const { statKind } = require('../utils/server-stats');
 const { doorType } = require('../voice-rooms/rules');
 const { occupants } = require('./roster');
 const { hasVoiceDestination } = require('./request');
+const { turnKind, referenceText } = require('../conversation-context');
 
 const PREFIX = 'hengs-vc-choice:';
 const TTL = 90_000;
@@ -24,6 +25,7 @@ const system = 'Klasifikasi maksud permintaan suara Discord berbahasa Indonesia.
 
 function eligibleText(text, together) {
   if (!text || text.length > 180 || /[^a-z ,.!?-]/.test(text) || /[a-z](?:[.-][a-z]){1,}/.test(text)) return false;
+  if (['repair', 'switch'].includes(turnKind(text))) return false;
   const plain = text.replace(/\?+$/, '');
   // A report of the speaker's own movement is not a request to the bot.
   if (/\b(?:aku|saya|gw|gue|gua|kita|kami)\s+(?:(?:udah|sudah|baru|lagi|mau|pengen|ingin|akan|tadi)\s+)*(?:join|masuk|keluar|pamit|cabut|leave|disconnect|gabung)\b/.test(plain)) return false;
@@ -41,6 +43,23 @@ function samePlace(guild, member, roomId, botRoom) {
   const { humans, bots } = occupants(guild, room);
   return humans?.has(member.id) && (!botRoom || bots.has(me.id)) &&
     [member, me].every(m => room.permissionsFor(m)?.has([P.ViewChannel, P.Connect]));
+}
+
+// Only suggest a button. Ordinals refer to the choices actually shown, never
+// to an invisible action, another user's list, or the cancel button.
+function revisedOption(text, entry) {
+  if (!['repair', 'follow'].includes(turnKind(text)) || !/^[a-z0-9 ,.!?-]+$/.test(text)) return null;
+  const plain = referenceText(text).replace(/[,.!?]+/g, ' ').replace(/\s+/g, ' ').trim()
+    .replace(/^(?:(?:eh|nah|oke|btw|ralat|koreksi|bukan itu|maksud(?:ku|nya| (?:gw|gue|gua|aku|saya))) ){1,4}/, '')
+    .replace(/(?: (?:aja|dong|deh|ya|dulu)){1,3}$/, '');
+  if (/^yang (?:pertama|ke[ -]?1)$/.test(plain)) return entry.options[0];
+  if (/^yang (?:kedua|ke[ -]?2)$/.test(plain)) return entry.options[1] || 'unsure';
+  if (/^(?:bukan itu|bukan yang itu|ga gitu|yang satunya|yang lain)$/.test(plain)) return 'unsure';
+  const goal = plain.replace(/^(?:(?:gw|gue|aku|lu|kamu|mau|maunya|pengen|cuma|sekadar|sekalian|sambil|yang) ){1,5}/, '');
+  if (/^(?:ngobrol|bicara|ngomong|unmute|buka mic|masuk (?:dan |sambil )?ngobrol)$/.test(goal)) return entry.botRoom ? 'talk' : 'join-talk';
+  if (/^(?:masuk|join|temenin|nemenin|temani|diem|diam)(?: vc)?$/.test(goal) && !entry.botRoom) return 'join';
+  if (/^(?:keluar|cabut|leave)(?: vc)?$/.test(goal) && entry.botRoom) return 'leave';
+  return null;
 }
 
 function createChoices({ home, complete, quota, now = Date.now }, execute) {
@@ -63,13 +82,23 @@ function createChoices({ home, complete, quota, now = Date.now }, execute) {
       member?.id === entry.actor && samePlace(guild, member, entry.room, entry.botRoom);
   }
 
-  // A short reply is never approval. Only the requester replying directly to
-  // their still-valid panel can get a reminder or dismiss it by text.
+  // An addressed correction may refer to the actor's one live proposal.
+  // A reply pointing elsewhere must never silently bind to this one.
   function followUp(msg, text) {
     const entry = pending.get(msg.author?.id);
-    if (!entry?.panel?.id || entry.claimed || msg.guildId !== home || msg.channelId !== entry.channel
-        || msg.reference?.channelId !== entry.channel || msg.reference.messageId !== entry.panel.id
-        || !current(entry, msg.guild, msg.member)) return null;
+    // A silent join has no pending panel. The current shared VC is enough
+    // context to offer a conversation, never to infer consent or departure.
+    if (!entry && msg.channel.type === ChannelType.GuildVoice && msg.member.voice?.channelId === msg.channelId &&
+        msg.guild.members?.me?.voice?.channelId === msg.channelId &&
+        revisedOption(text, { botRoom: msg.channelId, options: [] }) === 'talk') return { cue: 'invite' };
+    if (!entry || msg.guildId !== home || msg.channelId !== entry.channel) return null;
+    if (turnKind(text) === 'switch') return { reset: true };
+    if (!entry.panel?.id || entry.claimed || !current(entry, msg.guild, msg.member)) return null;
+    const exact = msg.reference?.channelId === entry.channel && msg.reference.messageId === entry.panel.id;
+    if (!exact && (msg.reference || msg.mentions?.repliedUser)) return null;
+    const hint = revisedOption(text, entry);
+    if (hint) return { revision: { hint, until: entry.until } };
+    if (!exact) return null;
     if (/^(?:batal(?:in)?|cancel|(?:ga|gak|nggak|tidak) ?jadi)(?: deh)?[!.]*$/.test(text)) {
       return { reply: 'Oke, pilihannya aku tutup.' };
     }
@@ -79,17 +108,20 @@ function createChoices({ home, complete, quota, now = Date.now }, execute) {
     return null;
   }
 
-  async function offer(msg, text, explanation) {
+  async function offer(msg, text, explanation, revision) {
     const actor = msg.author?.id, member = msg.member, guild = msg.guild;
     const room = member?.voice?.channelId, botRoom = guild?.members?.me?.voice?.channelId ?? null;
     if (!home || !actor || !msg.id || !msg.channelId || !member || actor !== member.id || guild?.id !== home ||
         msg.guildId !== home || !samePlace(guild, member, room, botRoom)) return false;
     if (pending.size >= 128) return false;
-    const entry = { actor, room, botRoom, channel: msg.channelId, until: now() + TTL, nonce: randomBytes(12).toString('hex') };
+    const start = now();
+    const until = revision?.until ?? start + TTL;
+    if (until <= start || until - start > TTL) return false;
+    const entry = { actor, room, botRoom, channel: msg.channelId, until, nonce: randomBytes(12).toString('hex') };
     pending.set(actor, entry);
-    entry.timer = setTimeout(() => expire(entry), TTL);
+    entry.timer = setTimeout(() => expire(entry), until - start);
     entry.timer.unref();
-    let hint = 'unsure';
+    let hint = revision?.hint || 'unsure';
     if (text && complete && quota?.allows(actor) && inflight < 2) {
       inflight++;
       quota.spend(actor);

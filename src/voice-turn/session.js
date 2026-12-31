@@ -10,6 +10,7 @@ const media = require('./media');
 const { watchStarts } = require('./hands-free');
 const { occupants } = require('./roster');
 const { createConversation } = require('./conversation');
+const { voiceHistory } = require('../conversation-context');
 const { watchSpeaker } = require('./stream');
 
 const PREFIX = 'hengs-talk:';
@@ -335,7 +336,7 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
       check();
       await io.playStream(voice, s.connection, body, signal, check, control);
       check();
-      s.history.set(id, [...history, { role: 'user', content: decision.historyText }, { role: 'assistant', content: answer.text }].slice(-6));
+      s.history.set(id, voiceHistory(history, decision.historyText, answer.text));
       s.status = 'ready';
     } catch {
       if (!s.closed && interrupted) s.status = 'interrupted';

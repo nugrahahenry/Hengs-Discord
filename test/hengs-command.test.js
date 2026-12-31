@@ -428,6 +428,14 @@ test('/hengs ask releases admission and hides provider failures', async () => {
   assert.deepEqual(deps.calls.at(-1), { log: '[public-ai] PUBLIC_AI_FAILED' });
 });
 
+test('/hengs reset also cancels only the caller voice suggestion', async () => {
+  const deps = dependencies('home');
+  const cleared = [];
+  deps.voiceRequests = { reset: (...args) => cleared.push(args) };
+  await hengs.execute(interaction({ subcommand: 'reset' }), deps);
+  assert.deepEqual(cleared, [[GUILD, USER]]);
+});
+
 test('/hengs reset clears only the caller conversation key', async () => {
   const deps = dependencies('public');
   const value = interaction({ subcommand: 'reset' });

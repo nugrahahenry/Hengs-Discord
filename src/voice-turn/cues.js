@@ -2,7 +2,7 @@
 
 const { classify, cueText } = require('../adaptive-persona');
 
-const NEW_TOPIC = /^(?:oke[ ,]+|eh[ ,]+)?(?:btw|ganti topik|ngomong[- ]ngomong|topik (?:lain|baru)|bahas yang lain)\b/;
+const { turnKind } = require('../conversation-context');
 const FOLLOW_UP = /^(?:(?:nah|oke|iya|ya|wkwk\w*|haha\w*)[ ,]+)*(?:terus|trus|lalu|lanjut|yang tadi|contohnya|contoh lain|habis itu|kenapa begitu|gimana lagi|jadi gimana|jelasin lagi|lebih (?:detail|rinci)|minta saran|kasih saran|menurut (?:lu|lo|kamu) gimana)\b/;
 const GAME = /\b(?:mabar|ranked?|push rank|scrim|jungler|jungling|roam|ganking|draft pick|team fight|war|lord|turtle)\b/;
 const STUDY = /\b(?:kuliah|tugas|belajar|ujian|skripsi|presentasi|diskusi|jelaskan|jelasin|rumus|ajarin|ajari|latihan soal|materi|contoh soal|gimana cara kerja|apa bedanya)\b/;
@@ -18,7 +18,7 @@ const END_HINT = /\b(?:(?:tanpa|jangan|(?:ga|gak|nggak|enggak|tidak) (?:usah|per
 const NO_ADVICE = /\b(?:tanpa|jangan|(?:ga|gak|nggak|enggak|tidak) (?:usah|perlu)) (?:kasih |beri )?(?:solusi|saran|nasihat)\b/;
 
 function startsTopic(text) {
-  return NEW_TOPIC.test(cueText(text));
+  return turnKind(text) === 'switch';
 }
 
 // Keep voice-specific Indonesian ASR variants out of the text chat classifier.
@@ -33,7 +33,7 @@ function readTurn(text) {
   // A request to discuss a decision seriously is different from being in distress.
   const distressed = cues.tone === 'serious' && classify(text.replace(/\bserius\b/g, '')).tone === 'serious';
   if (distressed) cues.tone = 'serious';
-  else if (CORRECTION.test(text)) cues.tone = 'repair';
+  else if (CORRECTION.test(text) || turnKind(text) === 'repair') cues.tone = 'repair';
   else if (noAdvice || SUPPORT.test(text) || cues.tone === 'listen') cues.tone = 'listen';
   else if (noJokes) cues.tone = 'serious';
   else if (discussion) cues.tone = 'discussion';

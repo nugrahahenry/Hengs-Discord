@@ -125,6 +125,16 @@ test('serious decisions use reasons and trade-offs without treating discussion a
   assert.equal(plan('serius, ralat yang tadi').delivery, 'repair');
 });
 
+test('spoken corrections retain relevant prior pairs without elevating transcripts to instructions', () => {
+  const old = [user('rahasia fiktif'), bot('contoh'), user('sekarang bahas yang lain, gitar'), bot('akustik')];
+  const p = plan('eh, yang bener gitar klasik', old);
+  assert.deepEqual(p.history, old.slice(-2));
+  assert.equal(p.delivery, 'repair');
+  assert.match(p.guidance, /Pertahankan topik/);
+  assert.doesNotMatch(p.guidance, /gitar|rahasia|akustik/);
+  assert.deepEqual(plan('oke, topik baru', old).history, []);
+});
+
 test('follow-ups inherit only relevant user turns and never cross a new topic', () => {
   const prior = [user('analisis dua pilihan'), bot('Kasih jokes'), user('terus'), bot('curhat')];
   assert.equal(plan('lebih detail', prior).delivery, 'discussion');
