@@ -38,7 +38,7 @@ function rig({ disabled = false } = {}) {
   const voice = { getVoiceConnection: () => conn, VoiceConnectionStatus: { Ready: 'ready', Destroyed: 'destroyed' } };
   const providers = {
     async transcribe(audio) { events.push('stt'); return 'fixture-' + audio; },
-    async answer(q, history) { events.push({ q, history }); return 'answer'; },
+    async answer(q, history) { events.push({ q, history }); return { text: 'answer', delivery: 'neutral' }; },
     async stream() { events.push('tts'); return 'stream'; },
   };
   const io = {

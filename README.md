@@ -2,7 +2,7 @@
 
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.113.0** · Hengs memilih model sesuai pertanyaan di chat dan VC. Mode suara tetap mati secara default.
+**Hengs Discord v1.114.0** · Puck Flash menyesuaikan gaya bicara tiap peserta. Chat dan VC memilih model sesuai pertanyaan. Mode suara tetap mati secara default.
 
 ### Ngobrol di VC
 
@@ -11,7 +11,9 @@
 3. Tekan **Bicara**, tunggu tanda 🎙 lalu tanyakan satu hal. Hingga 10 detik suara penekan tombol dikirim ke Groq untuk transkripsi dan jawaban. Jeda satu detik mengakhiri pengambilan. Gemini menerima teks jawaban untuk disuarakan ke seluruh VC. Jangan sebut data pribadi. Kebijakan penyedia berlaku untuk data yang sudah dikirim.
 4. Puck mulai bicara setelah enam paket awal siap. Setiap orang punya konteks sendiri sampai tiga pasang tanya jawab di RAM, terpisah dari riwayat chat. Tidak ada rekaman di disk atau transkrip di panel. **Stop**, `/hengs reset` oleh peserta, perubahan peserta, putus koneksi, enam giliran atau lima menit mengakhiri sesi. `/voice leave` mengeluarkan Hengs.
 
-Jawaban mengalir dari Gemini Flash TTS melalui FFmpeg. Saat sesi berhenti, Hengs membuang sisa audio. Kalimat yang sudah terdengar tidak bisa ditarik. Jika koneksi putus di tengah, Hengs tidak mengulangi permintaan dan tidak menambahkan jawaban terputus ke riwayat.
+Puck menyesuaikan tempo dan pilihan kata untuk tiap pembicara. Coba “gimana cara menang waktu mabar”, “maksud gue pas draft pick” lalu “ganti topik, jelasin rumus luas lingkaran”. Koreksi mempertahankan topik. Pergantian topik yang jelas di awal ucapan memisahkan riwayat yang dipakai untuk menjawab. Saat curhat, Hengs diarahkan untuk mendengarkan dulu. Pilihan gaya mengikuti petunjuk bahasa dari transkrip dan bisa keliru.
+
+Gemini menerima teks jawaban beserta arahan nada dari daftar tetap. Jawaban mengalir dari Gemini Flash TTS melalui FFmpeg. Saat sesi berhenti, Hengs membuang sisa audio. Kalimat yang sudah terdengar tidak bisa ditarik. Jika koneksi putus di tengah, Hengs tidak mengulangi permintaan dan tidak menambahkan jawaban terputus ke riwayat.
 
 Untuk operator, aktifkan hanya setelah memeriksa izin View Channel, Connect, Speak dan Send Messages, akses chat VC peserta, Discord Voice, FFmpeg dengan libopus, biaya dan kebijakan penyedia. Konfigurasi perlu `HENGS_VOICE_TURNS=1` dan `HENGS_VOICE_STT_MODEL` yang mendukung audio Ogg Opus melalui klien Groq yang sudah dikonfigurasi. Jawaban suara memakai Groq dan model TTS utama Gemini milik fitur caster. Tidak ada pengalihan transkrip ke OpenRouter. Perubahan slash command perlu sinkronisasi terpisah. Maksimal lima pembukaan per orang dan 12 upaya suara per server per hari WIB, ikut memakai kuota chat pemanggil. Batas lokal di RAM kembali kosong saat restart. Periksa juga batas biaya di penyedia.
 

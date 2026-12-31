@@ -5,6 +5,7 @@ const { audioChunks, withOpus } = require('../src/voice-turn/stream');
 const { Readable } = require('node:stream');
 const { createAudioResource, StreamType } = require('@discordjs/voice');
 const { createVoiceProviders } = require('../src/voice-turn/providers');
+const { speechStyle } = require('../src/voice-turn/persona');
 const { TTS_MODELS } = require('../src/caster/personas');
 const { TTS_URL } = require('../src/caster/service');
 const { encodeReply, packOpus } = require('../src/voice-turn/media');
@@ -61,14 +62,14 @@ async function benchmark({ env, groq, model, mode, stt = 'turbo', questionWav, r
     if (!metrics.exact) return metrics;
     const beforeLLM = performance.now();
     // Hold the prompt fixed across variants after checking the normalized transcript.
-    const answer = await providers.answer(QUESTION, [], signal);
+    const { text: answer, delivery } = await providers.answer(QUESTION, [], signal);
     metrics.llmMs = elapsed(beforeLLM);
     metrics.correct = /\b28\b|dua puluh delapan/i.test(answer);
     if (!metrics.correct) return metrics;
     const beforeTTS = performance.now();
     const firstFrame = () => { metrics.playableMs ??= elapsed(start); };
     if (mode === 'wav') {
-      const wav = await providers.speak(answer, signal);
+      const wav = await providers.speak(answer, signal, delivery);
       metrics.firstAudioMs = elapsed(beforeTTS);
       const ogg = await encodeReply(wav, signal);
       metrics.frames = await packets(Readable.from([ogg]), firstFrame);
@@ -79,7 +80,7 @@ async function benchmark({ env, groq, model, mode, stt = 'turbo', questionWav, r
         body: JSON.stringify({
           model: TTS_MODELS[mode === 'lite' ? 1 : 0], stream: true, store: false,
           input: [{ type: 'user_input', content: [{ type: 'text', text: answer,
-            annotations: [{ type: 'speech_metadata', style: 'Bahasa Indonesia yang hangat, santai dan jelas.' }] }] }],
+            annotations: [{ type: 'speech_metadata', style: speechStyle(delivery) }] }] }],
           response_format: { type: 'audio', mime_type: 'audio/l16' },
           generation_config: { speech_config: [{ voice: 'Puck' }] },
         }),

@@ -29,6 +29,7 @@ function needsReasoning(text, style, cues, history = []) {
 }
 
 const DIRECTIONS = {
+  voice: 'Jawab lisan dalam satu atau dua kalimat, maksimal 240 karakter. Tanpa format chat, emoji, arahan panggung atau baris baru.',
   brief: 'Jawab dalam satu sampai tiga kalimat. Pertahankan batasan penting.',
   analysis: 'Pisahkan fakta dari asumsi. Gunakan kriteria yang sama untuk tiap pilihan. Cek perhitungan dan beri contoh konkret bila membantu.',
   chat: 'Beri jawaban langsung yang bisa dipakai. Ikuti koreksi terbaru walau membatalkan jawabanmu sebelumnya.',
@@ -38,7 +39,7 @@ const DIRECTIONS = {
 function answerGuidance(style, home) {
   return [
     DIRECTIONS[style],
-    'Batasi jawaban sampai 1800 karakter. Jangan tampilkan proses berpikir internal.',
+    style === 'voice' ? 'Jangan bacakan proses berpikir internal.' : 'Batasi jawaban sampai 1800 karakter. Jangan tampilkan proses berpikir internal.',
     'Tidak ada akses web atau status live pada giliran ini. Untuk data yang mudah berubah, jelaskan apa yang perlu dicek. Jangan mengarang sumber, versi, harga, atau perintah Discord.',
     home ? 'Di server utama, pengajuan achievement dimulai dengan mention Hengs di bot-commands lalu isi formulir. Owner yang meninjau. /voice join menemani dalam keadaan diam. Jika fitur suara diaktifkan, /voice ngobrol perlu persetujuan semua peserta dan tombol Bicara per giliran. /voice leave untuk keluar. /hengs ask untuk bertanya privat.' : '',
   ].filter(Boolean).join('\n');

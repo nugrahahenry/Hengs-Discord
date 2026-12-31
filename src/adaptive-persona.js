@@ -79,4 +79,4 @@ function polish(reply, state, language = 'id') {
   return rest.replace(/^[a-z](?=[a-z])/, c => c.toUpperCase());
 }
 
-module.exports = { classify, buildGuidance, polish };
+module.exports = { classify, buildGuidance, polish, cueText };

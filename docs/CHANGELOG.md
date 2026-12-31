@@ -5,6 +5,13 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.114.0] - 2026-12-31
+
+### Hengs Discord v1.114.0
+
+- Sesuaikan respons lisan dan tempo Puck dengan konteks pembicara. Utamakan koreksi dan percakapan sensitif. Pisahkan topik baru yang ditandai secara eksplisit.
+- Bersihkan penekanan teks dan emoji, perluas singkatan, tolak arahan panggung dan periksa ulang panjang jawaban. Gunakan hanya arahan nada yang disiapkan di kode. Tidak ada profil suara tersimpan atau permintaan model tambahan.
+
 ## [1.113.0] - 2026-12-31
 
 ### Hengs Discord v1.113.0

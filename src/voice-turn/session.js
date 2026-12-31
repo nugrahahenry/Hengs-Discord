@@ -57,7 +57,7 @@ function render(session) {
     content: [
       '**Ngobrol dengan Hengs** · ' + session.consent.size + '/' + session.ids.size + ' setuju · '
         + (session.active ? 'berakhir' : 'batas persetujuan') + ' <t:' + Math.floor(session.until / 1000) + ':R>',
-      'Maksimal 5 menit, 6 giliran. Tombol Bicara mengirim maksimal 10 detik suaramu ke Groq untuk transkripsi dan jawaban. Gemini menerima teks jawaban untuk dibacakan ke seluruh VC.',
+      'Maksimal 5 menit, 6 giliran. Tombol Bicara mengirim maksimal 10 detik suaramu ke Groq untuk transkripsi dan jawaban. Gemini menerima teks jawaban dan arahan nada untuk dibacakan ke seluruh VC.',
       'Data yang sudah dikirim mengikuti kebijakan penyedia dan tidak bisa ditarik lewat Stop.',
       'Konteks sementara terpisah per pembicara. Jangan sebut informasi pribadi. Siapa pun di sesi boleh menghentikannya.',
       STATUS[session.status],
@@ -187,7 +187,7 @@ function createVoiceSessions({ home, voice, providers, chatQuota, now = Date.now
       check();
       await io.playStream(voice, s.connection, body, signal, check);
       check();
-      s.history.set(id, [...history, { role: 'user', content: question }, { role: 'assistant', content: answer }].slice(-6));
+      s.history.set(id, [...history, { role: 'user', content: question }, { role: 'assistant', content: answer.text }].slice(-6));
       s.status = 'ready';
     } catch {
       if (!s.closed) { s.status = 'failed'; logger('TURN_FAILED'); }

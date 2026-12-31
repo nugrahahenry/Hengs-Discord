@@ -2,6 +2,21 @@
 
 Updated: 2026-12-31
 
+## Hengs Discord v1.114.0
+
+- `feat(voice): Hengs Discord v1.114.0 - adapt spoken replies to each participant`.
+- Local main only. Henry handles the push. Previous checkpoints are 71b987a for streaming and
+  600195e for chat and VC routing. No activation, live provider request, deployment or slash sync.
+- Voice plan uses one speaker's recent turns and local tone hints. An explicit topic change at
+  the start cuts prior context. Spoken results bind final text to a reviewed delivery key.
+  Only final text enters the history after playback succeeds. The lab shares the same styles.
+- Node 22 offline regression passed 1339/1339. The local Discord player with real FFmpeg
+  started before the synthetic response ended. Stop and incomplete output cancelled playback
+  and released the subscription. No member audio, live timing or naturalness rating.
+- Next, compare Indonesian delivery and time to first audible speech with consenting
+  participants after a separate activation decision. Recheck operator pins, provider terms,
+  limits and FFmpeg. No new provider was promoted.
+
 ## Hengs Discord v1.113.0
 
 - `feat(assistant): Hengs Discord v1.113.0 - route routine and analytical turns across reviewed models`.

@@ -128,9 +128,9 @@ test('live speech is Puck Flash PCM with storage disabled and no retry to WAV on
     return new Response('wrong content');
   } });
   const signal = new AbortController().signal;
-  assert.ok(await p.stream('Satu jawaban', signal));
-  await assert.rejects(p.stream('Coba lagi', signal), /VOICE_PROVIDER/);
-  await assert.rejects(p.stream('Stop', AbortSignal.abort()));
+  assert.ok(await p.stream({ text: 'Satu jawaban', delivery: 'calm' }, signal));
+  await assert.rejects(p.stream({ text: 'Coba lagi' }, signal), /VOICE_PROVIDER/);
+  await assert.rejects(p.stream({ text: 'Stop' }, AbortSignal.abort()));
   assert.equal(count, 2);
 });
 
@@ -140,7 +140,7 @@ test('only voice context goes to Groq and only the final answer goes to speech s
   const signal = new AbortController().signal;
   const text = await transcribe(Buffer.from('audio'), signal);
   const response = await answer(text, [{ role: 'user', content: 'context' }], signal);
-  assert.ok(Buffer.isBuffer(await speak(response, signal)));
+  assert.ok(Buffer.isBuffer(await speak(response.text, signal, response.delivery)));
   const [stt, llm, tts] = fixture.calls;
   assert.equal(stt[0].model, 'audited-model');
   assert.equal(stt[0].file.name, 'turn.ogg');
@@ -151,6 +151,44 @@ test('only voice context goes to Groq and only the final answer goes to speech s
   assert.match(tts[1].body, /reply only/);
   assert.doesNotMatch(tts[1].body, /input only|context|audited-model/);
   assert.equal(tts[1].redirect, 'error');
+});
+
+test('one spoken reply binds the correct speaker style without sending their question or old history to TTS', async () => {
+  const fixture = fake();
+  const bodies = [];
+  const p = createVoiceProviders({ ...fixture, request: async (_, options) => {
+    bodies.push(JSON.parse(options.body));
+    return new Response('', { headers: { 'content-type': 'text/event-stream' } });
+  } });
+  const signal = new AbortController().signal;
+  const first = await p.answer('terus gimana PRIVATE_A', [{ role: 'user', content: 'aku panik PRIVATE_PREV' }], signal);
+  const second = await p.answer('btw mabar PRIVATE_B', [{ role: 'user', content: 'aku takut OLD' }], signal);
+  assert.deepEqual(first, { text: 'reply only', delivery: 'calm' });
+  assert.equal(second.delivery, 'game');
+  assert.deepEqual(fixture.calls.map(call => call[0].model), ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b']);
+  const prompt = fixture.calls[0][0].messages[0].content;
+  assert.match(prompt, /240 karakter/);
+  assert.doesNotMatch(prompt, /1800|PRIVATE/);
+  assert.doesNotMatch(JSON.stringify(fixture.calls[1][0]), /OLD|PRIVATE_A/);
+  await p.stream(second, signal);
+  await p.stream(first, signal);
+  await assert.rejects(p.stream({ ...first, delivery: 'PRIVATE_STYLE' }, signal));
+  assert.equal(bodies.length, 2);
+  const styles = bodies.map(b => b.input[0].content[0].annotations[0].style);
+  assert.match(styles[0], /rekan setim/);
+  assert.match(styles[1], /tenang/);
+  assert.doesNotMatch(JSON.stringify(bodies), /PRIVATE|OLD/);
+});
+
+test('a formatted secret, stage direction or expansion over the speech limit never reaches TTS', async () => {
+  const fixture = fake();
+  const p = createVoiceProviders(fixture);
+  const signal = new AbortController().signal;
+  for (const content of ['**OTP**', 'to🎉ken https://example.org', '[teriak] ayo', 'yg '.repeat(65), '🎉']) {
+    fixture.groq.chat.completions.create = async () => ({ choices: [{ finish_reason: 'stop', message: { content } }] });
+    await assert.rejects(p.answer('fixture', [], signal));
+  }
+  assert.equal(fixture.calls.length, 0);
 });
 
 test('reject personal data, generated markup, truncation and cancelled calls before the next provider', async () => {
