@@ -5,6 +5,13 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.113.0] - 2026-12-31
+
+### Hengs Discord v1.113.0
+
+- Obrolan ringan mengutamakan Qwen 3.8 27B. Analisis, topik sensitif dan coaching memakai GPT-OSS 120B. Permintaan jawaban singkat tetap bisa memakai penalaran.
+- Pertahankan pilihan operator. Batasi cadangan teks OpenRouter ke dua model gratis dengan plafon harga nol. Coba satu model Groq per giliran suara dan hentikan permintaan saat izin dicabut.
+
 ## [1.112.0] - 2026-12-31
 
 ### Hengs Discord v1.112.0

@@ -2,6 +2,17 @@
 
 Updated: 2026-12-31
 
+## Hengs Discord v1.113.0
+
+- `feat(assistant): Hengs Discord v1.113.0 - route routine and analytical turns across reviewed models`.
+- Local only. No remote push, provider traffic or deployment. Voice streaming is in 71b987a.
+- Smart routing is deterministic and respects operator pins. Use only the existing isolated
+  context. One Groq call per voice reply, never send a transcript to OpenRouter. Text gets
+  up to three attempts. Only reviewed free OpenRouter routes with zero price ceilings.
+- 74 focused checks passed for model selection, cooldown, cancellation, context, media,
+  evaluation and release. Candidate providers still require separate review before use.
+- Next checkpoint adapts speech and phrasing per speaker without extra model calls.
+
 ## Hengs Discord v1.112.0
 
 - `feat(voice): Hengs Discord v1.112.0 - stream Puck Flash with revocable playback`.

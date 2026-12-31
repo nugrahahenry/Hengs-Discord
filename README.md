@@ -2,7 +2,7 @@
 
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.112.0** · Puck Flash menjawab secara streaming setelah semua peserta setuju. Mode suara tetap mati secara default.
+**Hengs Discord v1.113.0** · Hengs memilih model sesuai pertanyaan di chat dan VC. Mode suara tetap mati secara default.
 
 ### Ngobrol di VC
 
@@ -27,7 +27,11 @@ Get-Content -Raw .\catalog.json | node scripts/chat-review.js --stdin groq
 
 Groq menggunakan kredensial dari lingkungan proses. Pemeriksaan OpenRouter hanya membaca katalog publik dan menampilkan ID berakhiran `:free`. Gunakan JSON berisi `data` berupa array objek `id` untuk pemeriksaan lokal. Kode keluar 2 berarti ada model yang tidak terlihat dalam katalog, 1 berarti pengecekan gagal. Posisi model di `missingSlots` mulai dari 1. Urutan kandidat mengutamakan tanggal pembuatan jika tersedia. `reviewOnly` bisa memuat model selain chat. Tetap periksa jenis model, harga, retensi, latensi dan kualitas bahasa Indonesia secara manual. Label atau tanggal tidak membuktikan harga dan kualitas.
 
-Bandingkan model aktif dan kandidat dengan kasus yang sama. Tolak bila mengarang aksi, membocorkan data, salah mengikuti koreksi atau gagal memenuhi batas biaya. Hanya sesudah persetujuan operator, tetapkan `GROQ_CHAT_MODEL` khusus chat teks. Jika kosong, `GROQ_MODEL` atau model bawaan tetap dipakai. Cadangan OpenRouter ditinjau di `src/chat-models.js`. Untuk kembali, pulihkan konfigurasi atau versi terdahulu. Pemeriksaan katalog tidak mengubah pilihan apa pun. Maksimal tiga percobaan chat dalam 18 detik. Jawaban yang ditandai terpotong tidak masuk riwayat.
+Bandingkan model aktif dan kandidat dengan kasus yang sama. Tolak bila mengarang aksi, membocorkan data, salah mengikuti koreksi atau gagal memenuhi batas biaya. Pemeriksaan katalog tidak mengubah pilihan apa pun.
+
+Jika operator tidak mengunci model, obrolan ringan memakai Qwen 3.8 27B. Analisis, hitungan, coaching dan topik sensitif mengutamakan GPT-OSS 120B, termasuk saat diminta menjawab singkat. Setelah persetujuan operator, `GROQ_CHAT_MODEL` atau `GROQ_VOICE_MODEL` dapat mengunci pilihan pertama masing-masing. Keduanya mengikuti `GROQ_MODEL` bila nilai khusus kosong. Untuk kembali, pulihkan konfigurasi atau versi terdahulu.
+
+Chat teks punya batas tiga percobaan dalam 18 detik. Cadangan OpenRouter hanya memakai model `:free` yang ditinjau di `src/chat-models.js`, harga input, output dan permintaan dibatasi nol. VC hanya mencoba satu model Groq per giliran. Bila model sibuk, giliran berikutnya bisa memakai cadangan. GPT-OSS 20B tetap menjadi cadangan Groq terakhir. Jawaban terpotong tidak masuk riwayat. Cek paket Groq dan Gemini sebelum aktivasi karena batas akun tetap berlaku.
 
 #### Membandingkan hasil chat
 

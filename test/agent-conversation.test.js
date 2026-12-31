@@ -274,7 +274,8 @@ test('partial text never reaches a member or conversation and a complete fallbac
   value.tick();
   await value.agent.chat('lanjut', KEY);
   assert.deepEqual(turns(value.calls[2]), ['analisis kasus', 'DONE', 'lanjut']);
-  assert.equal(value.calls[2].reasoning_effort, 'low');
+  assert.equal(value.calls[2].model, 'openai/gpt-oss-120b');
+  assert.equal(value.calls[2].reasoning_effort, 'medium');
 });
 
 test('failed or refused turns stay out of history and private home commands stay out of beta prompts', async () => {

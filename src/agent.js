@@ -1,5 +1,5 @@
 // Review chat pins separately from the editorial, intent and image routes.
-const { createChatRouter, turnStyle, answerGuidance } = require('./chat-models');
+const { createChatRouter, turnStyle, needsReasoning, answerGuidance } = require('./chat-models');
 require('dotenv').config();
 const OpenAI = require('openai');
 const { HISTORY_TTL_MS, cleanText, appendExchange, selectHistory, featureReceipt } = require('./conversation-context');
@@ -11,9 +11,7 @@ const groq = process.env.GROQ_API_KEY
   ? new OpenAI({ baseURL: 'https://api.groq.com/openai/v1', apiKey: process.env.GROQ_API_KEY })
   : null;
 
-// Discord = ngobrol → pakai gpt-oss-120b biar balasannya enak & nyambung.
-// Bisa di-override lewat .env (GROQ_MODEL). gpt-oss-20b jadi cadangan cepat.
-// (llama-3.1-8b-instant & llama-3.3-70b-versatile di-deprecate Groq per 16 Agu 2026)
+// Non-chat workloads keep their own reviewed order.
 const GROQ_MODELS = [
   process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
   'openai/gpt-oss-20b',
@@ -256,6 +254,7 @@ async function chat(userMessage, conversationKey, context = {}) {
   const cues = adaptivePersona.classify(pendingUser.content, history);
   const fixedStyle = visibility === 'coach' || (context.kind === 'public' && (context.replyStyle ?? 'balanced') !== 'balanced');
   const style = turnStyle(pendingUser.content, context);
+  const reasoning = needsReasoning(pendingUser.content, style, cues, history);
   const base = [buildSystemPrompt(context), adaptivePersona.buildGuidance(cues, { fixedStyle }),
     answerGuidance(style, context.kind !== 'public')].join('\n');
   // Coach mode adds its rules after the normal persona and safety rules. Its data card goes in as a user message right
@@ -279,7 +278,7 @@ async function chat(userMessage, conversationKey, context = {}) {
     ? context.maxTokens : defaultTokens;
   const current = () => histories.get(historyKey) === conversation && conversation.generation === generation
     && Date.now() >= now && Date.now() - now < HISTORY_TTL_MS;
-  const result = await chatRouter.complete({ messages, max_tokens: maxTokens, temperature }, { current, style });
+  const result = await chatRouter.complete({ messages, max_tokens: maxTokens, temperature }, { current, style, reasoning });
   if (!current() || result.code === 'STALE') return 'Percakapan baru saja direset. Kirim pertanyaan lagi ya.';
   if (result.code === 'INCOMPLETE') return 'Jawabanku kepotong. Coba tanyakan satu bagian dulu ya.';
   if (result.code === 'REFUSED' || result.code === 'REJECTED') return 'Aku belum bisa bantu permintaan itu.';
