@@ -1,6 +1,13 @@
 # Hengs Discord Bot - Handoff
 
-Updated: 2026-12-31
+Updated: 2027-01-01
+
+## Hengs Discord v1.124.0
+
+- `feat(voice): Hengs Discord v1.124.0 - interpret flexible voice requests with confirmed Groq suggestions`.
+- Baseline 679fb5e on main. Henry approved local interpretation, Groq suggestions with confirmation, push and gated Discord-only rollout.
+- Direct requests can include a room and conversation goal in either order. No command registration changes. Confirmations expire after 90 seconds and cannot replace participant consent.
+- Node 22 local suite passed 1,419/1,419. See the local Discord intelligence handoff for the final health, verification and rollback record. Human speech tests remain separate.
 
 ## Hengs Discord v1.123.0
 

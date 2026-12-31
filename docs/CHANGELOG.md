@@ -5,6 +5,14 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.124.0] - 2027-01-01
+
+### Hengs Discord v1.124.0
+
+- Understand direct requests across word order, informal speech and combined join plus conversation goals.
+- Use a filtered, quota-limited Groq intent suggestion for ambiguous requests. Require the sender to confirm in the same room. A suggestion has no authority over a call or consent.
+- Shorten join replies and adapt panel instructions to participant count.
+
 ## [1.123.0] - 2026-12-31
 
 ### Hengs Discord v1.123.0

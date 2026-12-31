@@ -1,0 +1,77 @@
+'use strict';
+
+// A request may have some context, but every clause must be accounted for.
+// Never search for an executable substring inside an arbitrary statement.
+const BACKGROUND = [
+  /^(?:tugas(?:nya|ku)?|kerjaan|meeting|rapat|kelas|game|match|sesi)(?: (?:gw|gue|gua|aku|kita|saya))? (?:udah |sudah |dah )?(?:kelar|selesai|beres|selese|usai)$/,
+  /^(?:(?:gw|gue|gua|aku|saya|kita) )?(?:udah|sudah|dah) (?:kelar|selesai|beres|selese)(?: (?:nugas|belajar|main|kerja|meeting))?$/,
+  /^(?:gw|gue|gua|aku|saya) (?:(?:mau|lagi) (?:nugas|belajar|tidur|main|kerja)|sendirian)$/,
+  /^(?:lagi|udah|sudah|masih) (?:rame|ramai|sepi)$/,
+  /^(?:makasih|terima kasih|thanks)(?: (?:udah|sudah) (?:nemenin|menemani)(?: (?:gw|gue|aku))?)?$/,
+  /^(?:oke|ok|sip|yuk|halo|hai)(?: hengs)?$|^hengs$/,
+];
+
+// Interpret the whole request. The position of the room, invitation and purpose
+// is flexible. Unknown words prevent direct execution, even after a valid verb.
+const join = new Set(['masuk', 'join', 'gabung', 'temenin', 'temani', 'nemenin', 'masuklah']);
+const leave = new Set(['keluar', 'kluar', 'leave', 'cabut', 'dc', 'disconnect']);
+const talk = new Set(['ngobrol', 'mengobrol', 'ngobrolin', 'ngomong', 'bicara', 'ngobrol-ngobrol', 'unmute', 'handsfree', 'diskusi']);
+const soft = new Set(('hengs bot bro bang min hai halo woi oi hey eh heh please pls ' +
+  'sini kesini disini situ sana yuk kuy ayo ayok ayuk gas gaskeun yuklah tolong coba silakan silahkan mohon ' +
+  'dong ya yah nih deh aja dulu sekarang langsung bentar sebentar sekalian bareng barengan bersama ' +
+  'lu lo kamu gw gue gua aku saya kita di ke dari itu ini lain nya sama dan terus buat untuk sambil biar').split(' '));
+const self = /^(?:gw|gue|gua|aku|saya|kita)$/;
+const goal = /^(?:buat|untuk|biar|dan|terus|sambil)$/;
+const location = /\b(?:vc|voice|vois|v c|ruang suara|obrolan suara)\b/;
+const repeated = /\b(?:sini+|do+ng+|do+nk+|yuk+|ayu+k+|gu[eaw]+|ni+h+|ya+h*|masuk+|join+|gabu+ng+|ngobro+l+|bro+|vc+)\b/g;
+
+function tokens(text) {
+  return text
+    .replace(repeated, word => word.replace(/(.)\1+/g, '$1').replace('donk', 'dong'))
+    .replace(/\b(?:voice (?:channel|chat|call|room)|ruang suara|obrolan suara|voice|vois|v c|vc)(?:nya|ku|mu)?\b/g, 'vc')
+    .replace(/\b(?:(?:stop|un) mute|(?:buka|open|nyalain|nyalakan|aktifkan|hidupkan) (?:mic|mik|microphone|mikrofon|suara)(?:nya)?)\b/g, 'unmute')
+    .replace(/\b(?:aktifkan|nyalain|mulai) (?:hands ?free|mode ngobrol)\b/g, 'handsfree')
+    .replace(/\b(?:ngobrol|ngomong|bicara) (?:sama|bareng) (?:lu|lo|kamu|hengs)\b/g, 'ngobrol')
+    .replace(/\b(?:[,!.]+)\s*/g, ' ').trim().split(/\s+/);
+}
+
+function parseVoiceRequest(text, { together = false, connected = false } = {}) {
+  if (!text || text.length > 320 || !/^[a-z ,.!-]+$/.test(text)) return null;
+  const clauses = text.replace(/[!.]+$/, '').split(/\s*[,!.]+\s*| (?:jadi|makanya) | (?=(?:silakan|silahkan|tolong|mohon) )/);
+  if (clauses.length > 6) return null;
+  const requests = clauses.map(part => part.replace(/^(?:jadi|makanya) /, '')).filter(part => {
+    const plain = part.replace(/(?: (?:dong|yuk|ya|nih|dulu|aja|deh|sekarang|bentar|tolong)){1,3}$/, '');
+    return !BACKGROUND.some(pattern => pattern.test(plain));
+  });
+  const words = tokens(requests.join(' '));
+  if (!words.length || words.length > 28) return null;
+  const asked = words.findIndex(word => join.has(word) || leave.has(word) || talk.has(word));
+  if (asked < 0) return null;
+  const first = words[asked];
+  let room = false, incoming = false, outgoing = false, conversation = false;
+  for (const [i, word] of words.entries()) {
+    if (word === 'vc') {
+      if (room) return null;
+      room = true;
+    } else if (join.has(word)) {
+      if (incoming) return null;
+      incoming = true;
+    } else if (leave.has(word)) {
+      if (outgoing) return null;
+      outgoing = true;
+    } else if (talk.has(word)) conversation = true;
+    else if (self.test(word) && i < asked && !(talk.has(first) &&
+        (word === 'kita' || /^(?:mau|pengen|ingin)$/.test(words[i + 1])))) return null;
+    else if (word === 'bisa' && incoming && talk.has(words[i + 1])) continue;
+    else if (i < asked && talk.has(first) && /^(?:mau|pengen|ingin)$/.test(word)) continue;
+    else if (!soft.has(word)) return null;
+    if (goal.test(word) && (!words.slice(i + 1).some(w => talk.has(w)) || outgoing)) return null;
+  }
+  if (outgoing) return !incoming && !conversation && (room || connected) ? 'leave' : null;
+  if (words.some(word => ['lain', 'sana', 'situ', 'itu'].includes(word))) return null;
+  if (incoming) return room ? (conversation ? 'join-talk' : 'join') : null;
+  if (!conversation || (!room && !together)) return null;
+  return room && !together && !connected ? 'join-talk' : 'talk';
+}
+
+module.exports = { parseVoiceRequest, location };

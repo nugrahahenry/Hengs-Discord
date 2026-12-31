@@ -189,7 +189,8 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
     try {
       s.panel = await room.send(render(s));
       if (!valid(s)) { await refresh(s); return EXPIRED; }
-      return 'Buka chat VC kamu. Semua peserta, termasuk kamu, perlu menekan ' + (s.auto ? 'Setuju Hands-Free.' : 'Saya setuju.');
+      const invite = ids.size === 1 ? 'Tinggal kamu tekan ' : 'Kalian ' + ids.size + ' orang perlu tekan ';
+      return 'Panelnya udah di chat VC. ' + invite + (s.auto ? '**Setuju Hands-Free**.' : '**Saya setuju**.');
     } catch {
       stop(s);
       return 'Panel belum terkirim. Cek izin chat Hengs di VC.';

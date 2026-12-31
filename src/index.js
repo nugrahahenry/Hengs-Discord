@@ -524,7 +524,10 @@ client.on(Events.MessageBulkDelete, messages => messages.forEach(voiceSessions.r
 for (const event of [Events.ChannelUpdate, Events.GuildMemberUpdate, Events.GuildRoleUpdate]) {
   client.on(event, (_, current) => voiceSessions.recheck(current));
 }
-const respondToVoice = createVoiceResponder(voiceCommand.call, voiceSessions);
+const { PREFIX: voiceChoicePrefix } = require('./voice-turn/choices');
+const respondToVoice = createVoiceResponder(voiceCommand.call, voiceSessions, {
+  home: process.env.DISCORD_GUILD_ID, complete: agent.completeIntent, quota: homeChatQuota,
+});
 const chatActions = createChatActions({ sharing: communitySharing, scrim: scrimResults, guildAccess });
 
 // One home LLM message: the daily cap (owner exempt), then the intent classifier. Null means the cap answered already.
@@ -546,6 +549,7 @@ client.on(Events.VoiceStateUpdate, (oldState, newState) => {
     catch { console.warn('[voice] DISCONNECT_FAILED'); }
   }
   voiceSessions.voiceState(oldState, newState);
+  respondToVoice.voiceState(oldState, newState);
   voiceRooms.handleVoiceState(oldState, newState).catch(() => console.error('[voice-rooms] VOICE_STATE_FAILED'));
 });
 
@@ -849,6 +853,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
   if (interaction.isButton() && String(interaction.customId || '').startsWith(preferencePrefix)) {
     try { await smartMemory.button(interaction); }
     catch { console.error('[preferences] CONTROL_FAILED'); }
+    return;
+  }
+  if (interaction.isButton() && String(interaction.customId || '').startsWith(voiceChoicePrefix)) {
+    try { await respondToVoice.button(interaction); }
+    catch { console.warn('[voice] CHOICE_FAILED'); }
     return;
   }
   if (interaction.isButton() && String(interaction.customId || '').startsWith(voicePrefix)) {

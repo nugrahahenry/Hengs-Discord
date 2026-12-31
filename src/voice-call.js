@@ -8,18 +8,8 @@ const { statKind } = require('./utils/server-stats');
 const { doorType } = require('./voice-rooms/rules');
 const { suggest } = require('./semantic/suggest');
 const { occupants } = require('./voice-turn/roster');
-
-// A request may have some context, but every clause must be accounted for.
-// Never search for an executable substring inside an arbitrary statement.
-const BACKGROUND = [
-  /^(?:tugas(?:nya|ku)?|kerjaan|meeting|rapat|kelas|game|match|sesi)(?: (?:gw|gue|gua|aku|kita|saya))? (?:udah |sudah |dah )?(?:kelar|selesai|beres|selese|usai)$/,
-  /^(?:(?:gw|gue|gua|aku|saya|kita) )?(?:udah|sudah|dah) (?:kelar|selesai|beres|selese)(?: (?:nugas|belajar|main|kerja|meeting))?$/,
-  /^(?:gw|gue|gua|aku|saya) (?:(?:mau|lagi) (?:nugas|belajar|tidur|main|kerja)|sendirian)$/,
-  /^(?:lagi|udah|sudah|masih) (?:rame|ramai|sepi)$/,
-  /^(?:makasih|terima kasih|thanks)(?: (?:udah|sudah) (?:nemenin|menemani)(?: (?:gw|gue|aku))?)?$/,
-  /^(?:oke|ok|sip|yuk|halo|hai)(?: hengs)?$|^hengs$/,
-];
-const REQUEST = /^(?:(?:tolong|coba|yuk|silakan|silahkan|sekarang|sini|mohon|hengs) ){0,3}(?:(keluar|kluar|leave|cabut) (?:dari )?|(?:join|masuk|gabung|(?:temenin|temani)(?: (?:gw|gue|gua|aku|saya|kita))?) (?:(?:ke|di) )?)(?:vc|voice|voice channel)(?: (?:gw|gue|gua|aku|kita|saya))?$/;
+const { parseVoiceRequest } = require('./voice-turn/request');
+const { createChoices, eligibleText } = require('./voice-turn/choices');
 
 function voiceQuestion(msg, text, address) {
   if (!msg.id || !msg.author?.id || !msg.guildId || msg.guildId !== process.env.DISCORD_GUILD_ID
@@ -42,19 +32,6 @@ function voiceQuestion(msg, text, address) {
   return null;
 }
 
-// A natural request opens a panel. Only the per-member buttons grant consent.
-function conversationRequest(text, together) {
-  const words = text.replace(/[!.]+$/, '').replace(/[,!]\s*/g, ' ').replace(/\s+/g, ' ')
-    .replace(/^(?:(?:hengs|bro|yuk|ayo|tolong|coba|sini|dong|sekarang) ){1,3}/, '')
-    .replace(/(?: (?:dong|yuk|ya|nih|dulu|aja|deh|sekarang|bentar|tolong)){1,3}$/, '');
-  if (/^(?:join|masuk|gabung) (?:ke )?(?:vc|voice)(?: (?:buat|untuk|terus|dan|yuk|sambil))? ngobrol$/.test(words)) return 'join-talk';
-  const intro = words.replace(/^(?:(?:gw|gue|gua|aku|saya|kita) )?(?:mau|pengen|ingin) /, '');
-  if (/^(?:ngobrol|ngomong|bicara)(?: bareng| sama (?:lu|lo|kamu|hengs))? (?:di |lewat )?(?:vc|voice|voice channel)$/.test(intro)) return 'talk';
-  if (!together) return null;
-  if (/^(?:(?:ngobrol|ngomong|bicara) (?:coba |tolong )?)?(?:unmute|un mute|stop mute|buka (?:mic|mik|microphone)|(?:nyalain|aktifkan|hidupkan) (?:mic|mik|suara))(?:nya| kamu| lu| lo)?$/.test(intro)) return 'talk';
-  if (/^(?:ngobrol|ngomong|bicara)(?: bareng| sama (?:lu|lo|kamu|hengs))?$|^(?:aktifkan|nyalain|mulai) (?:hands ?free|mode ngobrol)$/.test(intro)) return 'talk';
-  return null;
-}
 
 function voiceDecision(msg, botId, allowQuestion = false) {
   if (!botId || !msg.guild || msg.author?.bot || msg.mentions?.everyone) return null;
@@ -63,67 +40,66 @@ function voiceDecision(msg, botId, allowQuestion = false) {
       && !(here?.type === ChannelType.GuildVoice && here.id
         && (here.id === msg.member?.voice?.channelId || here.id === msg.guild.members?.me?.voice?.channelId))) return null;
   const raw = String(msg.content || '').trim();
-  const mention = raw.match(/^<@!?(\d+)>[,\s]+/);
+  if (/[\x00-\x1f\x7f]/.test(raw)) return null;
+  const mention = raw.match(/^<@!?(\d+)>[,\s]+/) || raw.match(/[,\s]+<@!?(\d+)>[!.]*$/);
   const ref = msg.reference;
   const cachedReply = !msg.mentions?.repliedUser && ref?.messageId && ref.channelId === here.id
     && here.messages?.cache?.get(ref.messageId)?.author?.id === botId;
   if (mention ? mention[1] !== botId : msg.mentions?.repliedUser?.id !== botId && !cachedReply) return null;
-  const text = raw.slice(mention?.[0].length || 0).toLowerCase().replace(/\s+/g, ' ').trim();
+  const text = (mention ? raw.replace(mention[0], '') : raw).toLowerCase().replace(/\s+/g, ' ').trim();
   if (text.length > 320 || /[<>@]/.test(text)) return null;
   const own = msg.member?.voice?.channelId;
   const remoteRoom = here.type === ChannelType.GuildVoice && here.id !== own;
-  const talk = conversationRequest(text, own && own === msg.guild.members?.me?.voice?.channelId);
-  if (talk && !remoteRoom) return { action: talk };
-  if (/^(?:(?:tolong|coba|silakan|silahkan|hengs|sekarang) ){0,2}(?:disconnect|dc|keluar|leave|cabut)(?: (?:dari )?(?:vc|voice|voice channel)(?: (?:itu|sana|lain|sekarang))?)?(?: (?:dong|dulu|ya|aja|sekarang)){0,2}[!.]*$/.test(text)
-      && (msg.guild.members?.me?.voice?.channelId || /\b(?:vc|voice)\b/.test(text))) return { action: 'leave' };
-  if (remoteRoom) return null;
-  if (!/\b(?:vc|voice)\b/.test(text) || !/\b(?:join|masuk|gabung|temenin|temani|keluar|kluar|leave|cabut)\b/.test(text)) {
-    return allowQuestion ? voiceQuestion(msg, text, mention ? 'mention' : 'reply') : null;
+  const direct = parseVoiceRequest(text, { together: own && own === msg.guild.members?.me?.voice?.channelId,
+    connected: Boolean(msg.guild.members?.me?.voice?.channelId) });
+  if (direct && (!remoteRoom || direct === 'leave')) return { action: direct };
+  if (remoteRoom || !allowQuestion) return null;
+  const classic = /\b(?:vc|voice)\b/.test(text) && /\b(?:join|masuk|gabung|temenin|temani|keluar|kluar|leave|cabut)\b/.test(text);
+  if (classic && /\b(?:jangan|jgn|gausah|batal)\b/.test(text)) return { reply: 'Oke, aku nggak mengubah apa pun di VC.' };
+  const reply = classic ? { reply: 'Mau aku masuk, ngobrol, atau keluar dari VC?' }
+    : voiceQuestion(msg, text, mention ? 'mention' : 'reply');
+  if (eligibleText(text, own && own === msg.guild.members?.me?.voice?.channelId)) {
+    return { ...reply, candidate: text };
   }
-  if (/\b(?:jangan|jgn|gausah|batal)\b/.test(text)) return { reply: 'Oke, aku nggak mengubah apa pun di VC.' };
-  const clarify = { reply: 'Belum ada yang berubah. Mau aku masuk atau keluar? Balas dengan "join vc" atau "keluar vc".' };
-  const parts = text.replace(/[!.]+$/, '').split(/\s*[,!.]+\s*| (?:jadi|makanya) | (?=(?:silakan|silahkan|tolong|mohon) )/);
-  if (parts.length > 4) return clarify;
-  let action;
-  for (const part of parts) {
-    const clause = part.replace(/^(?:jadi|makanya) /, '').replace(/(?: (?:dong|yuk|ya|nih|dulu|aja|deh|sekarang|bentar|tolong)){1,3}$/, '');
-    if (BACKGROUND.some(pattern => pattern.test(clause))) continue;
-    const request = clause.match(REQUEST);
-    if (!request || action) return clarify;
-    action = request[1] ? 'leave' : 'join';
-  }
-  return action ? { action } : clarify;
+  return reply;
 }
 
 function voiceIntent(msg, botId) {
   return voiceDecision(msg, botId)?.action ?? null;
 }
 
-function createVoiceResponder(call, sessions) {
+function createVoiceResponder(call, sessions, options) {
   const handled = new Map();
-  return async (msg, botId) => {
+  async function execute(guild, member, user, action) {
+    if (action !== 'talk' && action !== 'join-talk') return call({ guild, member, action });
+    const target = member?.voice?.channelId;
+    if (!target) return 'Masuk VC dulu ya, biar aku tahu kamu ada di mana.';
+    if (action === 'join-talk' && target !== guild.members?.me?.voice?.channelId) {
+      const result = await call({ guild, member, action: 'join' });
+      if (target !== guild.members?.me?.voice?.channelId || target !== member.voice.channelId) return result;
+    }
+    return sessions.start({ guild, guildId: guild.id, user }, true);
+  }
+  const choices = options && createChoices(options, execute);
+  async function respond(msg, botId) {
     if (msg.id && Date.now() - handled.get(msg.id) < 300_000) return true;
     const request = voiceDecision(msg, botId, true);
-    if (!request) return false;
+    if (!request || (!request.action && !request.reply && !choices)) return false;
     // Discord snowflakes identify deliveries. Claim before awaiting the VC or reply.
     if (msg.id) {
       const now = Date.now();
       handled.set(msg.id, now);
       if (handled.size > 256) handled.delete(handled.keys().next().value);
     }
-    let content = request.reply;
-    if (request.action === 'talk' || request.action === 'join-talk') {
-      if (request.action === 'join-talk' && msg.member?.voice?.channelId !== msg.guild.members?.me?.voice?.channelId) {
-        content = await call({ guild: msg.guild, member: msg.member, action: 'join' });
-      }
-      if (!content || (msg.member?.voice?.channelId && msg.member.voice.channelId === msg.guild.members?.me?.voice?.channelId)) {
-        content = await sessions.start({ guild: msg.guild, guildId: msg.guildId, user: msg.author }, true);
-      }
-    } else if (!content) content = await call({ guild: msg.guild, member: msg.member, action: request.action });
+    if (msg.guildId === options?.home && msg.author?.id) choices?.cancel(msg.author.id);
+    if (request.candidate && choices && await choices.offer(msg, request.candidate)) return true;
+    if (!request.action && !request.reply) return false;
+    const content = request.reply ?? await execute(msg.guild, msg.member, msg.author, request.action);
     await msg.reply({ content, allowedMentions: { parse: [], repliedUser: false } })
       .catch(() => console.warn('[voice] REPLY_FAILED'));
     return true;
-  };
+  }
+  return Object.assign(respond, { button: choices?.button, voiceState: choices?.voiceState });
 }
 
 function createVoiceCalls(voice, store) {
@@ -157,7 +133,7 @@ function createVoiceCalls(voice, store) {
       dropOrphan(guild);
     }
   }
-  const hint = 'Mau ngobrol? Balas **mau ngobrol di VC** atau pakai `/voice ngobrol handsfree:true`, lalu semua peserta tekan **Setuju Hands-Free** di chat VC.';
+  const hint = 'Kalau mau ngobrol, balas pesan ini ya. Mic masih mati sampai semua setuju.';
   async function call({ guild, member, action, target }) {
     if (!guild || !member || member.user?.bot || !['join', 'leave'].includes(action)) return 'Aku belum bisa cek posisi VC kamu.';
     const admin = member.permissions?.has(P.Administrator);
@@ -202,7 +178,9 @@ function createVoiceCalls(voice, store) {
       if (!canJoin(guild.members.me)) return 'Aku perlu izin View Channel dan Connect di VC itu.';
       const before = occupants(guild, channel);
       if (before.error) return before.error;
-      if (current?.joinConfig.channelId === channel.id && current.state.status === status.Ready) return 'Aku sudah di VC itu 🎧 ' + hint;
+      if (current?.joinConfig.channelId === channel.id && current.state.status === status.Ready) {
+        return current.joinConfig.selfDeaf ? 'Aku udah di sini 🎧 ' + hint : 'Aku masih di sini. Cek giliran di chat VC ya.';
+      }
       if (current && current.joinConfig.channelId !== channel.id && !admin) return 'Aku lagi nemenin VC lain. Minta admin pindahin atau tunggu aku keluar dulu ya.';
       if (channel.full) return 'VC itu penuh, belum ada kursi buatku 😅';
       if (current) close(current);
@@ -225,7 +203,7 @@ function createVoiceCalls(voice, store) {
         close(connection);
         return 'Kamu sudah pindah VC. Panggil lagi dari ruang yang baru ya.';
       }
-      return '🎧 Aku udah masuk. Mic masih mati sampai ada persetujuan. ' + hint;
+      return '🎧 Udah masuk. ' + hint;
     } catch {
       close(connection);
       console.warn('[voice] JOIN_OR_LEAVE_FAILED');
