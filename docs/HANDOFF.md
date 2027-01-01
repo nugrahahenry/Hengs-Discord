@@ -2,6 +2,16 @@
 
 Updated: 2027-01-01
 
+## Hengs Discord v1.133.0
+
+- Post-lab verification: temporary server staging removed, two moving fresh heartbeats with one Discord process and zero restarts. Fallback disabled. WA remains inactive, Canox remains active, both service snapshots unchanged.
+
+- `feat(voice): Hengs Discord v1.133.0 - stream low-memory Supertonic speech on Linux`. Experimental source checkpoint only. No deployment, production configuration, slash, credentials or persistent state changes. v1.130.0 `b7e1bea192c6` remains live. Keep Eco disabled until cold-start latency is resolved.
+- Linux x64 opt-in `supertonic3-eco`. Read-only mapped ORT files, one disposable process, four steps with preset 8, direct Opus and a 15 s total audio budget validated before output. Model files can be read during the first authorized capture. Synthesis remains behind Gemini throttling. Preserve Stop, interruption, per-speaker consent and no replay after partial output. The original sherpa mode remains available separately.
+- Offline Node 22 suite passed 1,516/1,516. The Linux worker built by the repo tool matched the prototype binary. Four regenerated ORT files differed bytewise but produced equal finite outputs on the same synthetic fixtures. Verified the final build manifest and tested the build itself on the server. Six malformed or oversized native requests rejected before output. Abort followed by a new turn passed.
+- Two sessions per scenario, six synthetic replies per session, no real VC or AI provider. A 250 MiB lab with hot Linux file cache delivered all 12 replies in 1,188 to 1,713 ms, warm p50 1,537 ms, no swap-out. Two runs starting with cold files peaked at 237 and 240 MiB for the lab alone. First turns took 4,370 and 3,302 ms after the simulated lead periods. One busy run had a 1,343 ms gap, so the local player now tolerates up to 2 s of missing frames. This is still audible and is not a latency fix.
+- Performance decision: memory goal met in these final scenarios. Sub-3 s cold latency remains open. See DISCORD_INTELLIGENCE.md and README for method, cold versus warm outcomes and rollout limits. Do not report the hot-file result as a guaranteed first response. No binaries, models, clips or compiled dependencies in Git.
+
 ## Hengs Discord v1.132.0
 
 - `feat(voice): Hengs Discord v1.132.0 - add offline Indonesian speech fallback for Puck limits`. Source only. No deployment, slash changes, live AI requests, Discord login, host inspection, WA or Canox changes. Last verified live version remains v1.130.0.

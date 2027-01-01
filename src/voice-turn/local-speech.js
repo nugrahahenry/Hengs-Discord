@@ -21,11 +21,16 @@ class LocalAudio {
 }
 
 // Root and worker selection are operator-owned. Discord input can only supply validated speech.
-function createLocalSpeech(mode, {
+function createLocalSpeech(mode, settings = {}) {
+  if (mode === 'supertonic3-eco') return require('./eco-speech').createEcoSpeech(settings);
+  if (mode !== 'supertonic3') return null;
+  return createSherpaSpeech(settings);
+}
+
+function createSherpaSpeech({
   root = '/opt/hengs/discord-tts', launch = fork, inspect = installation,
   logger = code => console.warn('[voice-turn] ' + code),
 } = {}) {
-  if (mode !== 'supertonic3') return null;
   try { inspect(root); } catch {
     logger('LOCAL_TTS_UNAVAILABLE');
     return null;

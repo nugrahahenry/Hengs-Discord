@@ -1,7 +1,7 @@
 # 🤖 Hengs Discord Bot — Henzzz
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.132.0** · Suara Indonesia lokal opsional saat Gemini Puck membatasi permintaan di VC.
+**Hengs Discord v1.133.0** · Opsi Supertonic hemat RAM untuk suara cadangan di VC.
 
 ### Ngobrol saat VC ramai
 
@@ -133,6 +133,20 @@ Gemini menerima teks jawaban beserta arahan nada dari daftar tetap. Jawaban meng
 Untuk operator, aktifkan hanya setelah memeriksa izin View Channel, Connect, Speak dan Send Messages, akses chat VC peserta, Discord Voice, FFmpeg dengan libopus, biaya dan kebijakan penyedia. Konfigurasi perlu `HENGS_VOICE_TURNS=1` dan `HENGS_VOICE_STT_MODEL` yang mendukung audio Ogg Opus melalui klien Groq yang sudah dikonfigurasi. Jawaban suara memakai Groq dan model TTS utama Gemini milik fitur caster. Tidak ada pengalihan transkrip ke OpenRouter. Perubahan slash command perlu sinkronisasi terpisah. Maksimal lima pembukaan per orang dan 12 upaya suara per server per hari WIB, ikut memakai kuota chat pemanggil. Batas lokal di RAM kembali kosong saat restart. Periksa juga batas biaya di penyedia.
 
 #### Suara lokal opsional untuk VC
+
+Pilihan **Eco** memakai worker Linux x64, empat langkah sintesis dan suara Indonesia preset 8. Jawaban panjang dipecah di batas kata atau klausa. Worker memeriksa durasi seluruh jawaban sebelum mengirim audio. Pemutar menerima paket Opus 20 ms langsung dan tetap mengecek persetujuan tiap paket. Saat giliran pertama dimulai, Hengs bisa membaca file model selama maksimal 3,5 detik, termasuk saat Puck masih tersedia. Pembacaan ini memakai cache file Linux dan tidak mengakses mic, transkrip, riwayat atau jaringan. Worker baru dibuat saat Gemini membatasi permintaan. **Potong** dan **Stop** tetap berlaku.
+
+##### Membangun dan mengukur Eco
+
+**Eksperimental dan mati secara default.** Di lab server, dua sesi enam giliran dengan cache file yang sudah terisi mencapai 1,19 sampai 1,71 detik hingga paket keenam. Ketika file harus dibaca dari disk, giliran pertama mencapai 4,37 detik. Puncak memori cgroup pada dua uji cache kosong adalah 237 dan 240 MiB. Angka ini khusus lab, di luar proses bot yang sedang aktif. Saat CPU sibuk, bisa terdengar jeda antarklausa. Pemutar Eco menoleransi maksimal dua detik paket yang belum tersedia. Jangan aktifkan sebelum mengukur akses disk dan CPU di host tujuan.
+
+1. Gunakan mesin build x64 terpisah. Siapkan folder lab `.cloud/evals/local-id-tts`. Ekstrak arsip Supertonic INT8 di bawah dengan nama asli dan simpan [lisensi model](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE) sebagai `MODEL_LICENSE`. Periksa pembatasan penggunaan, pemberitahuan pengguna dan syarat distribusi sebelum aktivasi.
+2. Simpan [ONNX Runtime CPU Linux x64 1.32.0](https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/onnxruntime-linux-x64-1.32.0.tgz) sebagai `ort-linux.tgz`. Verifikasi SHA-256 `bb169b7e374731730d2ae406fb39de7be4b315f413a9132efe896261c31bb503` sebelum ekstraksi, pertahankan folder `onnxruntime-linux-x64-1.32.0`. Siapkan Zig 0.14.1 dan Python dengan `onnxruntime==1.32.0`. Bila perlu atur `HENGS_BUILD_ZIG` dan `HENGS_BUILD_PYTHON` ke executable absolut di mesin build.
+3. Jalankan `node scripts/voice-native/build.js --build` sekali dari repo. Tool offline menolak tujuan yang sudah ada. Simpan hasil `eco-build` dengan lisensi dan `SHA256SUMS`. Saat memindahkan hasil, verifikasi hash arsip lewat kanal tepercaya dan jalankan `sha256sum -c SHA256SUMS` di folder hasil. Konversi ulang ORT dapat menghasilkan checksum berbeda. Jangan menukar file antar-build.
+4. Untuk tes Linux x64 gunakan direktori fisik `.cloud/evals/local-id-tts/economy` berisi hasil build, glibc 2.31 atau lebih baru dan `libopus.so.0`. Izinkan eksekusi `voice-eco`. File harus dapat dibaca dan tidak boleh dapat ditulis oleh grup atau publik. Jalankan `node scripts/voice-eco-lab.js --local`. Ulangi dengan `--capture-overlap` untuk simulasi jeda mic 1,4 detik dan `--short-turn` untuk simulasi bicara 1,5 detik ditambah jeda satu detik. Tidak ada audio pengguna. Catat terpisah LEAD_MS (waktu persiapan), OPUS_MS (teks siap hingga paket keenam), LATE_MS (keterlambatan paket terhadap durasi audio) dan konsumsi memori seluruh cgroup. Dua sesi ini mengukur pembukaan worker. Memulai ulang worker tidak otomatis mengosongkan cache disk. Kode keluar 2 berarti ada hasil minimal 3 detik atau keterlambatan paket minimal 400 ms.
+5. Untuk instalasi yang telah disetujui, gunakan direktori fisik `/opt/hengs/discord-tts-eco` milik operator dan hanya bisa dibaca serta dieksekusi oleh layanan. Tes dengan `--installed`. Pilih `HENGS_VOICE_FALLBACK=supertonic3-eco` hanya sesudah lolos pemeriksaan kapasitas. Hapus opsi dan mulai ulang layanan untuk kembali ke perilaku bawaan. Pilihan `supertonic3` lama tetap terpisah dan tidak otomatis menjadi cadangan kedua.
+
+##### Supertonic dengan sherpa-onnx
 
 Default mati. Tetap perlu konfigurasi Gemini dan Groq di atas. Cadangan ini hanya untuk sesi ngobrol, tidak mengubah `/caster`. Proses CPU menerima teks jawaban tervalidasi maksimal 240 karakter, satu permintaan tiap saat. Model dimuat sesuai kebutuhan dan dilepas saat sesi ditutup. Batas pembuatan suara dan durasi audio masing-masing 15 detik. Hentikan dengan **Potong** atau **Stop** seperti biasa.
 

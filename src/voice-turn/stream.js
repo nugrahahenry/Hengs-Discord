@@ -5,6 +5,7 @@ const { once } = require('node:events');
 const { Readable } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { LocalAudio } = require('./local-speech');
+const { LocalOpus } = require('./eco-speech');
 
 function check(ok) { if (!ok) throw Error('VOICE_STREAM_INVALID'); }
 
@@ -133,7 +134,11 @@ function watchSpeaker(speaking, { speakerId, onSpeech }, fail) {
 async function playPackets(voice, connection, decoded, active, verify, interruption) {
   const frames = Readable.from(guardedPackets(decoded, active, verify), { highWaterMark: 1 });
   const resource = voice.createAudioResource(frames, { inputType: voice.StreamType.Opus });
-  const player = voice.createAudioPlayer({ behaviors: { maxMissedFrames: 20, noSubscriber: voice.NoSubscriberBehavior.Stop } });
+  // Eco can pause between clauses when CPU time is scarce. Permit up to two
+  // seconds of missing packets without extending the turn, Stop or consent.
+  const player = voice.createAudioPlayer({ behaviors: {
+    maxMissedFrames: decoded instanceof LocalOpus ? 100 : 20, noSubscriber: voice.NoSubscriberBehavior.Stop,
+  } });
   let link, unwatch, cancel, fail;
   function playing() {
     if (active.aborted) return;
@@ -171,6 +176,15 @@ async function playPackets(voice, connection, decoded, active, verify, interrupt
 
 async function playStream(voice, connection, body, signal, verify, interruption) {
   verify();
+  if (body instanceof LocalOpus) {
+    const active = AbortSignal.any([signal, AbortSignal.timeout(22000)]);
+    try {
+      return await playPackets(voice, connection, body, active, verify, interruption);
+    } catch (error) {
+      if (body.failed) throw Error('VOICE_LOCAL_TTS_FAILED');
+      throw error;
+    }
+  }
   return withOpus(body, signal, (ogg, active) => {
     const decoded = voice.createAudioResource(ogg, { inputType: voice.StreamType.OggOpus }).playStream;
     return playPackets(voice, connection, decoded, active, verify, interruption);

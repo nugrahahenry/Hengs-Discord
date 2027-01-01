@@ -1,0 +1,233 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { EventEmitter } = require('node:events');
+const { setImmediate: flush } = require('node:timers/promises');
+const { createLocalSpeech } = require('../src/voice-turn/local-speech');
+const { LocalOpus, phrases } = require('../src/voice-turn/eco-speech');
+const { playStream } = require('../src/voice-turn/stream');
+
+const signal = () => new AbortController().signal;
+const packet = Buffer.from([3, 0, 248, 255, 254]);
+const packets = n => Buffer.concat(Array(n).fill(packet));
+const end = Buffer.alloc(2);
+
+function fixture() {
+  const children = [];
+  const engine = createLocalSpeech('supertonic3-eco', { inspect() {}, launch(file, args, options) {
+    const stdin = new EventEmitter(), stdout = new EventEmitter();
+    const child = Object.assign(new EventEmitter(), { file, args, options, stdin, stdout,
+      exitCode: null, killed: false, kill() { this.killed = true; } });
+    stdin.write = (data, cb) => { child.input = data; child.ack = cb; };
+    children.push(child);
+    return child;
+  } });
+  return { engine, children };
+}
+
+test('eco voice is opt-in and refuses missing installations and unsafe speech before spawn', async () => {
+  const logs = [];
+  assert.equal(createLocalSpeech('supertonic3-eco', { root: __filename, logger: c => logs.push(c) }), null);
+  assert.deepEqual(logs, ['LOCAL_TTS_UNAVAILABLE']);
+  const { engine, children } = fixture();
+  for (const value of ['', ' ', 'www.example.com', '<id>halo', '@everyone', 'otp', 'x'.repeat(241), {}]) {
+    await assert.rejects(engine.speak(value, signal()));
+  }
+  await assert.rejects(engine.speak('halo', AbortSignal.abort()));
+  assert.equal(children.length, 0);
+});
+
+test('read-ahead never launches the model, is cancelled on Stop and does not block the primary', async () => {
+  const requests = [], logs = [];
+  const engine = createLocalSpeech('supertonic3-eco', {
+    inspect() {}, launch() { assert.fail('unexpected inference'); },
+    logger: code => logs.push(code),
+    async prime(root, signal) { requests.push(signal); if (requests.length === 2) throw Error('private'); },
+  });
+  await engine.prepare(AbortSignal.abort());
+  assert.equal(requests.length, 0);
+  await engine.prepare(signal());
+  await engine.prepare(signal());
+  assert.equal(requests.length, 1);
+  engine.close();
+  assert.ok(requests[0].aborted);
+  await engine.prepare(signal());
+  assert.deepEqual(logs, ['LOCAL_TTS_READ_AHEAD_FAILED']);
+  engine.close();
+});
+
+test('Stop during file reads prevents a delayed worker launch, even after the read resolves', async () => {
+  let complete, launches = 0;
+  const engine = createLocalSpeech('supertonic3-eco', {
+    inspect() {}, launch() { launches++; throw Error('unexpected'); },
+    prime: () => new Promise(resolve => { complete = resolve; }),
+  });
+  const controller = new AbortController();
+  const prep = engine.prepare(controller.signal);
+  const pending = engine.speak('Halo.', controller.signal);
+  assert.equal(launches, 0);
+  controller.abort();
+  complete();
+  await prep;
+  await assert.rejects(pending, /VOICE_LOCAL_TTS_FAILED/);
+  assert.equal(launches, 0);
+});
+
+test('clause boundaries preserve Indonesian words, punctuation and counts even for unusually long input', () => {
+  const first = 'Santai, gue masih di sini.';
+  const last = 'Mau lanjut main, atau istirahat dulu?';
+  assert.deepEqual(phrases(first + ' ' + last), [first, last]);
+  for (const text of ['x'.repeat(240), 'berapa 2,5 jam dalam menit? '.repeat(8).trim(),
+    'Dia mulai duluan. '.repeat(13).trim(), 'apa kabar '.repeat(24).trim()]) {
+    const parts = phrases(text);
+    assert.ok(parts.every(Boolean) && parts.length <= 8);
+    assert.equal(parts.join(' '), text);
+  }
+});
+
+test('binary input contains only the reply, split packets wait for six frames and the same worker is reusable', async () => {
+  const { engine, children } = fixture();
+  const value = 'Santai, gue masih di sini. Mau lanjut main, atau istirahat dulu?';
+  let resolved = false;
+  const first = engine.speak(value, signal()).then(body => { resolved = true; return body; });
+  const [child] = children;
+  assert.deepEqual(child.args, []);
+  assert.deepEqual(child.options.env, { OMP_NUM_THREADS: '1' });
+  assert.deepEqual(child.options.stdio, ['pipe', 'pipe', 'ignore']);
+  const input = child.input;
+  assert.equal(input.readUInt16LE(), 2);
+  let offset = 2;
+  for (const part of phrases(value)) {
+    const size = input.readUInt16LE(offset);
+    offset += 2;
+    assert.equal(input.toString('utf16le', offset, offset + 2 * size), part);
+    offset += size * 2;
+  }
+  assert.equal(offset, input.length);
+  for (const byte of packets(5)) child.stdout.emit('data', Buffer.of(byte));
+  await flush();
+  assert.equal(resolved, false);
+  child.stdout.emit('data', packet);
+  const body = await first;
+  assert.ok(body instanceof LocalOpus);
+  await assert.rejects(engine.speak('Gantian.', signal()));
+  child.stdout.emit('data', Buffer.concat([packets(4), end]));
+  assert.equal((await body.toArray()).length, 10);
+  const second = engine.speak('Halo.', signal());
+  child.stdout.emit('data', Buffer.concat([packets(6), end]));
+  assert.equal((await (await second).toArray()).length, 6);
+  assert.equal(children.length, 1);
+  engine.close();
+  assert.ok(child.killed);
+});
+
+test('malformed, truncated, extra, oversized and overlong Opus streams are never completed', async () => {
+  for (const data of [end, Buffer.of(252, 4), Buffer.of(10, 0, 0), Buffer.concat([packets(5), end]),
+    Buffer.concat([packets(6), end, packet]), packets(751)]) {
+    const { engine, children } = fixture();
+    const result = engine.speak('Halo.', signal()).then(body => body.toArray());
+    children[0].stdout.emit('data', data);
+    children[0].stdout.emit('end');
+    await assert.rejects(result, /VOICE_LOCAL_TTS_FAILED/);
+    assert.equal(children[0].killed, true);
+  }
+});
+
+test('cancellation, timeout and worker crashes invalidate late audio before and after preroll', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const kind of ['crash', 'timeout', 'stop', 'abort', 'stdin']) {
+    for (const started of [false, true]) {
+      const { engine, children } = fixture();
+      const controller = new AbortController();
+      const pending = engine.speak('Lanjut.', controller.signal).then(body => body.toArray());
+      const [old] = children;
+      if (started) old.stdout.emit('data', packets(6));
+      if (kind === 'crash') old.emit('exit', 1);
+      else if (kind === 'timeout') t.mock.timers.tick(15000);
+      else if (kind === 'stop') engine.close();
+      else if (kind === 'stdin') old.ack(Error('private'));
+      else controller.abort();
+      await assert.rejects(pending, /VOICE_LOCAL_TTS_FAILED/);
+      assert.equal(old.killed, true);
+      const next = engine.speak('Baru.', signal());
+      old.stdout.emit('data', Buffer.concat([packets(8), end]));
+      old.emit('error', Error('late'));
+      children[1].stdout.emit('data', Buffer.concat([packets(6), end]));
+      assert.equal((await (await next).toArray()).length, 6);
+      engine.close();
+    }
+  }
+});
+
+test('worker failure after preroll reaches the player as a fixed code, never a complete reply', async () => {
+  const { engine, children } = fixture();
+  const pending = engine.speak('Lanjut.', signal());
+  children[0].stdout.emit('data', packets(8));
+  const body = await pending;
+  const player = Object.assign(new EventEmitter(), {
+    stop() {},
+    async play(source) {
+      try {
+        for await (const frame of source) assert.equal(frame.length, 3);
+        player.emit('idle');
+      } catch (error) { player.emit('error', error); }
+    },
+  });
+  const voice = { StreamType: { Opus: 'opus' }, NoSubscriberBehavior: { Stop: 'stop' },
+    AudioPlayerStatus: { Idle: 'idle' }, createAudioPlayer: () => player, createAudioResource: frames => frames };
+  const result = playStream(voice, { subscribe: () => ({ unsubscribe() {} }) }, body, signal(), () => {});
+  await flush();
+  children[0].emit('exit', 34);
+  await assert.rejects(result, { message: 'VOICE_LOCAL_TTS_FAILED' });
+});
+
+test('brief starvation only widens the local player window, never disables Stop or packet checks', async () => {
+  const controller = new AbortController();
+  let stopped = false, threshold, checks = 0;
+  const player = Object.assign(new EventEmitter(), {
+    stop() { stopped = true; },
+    async play(resource) {
+      try {
+        for await (const packet of resource) assert.ok(packet.length > 0);
+      } catch (error) { player.emit('error', error); }
+    },
+  });
+  const voice = { StreamType: { Opus: 'opus' }, NoSubscriberBehavior: { Stop: 'stop' },
+    AudioPlayerStatus: { Idle: 'idle' }, createAudioPlayer({ behaviors }) {
+      threshold = behaviors.maxMissedFrames;
+      return player;
+    }, createAudioResource: frames => frames };
+  const body = new LocalOpus();
+  for (let i = 0; i < 6; i++) body.push(packet.subarray(2));
+  const result = playStream(voice, { subscribe: () => ({ unsubscribe() {} }) }, body,
+    controller.signal, () => { checks++; });
+  await flush();
+  assert.equal(threshold, 100);
+  assert.ok(checks >= 6);
+  controller.abort();
+  await assert.rejects(result);
+  assert.ok(stopped && body.destroyed);
+});
+
+test('local packets reuse the Discord player and check current consent before each packet', async () => {
+  let verifyCalls = 0, played = 0;
+  const player = Object.assign(new EventEmitter(), {
+    stop() {},
+    async play(resource) {
+      try {
+        for await (const frame of resource) { assert.equal(frame.length, 3); played++; }
+        player.emit('idle');
+      } catch (error) { player.emit('error', error); }
+    },
+  });
+  const voice = { StreamType: { Opus: 'opus' }, NoSubscriberBehavior: { Stop: 'stop' },
+    AudioPlayerStatus: { Idle: 'idle' }, createAudioPlayer: () => player,
+    createAudioResource(frames, config) { assert.equal(config.inputType, 'opus'); return frames; } };
+  const audio = new LocalOpus();
+  for (let i = 0; i < 10; i++) audio.push(packet.subarray(2));
+  audio.push(null);
+  await assert.rejects(playStream(voice, { subscribe: () => ({ unsubscribe() {} }) }, audio, signal(),
+    () => { if (++verifyCalls === 6) throw Error('CONSENT_ENDED'); }));
+  assert.ok(played <= 3 && verifyCalls >= 6);
+});

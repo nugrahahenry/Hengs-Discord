@@ -56,6 +56,7 @@ const FAILURES = Object.freeze({
 });
 
 function failureStage(stage, error) {
+  if (stage === 'PLAYBACK' && error?.message === 'VOICE_LOCAL_TTS_FAILED') return 'LOCAL_TTS';
   if (stage === 'CAPTURE' && error?.message === 'VOICE_NO_AUDIO') return 'NO_AUDIO';
   if (stage === 'CAPTURE' && error?.message === 'VOICE_TOO_SHORT') return 'TOO_SHORT';
   if (stage === 'TTS' && error?.message === 'VOICE_TTS_LIMIT') return 'TTS_LIMIT';
@@ -386,6 +387,7 @@ function createVoiceSessions({ home, voice, providers, localSpeech, chatQuota, h
       else await refresh(s);
       check();
       stage = 'CAPTURE';
+      void localSpeech?.prepare?.(signal);
       const audio = await io.capture(s.connection, id, signal);
       check();
       stage = 'STT';

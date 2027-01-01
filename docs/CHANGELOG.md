@@ -5,6 +5,14 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.133.0] - 2027-01-01
+
+### Hengs Discord v1.133.0
+
+- Opsi `supertonic3-eco` untuk Linux x64. Worker memetakan bobot ORT hanya-baca per tahap dan mengirim paket Opus langsung saat Gemini Puck membatasi permintaan. Tidak ada perubahan default atau slash command.
+- Pembacaan file lokal dibatasi pada giliran berizin. Balasan panjang dibagi per klausa, durasi total diperiksa sebelum pemutaran, dan izin diperiksa lagi saat paket diputar.
+- Tambahan lab dua sesi sintetis dan pengujian pembatalan, pemisahan pengguna, paket rusak, balasan terlambat dan kegagalan worker setelah audio dimulai.
+
 ## [1.132.0] - 2027-01-01
 
 ### Hengs Discord v1.132.0

@@ -1097,6 +1097,29 @@ test('TTS throttling silences the bot, blocks both modes without spending attemp
   }
 });
 
+test('local model preparation starts only on a consenting speaker turn and never gets content', async t => {
+  const seen = [];
+  const r = rig({ handsFreePolicy: fixturePolicy, localSpeech: {
+    prepare(...args) { seen.push(args); },
+    speak() { assert.fail('Puck available'); }, close() {},
+  } });
+  t.after(() => r.sessions.cancel());
+  r.add('c');
+  await r.start('a', auto);
+  await tap(r, 'Cuma aku');
+  activity(r, 'a');
+  await tap(r, 'Setuju Hands-Free');
+  activity(r, 'c');
+  assert.equal(seen.length, 0);
+  activity(r, 'a');
+  await flush();
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].length, 1);
+  assert.ok(seen[0][0] instanceof AbortSignal && seen[0][0].aborted);
+  assert.deepEqual(r.logs, []);
+  assert.ok(r.events.includes('play'));
+});
+
 test('one Gemini refusal switches solo Hands-Free to local speech, skips cooldown and returns to Puck', async t => {
   const played = [], requests = [];
   let calls = 0, closes = 0;
