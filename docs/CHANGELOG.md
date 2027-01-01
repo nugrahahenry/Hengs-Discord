@@ -5,6 +5,13 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.135.0] - 2027-01-01
+
+### Hengs Discord v1.135.0
+
+- Build offline Supertonic Eco `--compact` mengurangi bobot encoder dan estimator dengan kuantisasi INT8 per kanal keluaran. Pemeriksaan struktur, nilai dan galat rekonstruksi dilakukan sebelum penerbitan manifest.
+- Jalur standar tetap tersedia. Tidak ada perubahan aktivasi, persetujuan suara, data pengguna atau perintah Discord.
+
 ## [1.134.1] - 2027-01-01
 
 ### Hengs Discord v1.134.1

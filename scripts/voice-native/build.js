@@ -19,10 +19,10 @@ const bundle = 'sherpa-onnx-supertonic-3-tts-int8-2026-05-11';
 const runtime = 'onnxruntime-linux-x64-1.32.0';
 const sha = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
-function build(root) {
+function build(root, compact) {
   const models = path.join(root, bundle);
   const sdk = path.join(root, runtime);
-  const target = path.join(root, 'eco-build');
+  const target = path.join(root, compact ? 'eco-compact-build' : 'eco-build');
   assert.equal(sha(path.join(root, 'ort-linux.tgz')), 'bb169b7e374731730d2ae406fb39de7be4b315f413a9132efe896261c31bb503');
   for (const [file, digest] of Object.entries(inputs)) assert.equal(sha(path.join(models, file)), digest);
   const license = path.join(root, 'MODEL_LICENSE');
@@ -37,39 +37,28 @@ function build(root) {
 
   const options = { cwd: root, timeout: 180000, windowsHide: true, stdio: 'ignore' };
   const python = process.env.HENGS_BUILD_PYTHON || 'python3';
-  execFileSync(python, ['-I', '-B', '-c', `
-from pathlib import Path
-import sys
-import onnxruntime as rt
-if rt.__version__ != "1.32.0":
-    raise ValueError()
-for part in ("duration_predictor", "text_encoder", "vector_estimator", "vocoder"):
-    options = rt.SessionOptions()
-    options.intra_op_num_threads = 1
-    options.graph_optimization_level = rt.GraphOptimizationLevel.ORT_ENABLE_EXTENDED
-    options.optimized_model_filepath = str(Path(sys.argv[2], part + ".ort"))
-    options.add_session_config_entry("session.save_model_format", "ORT")
-    session = rt.InferenceSession(str(Path(sys.argv[1], part + ".int8.onnx")), options,
-                                  providers=["CPUExecutionProvider"])
-    del session
-`, models, target], options);
+  execFileSync(python, ['-I', '-B', path.join(__dirname, 'convert.py'), models, target,
+    compact ? 'compact' : 'standard'], options);
   const zig = process.env.HENGS_BUILD_ZIG || 'zig';
   assert.equal(execFileSync(zig, ['version'], { ...options, stdio: 'pipe', encoding: 'utf8' }).trim(), '0.14.1');
   execFileSync(zig, ['cc', '-target', 'x86_64-linux-gnu.2.31', '-std=c11', '-O2', '-Wall', '-Wextra',
     '-Werror', '-s', '-I', path.join(sdk, 'include'), path.join(__dirname, 'voice-eco.c'),
     '-o', path.join(target, 'voice-eco'), '-ldl', '-lm'], options);
   fs.writeFileSync(path.join(target, 'MODEL_CHANGES.txt'),
-    'Supertonic 3 INT8 from ' + bundle + '. Converted to memory-mapped ORT 1.32.0. No retraining.\n');
+    'Supertonic 3 INT8 from ' + bundle + '. Converted to memory-mapped ORT 1.32.0. No retraining.\n' +
+    (compact ? 'Compact variant. Per-output-channel INT8 weight quantization of 41 pointwise convolutions in text_encoder and vector_estimator.\n' : ''));
   const lines = fs.readdirSync(target).sort().map(name => sha(path.join(target, name)) + '  ' + name);
   fs.writeFileSync(path.join(target, 'SHA256SUMS'), lines.join('\n') + '\n');
 }
 
 if (require.main === module) {
-  if (process.argv.length !== 3 || process.argv[2] !== '--build') {
-    console.log('node scripts/voice-native/build.js --build');
+  const compact = process.argv.length === 4 && process.argv[3] === '--compact';
+  if (process.argv[2] !== '--build' || (process.argv.length !== 3 && !compact)) {
+    console.log('node scripts/voice-native/build.js --build [--compact]');
+    process.exitCode = 1;
   } else {
     try {
-      build(path.resolve(__dirname, '../../.cloud/evals/local-id-tts'));
+      build(path.resolve(__dirname, '../../.cloud/evals/local-id-tts'), compact);
       console.log('LAB ECO_BUILD_OK');
     } catch {
       console.error('LAB ECO_BUILD_FAILED');

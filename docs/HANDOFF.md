@@ -2,6 +2,12 @@
 
 Updated: 2027-01-01
 
+## Hengs Discord v1.135.0
+
+- `feat(voice): Hengs Discord v1.135.0 - add an offline compact Supertonic build`. Local only. Henry will push. Source base 84acd49. No deploy, install on the host, user audio or provider calls. Discord remains v1.130.0, Eco off.
+- Opt-in --compact build in a separate directory. Only the offline converter changes. Reconstructed per-layer relative L2 error capped at 1.5 percent. Do not assume identical sound. Normal converter and Compact build verified, manifest 14/14. SDK tests 4/4 and Node 22 focused tests 103/103.
+- The shared server reported 87 MiB Discord swap. No new load there. Fresh Docker Desktop Linux processes, 250 MiB cgroup and zero swap, evicting only private lab copies. Six Compact samples measured 1069 to 1646 ms to packet six with no preparation allowance, max 220628 KiB. Next make the disk and memory checks reproducible and verify under a smaller CPU quota. Still needs listening review before activation.
+
 ## Hengs Discord v1.134.1
 
 - `fix(voice): Hengs Discord v1.134.1 - start the Eco worker directly after consent`. Local only. Henry will push. Source base v1.134.0 `a88fc207bfd3`. No deploy, live configuration, credentials, user audio, commands or data changes. Eco remains disabled.

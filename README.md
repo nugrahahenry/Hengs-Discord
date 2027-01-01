@@ -1,7 +1,7 @@
 # 🤖 Hengs Discord Bot — Henzzz
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.134.1** · Persiapan Supertonic Eco langsung di worker suara.
+**Hengs Discord v1.135.0** · Pilihan build Supertonic Eco dengan bobot lebih kecil.
 
 ### Ngobrol saat VC ramai
 
@@ -142,11 +142,14 @@ Setelah 20 detik tanpa pemakaian, worker kosong ditutup. Saat giliran sah dimula
 
 ##### Membangun dan mengukur Eco
 
-**Eksperimental dan mati secara default.** Dalam enam uji terpisah dengan cache model dingin, CPU 75% dari satu core dan 1,4 detik persiapan yang disimulasikan, waktu hingga audio siap setelah jatah persiapan adalah 2,29 sampai 2,87 detik. Total sejak mulai menyiapkan worker adalah 3,69 sampai 4,27 detik. Tanpa jatah persiapan, dua sampel membutuhkan 3,79 dan 4,10 detik. Uji berhenti saat penggunaan swap layanan Discord naik 7 MiB. Puncak memori lab untuk seluruh skenario aplikasi adalah 231 MiB, terpisah dari bot aktif. Angka ini belum mencakup penyedia atau pemutaran di Discord.
+**Eksperimental dan mati secara default.** Opsi Compact memadatkan bobot 41 lapisan konvolusi pada dua model. Ukuran empat file ORT turun dari 137,58 menjadi 107,50 MiB. Preset, prediksi durasi, empat langkah sintesis, vocoder dan format Opus tetap sama. Pembulatan bobot bisa mengubah bunyi. Dengarkan hasil bahasa Indonesia di lab sebelum mengaktifkan opsi ini.
+
+Dalam enam proses Linux terpisah di Docker lokal dengan satu core tanpa swap, Compact membaca 140,7 MiB per sampel dibandingkan sekitar 170,7 MiB untuk build standar. Audio siap dalam 1,07 sampai 1,65 detik sejak persiapan dimulai, tanpa jatah waktu tambahan. Puncak memori cgroup Compact 215,5 MiB. Ini pengukuran lokal di luar waktu penyedia dan pemutaran Discord. Kecepatan disk dan CPU server bisa berbeda. Uji terdahulu di server dengan build standar melewati tiga detik dan memicu pengaman swap.
 
 1. Gunakan mesin build x64 terpisah. Siapkan folder lab `.cloud/evals/local-id-tts`. Ekstrak arsip Supertonic INT8 di bawah dengan nama asli dan simpan [lisensi model](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE) sebagai `MODEL_LICENSE`. Periksa pembatasan penggunaan, pemberitahuan pengguna dan syarat distribusi sebelum aktivasi.
 2. Simpan [ONNX Runtime CPU Linux x64 1.32.0](https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/onnxruntime-linux-x64-1.32.0.tgz) sebagai `ort-linux.tgz`. Verifikasi SHA-256 `bb169b7e374731730d2ae406fb39de7be4b315f413a9132efe896261c31bb503` sebelum ekstraksi, pertahankan folder `onnxruntime-linux-x64-1.32.0`. Siapkan Zig 0.14.1 dan Python dengan `onnxruntime==1.32.0`. Bila perlu atur `HENGS_BUILD_ZIG` dan `HENGS_BUILD_PYTHON` ke executable absolut di mesin build.
 3. Jalankan `node scripts/voice-native/build.js --build` sekali dari repo. Tool offline menolak tujuan yang sudah ada. Simpan hasil `eco-build` dengan lisensi dan `SHA256SUMS`. Saat memindahkan hasil, verifikasi hash arsip lewat kanal tepercaya dan jalankan `sha256sum -c SHA256SUMS` di folder hasil. Konversi ulang ORT dapat menghasilkan checksum berbeda. Jangan menukar file antar-build.
+   Untuk Compact, tambahkan ONNX 1.20.1 dan NumPy 2.6.0 ke interpreter build yang sama. Jalankan `python -I -B test/voice-compact.py`, lalu `node scripts/voice-native/build.js --build --compact`. Hasil terpisah di `eco-compact-build`. Mesin produksi tetap memakai worker dan konfigurasi Eco yang sama.
 4. Untuk tes Linux x64 gunakan direktori fisik `.cloud/evals/local-id-tts/economy` berisi hasil build, glibc 2.31 atau lebih baru dan `libopus.so.0`. Izinkan eksekusi `voice-eco`. File harus dapat dibaca dan tidak boleh dapat ditulis oleh grup atau publik. Jalankan `node scripts/voice-eco-lab.js --local`. Ulangi dengan `--capture-overlap` untuk simulasi jeda mic 1,4 detik dan `--short-turn` untuk simulasi bicara 1,5 detik ditambah jeda satu detik.
 
 Gunakan `--consent` untuk simulasi empat detik sejak persetujuan sampai teks siap. Bandingkan dengan `--immediate` untuk respons tanpa waktu persiapan. Kedua opsi memakai dua sesi sintetis dengan enam giliran per sesi. Sesi pertama menyimulasikan pembatasan Puck yang baru diketahui saat menjawab. Sesi kedua berawal dengan sisa masa tunggu satu menit. Gunakan `--cooldown` untuk membalik urutannya sehingga pembatasan sudah diketahui sejak sesi pertama. KNOWN=1 menandai sesi yang dimulai saat masa tunggu masih aktif. Tidak ada permintaan ke penyedia atau audio pengguna. Membuka worker baru tidak otomatis mengosongkan cache file.
