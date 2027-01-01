@@ -6,7 +6,9 @@ Updated: 2027-01-01
 
 - `fix(voice): Hengs Discord v1.134.1 - start the Eco worker directly after consent`. Local only. Henry will push. Source base v1.134.0 `a88fc207bfd3`. No deploy, live configuration, credentials, user audio, commands or data changes. Eco remains disabled.
 - A single empty worker opens after the required consent. No extra Node read of 140 MiB. Authorized capture renews idle expiry or replaces a retired worker. No speech or transmission from warmup. The worker can use RAM for up to 20 s without synthesizing anything. Keep the exact four-step native engine.
-- 101/101 focused tests passed on Node 22. Initial synthetic 75% CPU cold host runs, hard 250 MiB cap, 12 replies each. First audio after text submission was 1491 ms with four seconds of simulated lead, 2303 ms with 1.4 seconds. Lab peaks 230 and 231 MiB. Repeat across cold fixtures and record unprepared results separately. Discord live v1.130.0 untouched.
+- First checkpoint `60f1b9b79a17` passed 101/101 focused tests. Second checkpoint `test(voice): Hengs Discord v1.134.1 - isolate cold samples and count startup overhead`. Offline Node 22 passed 1,528/1,528. Henry will push both local commits. No deployment.
+- Synthetic lab, 250 MiB hard limit. Two 12-reply runs at 75% of a core reached 1491 ms after four seconds of simulated lead and 2303 ms after 1.4 s. Peaks 230 and 231 MiB. With cache eviction before each fixture, 6/6 separate starts at 75% passed after a 1.4 s allowance (2292 to 2872 ms, total elapsed 3692 to 4272 ms). Without lead at one core, 3785 and 4102 ms both missed. Suspended the remaining samples when Discord swap rose 7 MiB in one trial. Lab memory is incremental, excluding the bot. Do not claim reliable sub-3 s from zero. Keep Eco disabled. Next test on an isolated machine with comparable disk throughput and a larger host margin before considering any activation.
+- Lab removed. Live Discord v1.130.0 `b7e1bea192c6` CONNECTED and fresh with moving heartbeat, one consumer, zero restarts. WA inactive and Canox unchanged. No provider, microphone or real VC test.
 
 ## Hengs Discord v1.134.0
 

@@ -302,11 +302,12 @@ test('brief starvation only widens the local player window, never disables Stop 
   assert.ok(stopped && body.destroyed);
 });
 
-function lab({ latency = 1500, late = 0, count = 7 } = {}) {
+function lab({ latency = 1500, late = 0, count = 7, setup = 0, oversleep = 0 } = {}) {
   let time = 0, closed = 0;
   const sessions = [], output = [];
   const engine = {
     prepare(signal, cooldown) {
+      time += setup;
       sessions.push({ signal, cooldown });
       // A benchmark must never move a slow warmup outside its latency clock.
       return new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
@@ -320,9 +321,35 @@ function lab({ latency = 1500, late = 0, count = 7 } = {}) {
     },
     close() { closed++; },
   };
-  const clock = { wait: async ms => { time += ms; }, now: () => time, report: line => output.push(line) };
-  return { run: scenario => benchmark(engine, scenario, clock), sessions, output, closed: () => closed };
+  const clock = { wait: async ms => { time += ms + oversleep; }, now: () => time, report: line => output.push(line) };
+  return { run: (scenario, first) => benchmark(engine, scenario, { ...clock, first }), sessions, output, closed: () => closed };
 }
+
+test('single cold sample closes once, captures only the requested fixture and never hides setup or timer drift', async () => {
+  for (const first of [0, 5]) {
+    const r = lab({ setup: 20, latency: 2979 });
+    assert.equal(await r.run('--immediate', first), 0);
+    assert.equal(r.output.length, 1);
+    assert.ok(r.output[0].includes('SAMPLE=' + first + ' LEAD_MS=20 OPUS_MS=2979 TOTAL_MS=2999 GATE_MS=2999'));
+    assert.equal(r.closed(), 1);
+    assert.ok(r.sessions[0].signal.aborted);
+  }
+  assert.equal(await lab({ setup: 20, latency: 2980 }).run('--immediate', 1), 2);
+  assert.equal(await lab({ oversleep: 3, latency: 2997 }).run('--capture-overlap', 2), 2);
+  assert.equal(await lab({ late: 400 }).run('--consent', 3), 2);
+  const r = lab({ count: 5 });
+  await assert.rejects(r.run('--cooldown', 4), /INCOMPLETE/);
+  assert.equal(r.closed(), 1);
+});
+
+test('cold sample rejects arbitrary input and invalid indices before preparing the worker', async () => {
+  const r = lab();
+  for (const invalid of [-1, 6, 1.1, NaN, '0', 'custom input', null]) {
+    await assert.rejects(r.run('--immediate', invalid), /FIXTURE/);
+  }
+  assert.equal(r.sessions.length, 0);
+  assert.equal(r.output.length, 0);
+});
 
 test('voice lab separates fixed consent lead, sixth packet and total elapsed from an immediate request', async () => {
   for (const [scenario, lead] of [['--consent', 4000], ['--cooldown', 4000], ['--immediate', 0]]) {
