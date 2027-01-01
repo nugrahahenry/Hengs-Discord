@@ -2,6 +2,13 @@
 
 Updated: 2027-01-02
 
+## Hengs Discord v1.139.0
+
+- `feat(chat): Hengs Discord v1.139.0 - match everyday questions to public feature guides`. Local on ce97b2e. Henry will push the batch. No server, live provider, Discord session or other service touched.
+- Shared bot commands and VC chat now select existing public guides for caster, scrim, moderation reports, memes and news using one matching topic plus local synthetic similarity. Unknown or mixed intent falls back to the existing clarification path. Never fetch team records, grant permissions or invoke a command through a suggestion.
+- Verified the listener with mention, direct reply and cached no-ping reply, unrelated text, permission refusals, mixed subjects, plain messages and moderation. Integrated Node 22 suite passed 1545/1545 with no skips. The classifier is bounded, uses static examples and can abstain. No live voice or model quality claim.
+- Next after a separately authorized release, try a casual invitation, correct the mode, then retract it. Check another member cannot select it and verify scrim help shows directions only.
+
 ## Hengs Discord v1.138.0
 
 - `feat(voice): Hengs Discord v1.138.0 - carry intent through corrections and split requests`. Local on 48f2662. Henry will push, no deploy.

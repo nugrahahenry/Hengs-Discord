@@ -5,6 +5,12 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.139.0] - 2027-01-02
+
+### Hengs Discord v1.139.0
+
+- Pertanyaan sehari-hari di chat VC dan ruang perintah bersama dapat mengarah ke panduan publik scrim, caster, laporan, meme, dan berita. Pencocokan lokal memerlukan satu topik yang cukup jelas dan tidak menjalankan aksi.
+
 ## [1.138.0] - 2027-01-02
 
 ### Hengs Discord v1.138.0

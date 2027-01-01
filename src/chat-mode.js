@@ -5,6 +5,7 @@
 // data outside hasil-scrim.
 const { botCommands, isGalleryName } = require('./community-help');
 const { RESULT_CHOICES } = require('./scrim/service');
+const { publicGuide } = require('./semantic/public-guide');
 
 const INTENTS = Object.freeze(['chat', 'help', 'news', 'memes', 'analis', 'scrim', 'kirim', 'lapor', 'caster', 'event',
   'scrim_catat', 'scrim_hapus']);
@@ -134,6 +135,10 @@ function sharedClarification(msg, text, route) {
   const words = plain.replace(/\b(?:terima\s*kasih+|sama[ -]sama)\b/g, 'makasih').match(/[\p{L}\p{N}]+/gu) || [];
   if (!/[?❓❔]/.test(plain) && words.every(isSocial)) return null;
   if (route?.kind === 'permission') return 'Aku belum bisa menjalankan itu di sini. Coba pakai ' + privateAsk + ' supaya aku bisa jelaskan aksesnya secara privat.';
+  if (!route || route.kind === 'chat' || route.kind === 'help') {
+    const topic = publicGuide(plain);
+    if (topic) return guideFor(topic, guild);
+  }
   if (route?.kind === 'help' || /\b(?:fitur|bisa apa|bantuannya|cara pakai)\b/.test(plain)) return guideFor('help', guild);
   if (/\b(?:vc|voice|vois|mic|mute|unmute|hands ?free|ruang suara)\b/.test(plain)) {
     return 'Aku belum yakin maksudmu soal VC. Mau aku masuk, mulai ngobrol, keluar, atau kamu lagi ada kendala suara?';

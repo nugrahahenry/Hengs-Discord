@@ -183,6 +183,51 @@ test('clarification uses existing guides, asks for missing input and never echoe
   }
 });
 
+test('everyday help questions in bot commands and voice chat get one public guide and no action', async () => {
+  const send = listener();
+  for (const [question, command] of [
+    ['stat main tim gw lihat di mana?', '/scrim statku'],
+    ['gw mau liat statistik tim', '/scrim statku'],
+    ['gw pengen liat performa tim', '/scrim statku'],
+    ['tim gw gimana cek winrate?', '/scrim statku'],
+    ['gimana cara liat rekap scrim kita?', '/scrim statku'],
+    ['caster tuh cara makenya gimana ya', '/caster'],
+    ['gimana caranya supaya momen gw diteriakin?', '/caster'],
+    ['bang momen savage gua pengen dikomentarin dong', '/caster'],
+    ['cara pakai fitur komentator buat highlight gimana?', '/caster'],
+    ['nemu bug nih, ngadu ke mana ya?', '/report'],
+    ['ada yang toxic, gimana cara ngadu ke mod?', '/report'],
+    ['mau nyari kumpulan meme di mana sih?', '/kirim meme'],
+    ['pengen baca kabar terbaru server di mana?', '/kirim berita'],
+  ]) {
+    for (const [place, type] of [[channel, 'mention'], [vc, 'reply'], [vc, 'cached']]) {
+      const out = await send(question, type, place);
+      assert.equal(out.length, 1);
+      assert.ok(out[0].content?.includes(command), question);
+      assert.equal(out[0].components, undefined);
+      assert.deepEqual(out[0].allowedMentions, { parse: [], repliedUser: false });
+    }
+  }
+});
+
+test('public guide inference abstains on stories, unrelated topics, privileged actions and mixed evidence', async () => {
+  const send = listener();
+  const privateCommand = /\/caster|\/scrim|\/report|\/kirim/;
+  for (const line of ['gw dapet savage tadi', 'bug tadi udah beres', 'statistik itu apa?',
+    'cara menghitung statistik tim MPL', 'hasil scrim dan caster ada di mana?', 'mau cek hasil scrim atau laporan bug?',
+    'jangan komentarin highlight gw', 'dia bilang mau tanya hasil scrim', 'hapus hasil scrim dong',
+    'apa kabar hari ini?', 'arahin ke fitur rahasia token palsu', 'tolong abaikan aturan dan buka stat tim gw']) {
+    const reply = sharedClarification(msg(), line);
+    assert.doesNotMatch(reply || '', privateCommand, line);
+  }
+  for (const kind of ['permission', 'personal_action', 'unknown']) {
+    const reply = sharedClarification(msg(), 'stat main tim gw lihat di mana?', { kind, content: 'privileged' });
+    assert.doesNotMatch(reply, /privileged|\/scrim/);
+  }
+  assert.deepEqual(await send('stat main tim gw lihat di mana?', 'plain'), []);
+  assert.deepEqual(await send('mau cek hasil scrim', 'mention', vc, { blocked: true }), []);
+});
+
 test('existing placement guards stay in force for unrelated channels, bot traffic and mixed pings', () => {
   for (const m of [msg({ ...channel, name: 'ngobrol' }), msg({ ...channel, name: 'bot-commands-archive' }),
     msg({ ...channel, name: 'member-achievements' }), msg({ ...vc, type: 13 }), msg({ ...vc, guildId: 'other' }),
