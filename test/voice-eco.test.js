@@ -14,9 +14,9 @@ const packet = Buffer.from([3, 0, 248, 255, 254]);
 const packets = n => Buffer.concat(Array(n).fill(packet));
 const end = Buffer.alloc(2);
 
-function fixture(settings = {}) {
+function fixture() {
   const children = [];
-  const engine = createLocalSpeech('supertonic3-eco', { inspect() {}, ...settings, launch(file, args, options) {
+  const engine = createLocalSpeech('supertonic3-eco', { inspect() {}, launch(file, args, options) {
     const stdin = new EventEmitter(), stdout = new EventEmitter();
     const child = Object.assign(new EventEmitter(), { file, args, options, stdin, stdout,
       exitCode: null, killed: false, kill() { this.killed = true; } });
@@ -39,28 +39,54 @@ test('eco voice is opt-in and refuses missing installations and unsafe speech be
   assert.equal(children.length, 0);
 });
 
-test('read-ahead without a known throttle never launches the model and is cancelled on Stop', async () => {
-  const requests = [], logs = [];
-  const engine = createLocalSpeech('supertonic3-eco', {
-    inspect() {}, launch() { assert.fail('unexpected inference'); },
-    logger: code => logs.push(code),
-    async prime(root, signal) { requests.push(signal); if (requests.length === 2) throw Error('private'); },
-  });
-  await engine.prepare(AbortSignal.abort());
-  assert.equal(requests.length, 0);
-  await engine.prepare(signal());
-  await engine.prepare(signal());
-  assert.equal(requests.length, 1);
+test('consent opens just one empty Eco worker without a known limit, even after repeated prepare', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { engine, children } = fixture();
+  const session = new AbortController();
+  engine.prepare(AbortSignal.abort());
+  assert.deepEqual(children, []);
+  engine.prepare(session.signal);
+  engine.prepare(session.signal);
+  assert.equal(children.length, 1);
+  const [child] = children;
+  assert.equal(child.input, undefined);
+  await assert.rejects(engine.speak('@everyone', session.signal));
+  await assert.rejects(engine.speak('Halo.', AbortSignal.abort()));
+  t.mock.timers.tick(19999);
+  assert.equal(child.input, undefined);
+  assert.equal(child.killed, false);
+  t.mock.timers.tick(1);
+  assert.equal(child.killed, true);
+  const next = engine.speak('Halo.', session.signal);
+  assert.ok(children[1].input);
+  children[1].stdout.emit('data', Buffer.concat([packets(6), end]));
+  assert.equal((await (await next).toArray()).length, 6);
   engine.close();
-  assert.ok(requests[0].aborted);
-  await engine.prepare(signal());
-  assert.deepEqual(logs, ['LOCAL_TTS_READ_AHEAD_FAILED']);
-  engine.close();
+});
+
+test('authorized capture renews an idle worker, a foreign signal cannot and a late turn can prepare again', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { engine, children } = fixture();
+  const session = new AbortController();
+  engine.prepare(session.signal);
+  t.mock.timers.tick(19000);
+  engine.prepare(session.signal);
+  t.mock.timers.tick(18000);
+  assert.equal(children.length, 1);
+  assert.equal(children[0].killed, false);
+  engine.prepare(signal());
+  t.mock.timers.tick(2000);
+  assert.equal(children[0].killed, true);
+  engine.prepare(session.signal);
+  assert.equal(children.length, 2);
+  assert.equal(children[1].input, undefined);
+  session.abort();
+  assert.ok(children[1].killed);
 });
 
 test('known throttling primes one idle worker without input, never kills a real turn on its idle deadline', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const { engine, children } = fixture({ async prime() {} });
+  const { engine, children } = fixture();
   const session = new AbortController();
   await engine.prepare(session.signal, 60000);
   await engine.prepare(session.signal, 60000);
@@ -81,8 +107,8 @@ test('known throttling primes one idle worker without input, never kills a real 
 
 test('speculative worker expires at cooldown or 20 seconds, never created on brief or invalid limits', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  for (const delay of [0, -1, NaN, Infinity, '50000', 4999, 5000, 60000]) {
-    const { engine, children } = fixture({ async prime() {} });
+  for (const delay of [-1, NaN, Infinity, '50000', 4999, 5000, 60000]) {
+    const { engine, children } = fixture();
     await engine.prepare(signal(), delay);
     if (delay === 5000 || delay === 60000) {
       t.mock.timers.tick(Math.min(20000, delay) - 1);
@@ -94,39 +120,50 @@ test('speculative worker expires at cooldown or 20 seconds, never created on bri
   }
 });
 
-test('a slow cancelled warmup cannot spawn or close the next session worker', async () => {
-  let resolve;
-  const { engine, children } = fixture({ prime() {
-    if (!resolve) return new Promise(done => { resolve = done; });
-  } });
-  const old = new AbortController();
-  const pending = engine.prepare(old.signal, 60000);
-  engine.close();
-  await pending;
-  await engine.prepare(signal(), 60000);
-  resolve();
-  old.abort();
-  await flush();
+test('an immediate reply reaches stdin without waiting for a second reader, Stop kills startup', async () => {
+  const { engine, children } = fixture();
+  const session = new AbortController();
+  engine.prepare(session.signal);
+  const pending = engine.speak('Halo.', signal());
   assert.equal(children.length, 1);
-  assert.equal(children[0].killed, false);
-  engine.close();
+  assert.ok(children[0].input);
+  session.abort();
+  assert.equal(children[0].killed, true);
+  children[0].stdout.emit('data', Buffer.concat([packets(6), end]));
+  await assert.rejects(pending, /VOICE_LOCAL_TTS_FAILED/);
 });
 
-test('Stop during file reads prevents a delayed worker launch, even after the read resolves', async () => {
-  let complete, launches = 0;
-  const engine = createLocalSpeech('supertonic3-eco', {
-    inspect() {}, launch() { launches++; throw Error('unexpected'); },
-    prime: () => new Promise(resolve => { complete = resolve; }),
+test('stale worker crashes, timers and aborts cannot cancel a replacement session', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { engine, children } = fixture();
+  const old = new AbortController();
+  engine.prepare(old.signal, 5000);
+  const [first] = children;
+  first.emit('exit', 1);
+  const current = new AbortController();
+  engine.prepare(current.signal);
+  old.abort();
+  first.stdout.emit('data', packets(8));
+  first.emit('error', Error('stale'));
+  t.mock.timers.tick(5000);
+  assert.equal(children.length, 2);
+  assert.equal(children[1].killed, false);
+  assert.equal(children[1].input, undefined);
+  current.abort();
+  assert.equal(children[1].killed, true);
+});
+
+test('failed empty worker startup logs a fixed code and does not poison the engine', async () => {
+  const logs = [];
+  let calls = 0;
+  const engine = createLocalSpeech('supertonic3-eco', { inspect() {},
+    launch() { calls++; throw Error('private detail'); }, logger: code => logs.push(code),
   });
-  const controller = new AbortController();
-  const prep = engine.prepare(controller.signal, 60000);
-  const pending = engine.speak('Halo.', controller.signal);
-  assert.equal(launches, 0);
-  controller.abort();
-  complete();
-  await prep;
-  await assert.rejects(pending, /VOICE_LOCAL_TTS_FAILED/);
-  assert.equal(launches, 0);
+  engine.prepare(signal());
+  assert.deepEqual(logs, ['LOCAL_TTS_PREPARE_FAILED']);
+  await assert.rejects(engine.speak('Halo.', signal()), /VOICE_LOCAL_TTS_FAILED/);
+  assert.equal(calls, 2);
+  engine.close();
 });
 
 test('clause boundaries preserve Indonesian words, punctuation and counts even for unusually long input', () => {

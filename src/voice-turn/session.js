@@ -358,6 +358,17 @@ function createVoiceSessions({ home, voice, providers, localSpeech, chatQuota, h
     }
   }
 
+  function prepareLocal(s) {
+    if (!localSpeech?.prepare) return;
+    const signal = s.controller.signal;
+    const cooldown = Math.max(0, speechPausedUntil - now());
+    // Warmup gets only session lifetime and remaining cooldown. Never wait
+    // for it before capturing the speaker or requesting the primary voice.
+    void Promise.resolve().then(() => {
+      if (!signal.aborted) return localSpeech.prepare(signal, cooldown);
+    }).catch(() => { if (!signal.aborted) logger('LOCAL_TTS_PREPARE_FAILED'); });
+  }
+
   async function turn(s, id) {
     const turnController = new AbortController();
     const signal = AbortSignal.any([s.controller.signal, turnController.signal, AbortSignal.timeout(65_000)]);
@@ -387,6 +398,7 @@ function createVoiceSessions({ home, voice, providers, localSpeech, chatQuota, h
       else await refresh(s);
       check();
       stage = 'CAPTURE';
+      prepareLocal(s);
       const audio = await io.capture(s.connection, id, signal);
       check();
       stage = 'STT';
@@ -528,15 +540,7 @@ function createVoiceSessions({ home, voice, providers, localSpeech, chatQuota, h
         s.active = true;
         s.status = s.auto ? 'arming' : 'ready';
         arm(s, SESSION_MS);
-        // A session may outlive several turns. Send only lifetime and local
-        // cooldown, never speaker identity, audio, text or provider secrets.
-        if (localSpeech?.prepare) {
-          const signal = s.controller.signal;
-          const cooldown = Math.max(0, speechPausedUntil - now());
-          void Promise.resolve().then(() => {
-            if (!signal.aborted) return localSpeech.prepare(signal, cooldown);
-          }).catch(() => { if (!signal.aborted) logger('LOCAL_TTS_PREPARE_FAILED'); });
-        }
+        prepareLocal(s);
         if (s.auto) return armAutomatic(s);
       }
       return refresh(s);

@@ -5,6 +5,13 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.134.1] - 2027-01-01
+
+### Hengs Discord v1.134.1
+
+- Supertonic Eco membuka satu worker tanpa teks setelah persetujuan lengkap. Worker memuat sendiri bobot yang diperlukan sehingga jawaban pertama tidak perlu menunggu pembacaan file oleh Node.
+- Persiapan ini dapat memakai memori saat Puck tersedia. Worker kosong kedaluwarsa paling lambat setelah 20 detik. Stop dan perubahan peserta tetap menutupnya. Tidak ada perubahan model, jumlah langkah sintesis, izin, atau pengaturan bawaan.
+
 ## [1.134.0] - 2027-01-01
 
 ### Hengs Discord v1.134.0

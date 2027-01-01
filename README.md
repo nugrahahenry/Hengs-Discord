@@ -1,7 +1,7 @@
 # 🤖 Hengs Discord Bot — Henzzz
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.134.0** · Smart Voice Warmup untuk Supertonic Eco di VC.
+**Hengs Discord v1.134.1** · Persiapan Supertonic Eco langsung di worker suara.
 
 ### Ngobrol saat VC ramai
 
@@ -136,7 +136,9 @@ Untuk operator, aktifkan hanya setelah memeriksa izin View Channel, Connect, Spe
 
 Pilihan **Eco** memakai worker Linux x64, empat langkah sintesis dan suara Indonesia preset 8. Jawaban panjang dipecah di batas kata atau klausa. Worker memeriksa durasi seluruh jawaban sebelum mengirim audio. Pemutar menerima paket Opus 20 ms langsung dan tetap mengecek persetujuan tiap paket.
 
-**Smart Voice Warmup** mulai membaca file model saat persetujuan sesi lengkap. Mode Cuma aku menunggu persetujuan pemanggil. Mode grup menunggu semua peserta. Hengs memberi waktu 3,5 detik untuk membaca bobot di latar belakang tanpa akses ke mic, transkrip, riwayat atau jaringan. Puck tetap bisa langsung menjawab. Kalau masa tunggu Puck dari sesi sebelumnya masih tersisa minimal 5 detik, Hengs juga bisa membuka worker tanpa memasukkan teks. Worker yang belum terpakai ditutup saat masa tunggu habis atau setelah 20 detik sejak persetujuan, mana yang lebih dulu. Stop, perubahan peserta dan akhir sesi membatalkan persiapan. Sintesis lokal tetap hanya untuk pembatasan Puck sebelum audio pertama.
+**Smart Voice Warmup** membuka satu worker Eco kosong segera setelah semua izin sesi lengkap. Di Cuma aku, cukup pemanggil yang setuju. Di grup, semua peserta harus setuju. Worker memetakan bobot sendiri. Persiapan memakai RAM sementara meski Puck tersedia, tanpa menerima teks, audio, identitas peserta atau riwayat. Puck tetap menjadi pilihan pertama.
+
+Setelah 20 detik tanpa pemakaian, worker kosong ditutup. Saat giliran sah dimulai, Hengs memperpanjang batas waktu itu atau menyiapkan ulang worker sambil mendengarkan. Jika Puck sudah dibatasi, batas waktu mengikuti sisa masa tunggu sampai maksimal 20 detik. Bila tersisa kurang dari 5 detik, Hengs melewati persiapan baru. Sintesis lokal hanya dimulai untuk pembatasan Puck sebelum audio pertama. Stop, perubahan peserta dan akhir sesi menutup worker.
 
 ##### Membangun dan mengukur Eco
 

@@ -24,25 +24,6 @@ function inspectRuntime(root) {
   }
 }
 
-// Read weights only. Warming the shared library in full admits unused pages
-// to the cache. Never run a second disk reader against a cold worker.
-async function readAhead(root, signal) {
-  const block = Buffer.allocUnsafe(256 * 1024);
-  let remaining = 140 * 1024 * 1024;
-  for (const name of files.filter(file => file.endsWith('.ort'))) {
-    signal.throwIfAborted();
-    const file = await fs.promises.open(path.join(root, name), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
-    try {
-      while (remaining > 0) {
-        signal.throwIfAborted();
-        const { bytesRead } = await file.read(block, 0, Math.min(remaining, block.length), null);
-        if (!bytesRead) break;
-        remaining -= bytesRead;
-      }
-    } finally { await file.close(); }
-    if (!remaining) break;
-  }
-}
 
 // Prefer clause boundaries and never cut through a word. Keep joined text auditable.
 function phrases(value) {
@@ -82,7 +63,7 @@ class LocalOpus extends Readable {
 }
 
 function createEcoSpeech({
-  root = '/opt/hengs/discord-tts-eco', launch = spawn, inspect = inspectRuntime, prime = readAhead,
+  root = '/opt/hengs/discord-tts-eco', launch = spawn, inspect = inspectRuntime,
   logger = code => console.warn('[voice-turn] ' + code),
 } = {}) {
   try { inspect(root); } catch {
@@ -91,39 +72,33 @@ function createEcoSpeech({
   }
   let child, job, preparation;
 
+  // The worker maps its own weights. A second, sequential reader delayed
+  // cold replies and could evict pages before the native loader used them.
+  // Consent permits a bounded empty worker, never speculative synthesis.
   function prepare(session, cooldown = 0) {
-    if (session.aborted || child || job || preparation) return;
-    const controller = new AbortController();
-    const stop = AbortSignal.any([session, controller.signal, AbortSignal.timeout(3500)]);
-    const state = preparation = { controller, session };
-    session.addEventListener('abort', close, { once: true });
-    // Only reserve a worker when a previous turn already established a
-    // throttle. The idle budget starts at consent, including time spent on I/O.
-    if (Number.isSafeInteger(cooldown) && cooldown >= 5000) {
-      state.idle = setTimeout(() => {
-        state.idle = undefined;
-        if (preparation === state && child && !job) close();
-      }, Math.min(cooldown, 20000));
-      state.idle.unref?.();
+    if (session.aborted || job) return;
+    if (!Number.isSafeInteger(cooldown) || cooldown < 0 || (cooldown && cooldown < 5000)) return;
+    // An authorized capture may start just before idle expiry, or long
+    // after it. Renew only this session's unused worker, never a busy one.
+    if (child && (preparation?.session !== session || !preparation.idle)) return;
+    const state = preparation ??= { session };
+    if (!child) session.addEventListener('abort', close, { once: true });
+    clearTimeout(state.idle);
+    const timer = state.idle = setTimeout(() => {
+      if (preparation === state && state.idle === timer && !job) close();
+    }, Math.min(cooldown || 20000, 20000));
+    timer.unref?.();
+    if (child) return;
+    try { open(); } catch {
+      close();
+      logger('LOCAL_TTS_PREPARE_FAILED');
     }
-    const deadline = new Promise(resolve => stop.addEventListener('abort', resolve, { once: true }));
-    const read = (async () => {
-      try { await prime(root, stop); } catch {
-        if (!stop.aborted) logger('LOCAL_TTS_READ_AHEAD_FAILED');
-        return;
-      }
-      if (!state.idle || preparation !== state || stop.aborted || job || child) return;
-      try { open(); } catch { logger('LOCAL_TTS_PREPARE_FAILED'); }
-    })();
-    state.task = Promise.race([read, deadline]);
-    return state.task;
   }
 
   function close() {
     if (preparation) {
       clearTimeout(preparation.idle);
       preparation.session.removeEventListener('abort', close);
-      preparation.controller.abort();
       preparation = undefined;
     }
     const old = child;
@@ -195,14 +170,9 @@ function createEcoSpeech({
         timer: setTimeout(close, 15000) };
       signal.addEventListener('abort', close, { once: true });
       audio.once('close', () => { if (job === current) close(); });
-      function submit() {
-        if (job !== current || signal.aborted) return;
-        try {
-          (child || open()).stdin.write(bytes, error => { if (error && job === current) close(); });
-        } catch { close(); }
-      }
-      if (preparation) preparation.task.then(submit);
-      else submit();
+      try {
+        (child || open()).stdin.write(bytes, error => { if (error && job === current) close(); });
+      } catch { close(); }
     });
   }
 

@@ -1117,7 +1117,7 @@ test('solo warmup starts at consent without content or capture and survives a co
   assert.ok(!r.events.some(e => /capture|spent|stt|play/.test(e)));
   activity(r, 'a');
   await flush();
-  assert.equal(seen.length, 1);
+  assert.deepEqual(seen, [[seen[0][0], 0], [seen[0][0], 0]]);
   assert.equal(seen[0][0].aborted, false);
   assert.deepEqual(r.logs, []);
   assert.ok(r.events.includes('play'));
@@ -1154,7 +1154,7 @@ test('a throwing or rejected warmup does not block Puck or log private errors', 
     await r.ready();
     await r.click('talk');
     assert.ok(r.events.includes('play'));
-    assert.deepEqual(r.logs, ['LOCAL_TTS_PREPARE_FAILED']);
+    assert.deepEqual(r.logs, ['LOCAL_TTS_PREPARE_FAILED', 'LOCAL_TTS_PREPARE_FAILED']);
   }
 });
 
@@ -1218,7 +1218,7 @@ test('only the remaining backoff crosses sessions and preparing alone never spen
   r.tick(12000);
   await r.start();
   await tap(r, 'Saya setuju');
-  assert.deepEqual(delays, [0, 48000]);
+  assert.deepEqual(delays, [0, 0, 48000]);
   assert.equal(r.events.filter(e => e === 'spent-a').length, 1);
   assert.equal(r.events.filter(e => e === 'capture-a').length, 1);
 });

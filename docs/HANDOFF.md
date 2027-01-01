@@ -2,6 +2,12 @@
 
 Updated: 2027-01-01
 
+## Hengs Discord v1.134.1
+
+- `fix(voice): Hengs Discord v1.134.1 - start the Eco worker directly after consent`. Local only. Henry will push. Source base v1.134.0 `a88fc207bfd3`. No deploy, live configuration, credentials, user audio, commands or data changes. Eco remains disabled.
+- A single empty worker opens after the required consent. No extra Node read of 140 MiB. Authorized capture renews idle expiry or replaces a retired worker. No speech or transmission from warmup. The worker can use RAM for up to 20 s without synthesizing anything. Keep the exact four-step native engine.
+- 101/101 focused tests passed on Node 22. Initial synthetic 75% CPU cold host runs, hard 250 MiB cap, 12 replies each. First audio after text submission was 1491 ms with four seconds of simulated lead, 2303 ms with 1.4 seconds. Lab peaks 230 and 231 MiB. Repeat across cold fixtures and record unprepared results separately. Discord live v1.130.0 untouched.
+
 ## Hengs Discord v1.134.0
 
 - `feat(voice): Hengs Discord v1.134.0 - prepare Eco speech after session consent`. Local checkpoint on main. Henry will push manually. Discord v1.130.0 `b7e1bea192c6` stays live. Eco is experimental and off. No runtime, WA, Canox, command or permission changes.
