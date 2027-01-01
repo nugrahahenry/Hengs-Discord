@@ -11,6 +11,11 @@ const { occupants } = require('./voice-turn/roster');
 const { parseVoiceRequest, hasVoiceDestination, localVoiceCue } = require('./voice-turn/request');
 const { createChoices, eligibleText } = require('./voice-turn/choices');
 const { adaptiveHint } = require('./voice-turn/adaptive-intent');
+const { dialogueKind } = require('./conversation-context');
+
+function refersToDiscussion(text) {
+  return ['aside', 'retract', 'resume', 'change'].includes(dialogueKind(text));
+}
 
 const silentHint = 'Mic masih mati. Pakai `/voice ngobrol` lalu pilih **Cuma aku** untuk manual atau Hands-Free sendiri. Untuk grup otomatis, semua klik **Setuju Hands-Free**.';
 const talkHint = 'Aku udah di sini 🎧 Klik **Mulai ngobrol**, lalu **Cuma aku** untuk manual atau Hands-Free sendiri. Untuk grup, semua klik **Setuju Hands-Free**. Ketik “setuju” aja belum cukup.';
@@ -57,6 +62,7 @@ function voiceDecision(msg, botId, allowQuestion = false, choices) {
   const together = Boolean(own && own === botRoom);
   const followUp = choices?.followUp(msg, text);
   if (followUp) return followUp;
+  if (refersToDiscussion(text)) return null;
   const direct = parseVoiceRequest(text, { together, connected: Boolean(botRoom), ownVoiceChat: voiceChat && here.id === own });
   const cue = choices && (voiceChat || slugOf(here.name) === 'bot-commands') && localVoiceCue(text, voiceChat);
   if (cue === 'consent' && (!together || here.id !== own)) return null;
@@ -116,6 +122,7 @@ function createVoiceResponder(call, sessions, options) {
     const own = msg.member.voice?.channelId;
     const botRoom = msg.guild.members?.me?.voice?.channelId;
     const normalized = text.toLowerCase().replace(/\s+/g, ' ').trim();
+    if (refersToDiscussion(normalized)) return false;
     const voiceChat = msg.channel.type === ChannelType.GuildVoice;
     if (!own || (voiceChat && msg.channelId !== own)) return false;
     const context = { together: own === botRoom, connected: Boolean(botRoom), ownVoiceChat: voiceChat };

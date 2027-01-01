@@ -2,6 +2,13 @@
 
 Updated: 2027-01-02
 
+## Hengs Discord v1.141.0
+
+- `feat(voice): Hengs Discord v1.141.0 - preserve speaker goals across detours and retractions`. Local on 6c43f4c. Henry will push. No deployment, provider calls, live VC, WA or Canox changes.
+- Follow the speaker's latest resumed subject and revision within the existing three-pair session window. A change can replace unfinished speech without releasing listen-only mode. An addressed revision can replace an unexpired choice with the original deadline. A retracted joke can retire that choice. Neither activates voice or grants consent.
+- Reproduced wrong detour, stale fragment and inappropriate tone. Full QA exposed loss of a single trailing speaker cue in the answer adapter. Restored this input for ordinary turns while keeping it out of named lookup. Node 22 offline rerun passed 130/130 focused and 1557/1557 full, including stale controls, actor/channel boundaries, second returns and TTS isolation.
+- After a separately authorized deployment, try a scrim decision, a revision, a study detour and a return to the scrim in one session. Check actual Indonesian transcription, delivery and model wording, which offline tests cannot verify.
+
 ## Hengs Discord v1.140.0
 
 - `feat(chat): Hengs Discord v1.140.0 - resume named topics and distinguish jokes from revised decisions`. Local on aed1f97, Henry will push. No deployment.

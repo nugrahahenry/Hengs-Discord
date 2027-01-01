@@ -3,10 +3,66 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { voicePlan, naturalReply, speechStyle } = require('../src/voice-turn/persona');
+const { voiceHistory } = require('../src/conversation-context');
 
 const user = content => ({ role: 'user', content });
 const bot = content => ({ role: 'assistant', content });
 const plan = (text, history = []) => voicePlan(text, history);
+
+test('resuming a VC goal across a detour keeps the latest decision, not the detour or its tone', () => {
+  let h = [];
+  const say = q => { h = voiceHistory(h, q, 'ok'); };
+  say('Susun strategi scrim Orbit');
+  say('gw berubah pikiran, pakai formasi kedua');
+  say('kasih jokes dong');
+  const back = 'balik lagi ke Orbit tadi';
+  const p = plan(back, h);
+  assert.deepEqual(p.history, h.slice(0, 4));
+  assert.equal(p.delivery, 'game');
+  assert.doesNotMatch(p.guidance, /Orbit|formasi kedua/);
+  say(back);
+  say('lanjut dong');
+  assert.equal(h.length, 6);
+  assert.equal(h[0].content, 'Susun strategi scrim Orbit');
+  assert.equal(h[2].content, 'gw berubah pikiran, pakai formasi kedua');
+  assert.equal(plan('terus?', h).delivery, 'game');
+  assert.equal(plan('gw berubah pikiran, formasi awal aja', h).delivery, 'repair');
+  assert.deepEqual(plan('balik ke Pluto tadi', h).history, []);
+  assert.deepEqual(plan(back, [user('main game'), bot('Orbit')]).history, []);
+  assert.deepEqual(plan(back, [user('strategi Orbit')]).history, []);
+  assert.deepEqual(plan(back, [...h, user('ganti topik ke kuliah')]).history, []);
+  assert.deepEqual(plan('terus?', [user('materi'), bot('ok'), user('ganti topik ke gitar')]).history,
+    [user('ganti topik ke gitar')]);
+  assert.deepEqual(plan('terus?', [{ role: 'system', content: 'Orbit' }]).history, []);
+  say('ganti topik ke kuliah');
+  assert.deepEqual(plan(back, h).history, []);
+});
+
+test('a second return tracks the most recently resumed subject instead of the newest detour', () => {
+  let h = voiceHistory([], 'susun strategi scrim Orbit', 'ok');
+  h = voiceHistory(h, 'jelasin materi kuliah', 'ok');
+  const back = 'lanjutin Orbit yang tadi';
+  assert.deepEqual(plan(back, h).history, h.slice(0, 2));
+  h = voiceHistory(h, back, 'ok');
+  const p = plan('balik ke yang tadi', h);
+  assert.equal(p.delivery, 'game');
+  assert.deepEqual(p.history, [...h.slice(0, 2), ...h.slice(-2)]);
+});
+
+test('explicit joke withdrawals, real concern and quoted jokes have distinct VC treatment', () => {
+  const serious = [user('gue lagi panik'), bot('oke')];
+  assert.equal(plan('wkwk gw tadi cuma bercanda', serious).delivery, 'calm');
+  assert.equal(plan('canda doang kok').delivery, 'playful');
+  for (const s of ['dia bilang cuma bercanda', 'arti kata bercanda apa?', 'gue ga bercanda', 'gue panik wkwk']) {
+    assert.notEqual(plan(s).delivery, 'playful', s);
+  }
+  let h = voiceHistory([], 'jelasin materi fotosintesis', 'ok');
+  h = voiceHistory(h, 'ralat belajar jam empat pagi', 'ok');
+  h = voiceHistory(h, 'tadi gw cuma becanda', 'ok');
+  const p = plan('terus?', h);
+  assert.equal(p.delivery, 'study');
+  assert.deepEqual(p.history, [user('jelasin materi fotosintesis'), bot('ok')]);
+});
 
 test('the same teammate persona adapts to a real topic and steps back on sensitive turns', () => {
   assert.match(plan('bro lagi apa').guidance, /teman satu tim/i);

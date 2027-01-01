@@ -38,7 +38,13 @@ function turnKind(value) {
 // Only for dialogue context. Do not use these to admit plain burst messages,
 // authorize a tool or infer consent.
 const RETURN = /^(?:(?:balik|kembali)(?: lagi)? ke|(?:lanjut(?:in|kan)?|sambung(?:in)?) (?:bahas|soal|tentang|topik)|bahas lagi)(?: (?:obrolan|topik|soal|bahasan))? (.+)$/;
-const CHANGE = /^(?:(?:gw|gue|gua|aku|saya) )?(?:berubah pikiran|ganti pikiran|(?:ga|gak|gk|ngga|nggak|enggak|tidak) ?jadi|batal(?:in)? yang tadi|mending(?:an)? .+ aja\b)/;
+const RETURN_BY_NAME = /^(?:lanjut(?:in|kan)?|sambung(?:in)?) (?!yang (?:tadi|barusan)\b)(.+?) (?:yang )?(?:tadi|barusan)\b/;
+const CHANGE = /^(?:(?:gw|gue|gua|aku|saya) )?(?:berubah pikiran|ganti pikiran|(?:ga|gak|gk|ngga|nggak|enggak|tidak) ?jadi|batal(?:in)? yang tadi|mending(?:an)? .+ aja)\b/;
+
+function topicReference(text) {
+  if (/^(?:balik|kembali)(?: lagi)? ke (?:rumah|kampus|kantor|lobi|lobby|sekolah|kos)\b/.test(text)) return null;
+  return RETURN.exec(text)?.[1] || RETURN_BY_NAME.exec(text)?.[1];
+}
 
 function opening(value) {
   return referenceText(value).replace(/^(?:(?:oke|ok|nah|eh|iya|ya|tolong|coba)[ ,.!]+){1,4}/, '');
@@ -51,7 +57,7 @@ function dialogueKind(value) {
   if (joke) return joke;
   const text = opening(value);
   if (CHANGE.test(text) && !/\b(?:contoh|bilang|katanya|dia|mereka|kalau|misal)\b|\?$/.test(text)) return 'change';
-  if (RETURN.test(text) && !/^(?:balik|kembali)(?: lagi)? ke (?:rumah|kampus|kantor|lobi|lobby|sekolah|kos)\b/.test(text)) return 'resume';
+  if (topicReference(text)) return 'resume';
   return basic;
 }
 
@@ -124,21 +130,29 @@ function voiceHistory(history, text, reply) {
   const entries = turnKind(text) === 'switch' ? [] : history.slice(-6);
   entries.push({ role: 'user', content: text }, { role: 'assistant', content: reply });
   if (entries.length <= 6) return entries;
-  // Only a single uninterrupted chain can pin the first question.
-  for (let i = 2; i < entries.length; i += 2) {
-    if (!['repair', 'follow'].includes(turnKind(entries[i].content))) return entries.slice(-6);
+  // If returning to an older thread, spend the three pairs on that thread
+  // first. A detour must not evict the original subject or its revision.
+  const pairs = [];
+  for (let i = 0; i < entries.length; i += 2) pairs.push(entries.slice(i, i + 2));
+  const { groups } = discussion(pairs, '');
+  const active = groups.find(group => group.end === pairs.length - 1);
+  if (!active || active.entries.length < 4) return entries.slice(-6);
+  const keep = new Set(fitChain(active.entries, 6, Infinity));
+  if (keep.size < 6) {
+    const other = pairs.findLast(pair => !keep.has(pair[0]) && groups.some(g => g.entries.includes(pair[0])));
+    if (other) for (const row of other) keep.add(row);
   }
-  return fitChain(entries, 6, Infinity);
+  return entries.filter(row => keep.has(row));
 }
 
 // Resolve explicit references only from the speaker's own words. Do not use
 // answers, quoted examples, or recency to break a tie between two subjects.
 function referencedGroup(groups, message) {
-  const reference = RETURN.exec(opening(message))[1];
+  const reference = topicReference(opening(message));
   const subject = reference.split(/[,!?.]|\b(?:tadi|barusan|kemarin)\b/)[0];
   const wanted = [...keywords(subject)].filter(w => !['topik', 'proyek', 'rencana', 'obrolan', 'bahasan'].includes(w));
   if (!wanted.length) return /^(?:yang )?(?:tadi|barusan|sebelumnya)\b/.test(reference)
-    ? groups.at(-1) : null;
+    ? groups.reduce((last, group) => !last || group.end > last.end ? group : last, null) : null;
   const matches = groups.filter(group => wanted.every(word => group.subject.has(word)));
   return matches.length === 1 ? matches[0] : null;
 }

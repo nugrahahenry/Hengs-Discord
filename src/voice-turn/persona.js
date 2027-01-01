@@ -3,7 +3,7 @@
 const { cueText, buildGuidance, hengsCharacter, polish } = require('../adaptive-persona');
 const { guidance: preferenceGuidance, validPreferences } = require('../smart-memory/preferences');
 const { startsTopic, voiceCues } = require('./cues');
-const { followUpGuidance } = require('../conversation-context');
+const { cleanText, dialogueKind, followUpGuidance, selectHistory } = require('../conversation-context');
 
 // Never interpolate a transcript, member name or model output into speech instructions.
 const STYLES = Object.freeze({
@@ -68,8 +68,13 @@ function structure(text, { cues, topic, hint, noAdvice }, saved) {
 function voicePlan(question, recent, preferences, { afterListening = false } = {}) {
   const text = cueText(question);
   const pairs = recent.slice(-6);
-  const boundary = pairs.findLastIndex(m => m.role === 'user' && startsTopic(m.content));
-  const history = startsTopic(text) ? [] : pairs.slice(Math.max(0, boundary));
+  // The answer adapter also accepts a final speaker cue without a reply.
+  // Preserve it for ordinary turns, never as evidence for a named return.
+  const pending = pairs.at(-1);
+  const cue = pending?.role === 'user' && cleanText(pending.content, 600);
+  const history = cue && startsTopic(cue) ? [] : selectHistory(pairs, question, 'shared');
+  if (cue && !['switch', 'resume'].includes(dialogueKind(question)) &&
+      !['aside', 'retract'].includes(dialogueKind(cue))) history.push({ role: 'user', content: cue });
   const turn = voiceCues(text, history, afterListening);
   const { cues, topic } = turn;
   const saved = preferences?.voice === true && validPreferences(preferences) && !cues.sober ? preferences : null;

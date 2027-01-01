@@ -7,7 +7,7 @@ const { statKind } = require('../utils/server-stats');
 const { doorType } = require('../voice-rooms/rules');
 const { occupants } = require('./roster');
 const { hasVoiceDestination } = require('./request');
-const { turnKind, referenceText } = require('../conversation-context');
+const { turnKind, dialogueKind, referenceText } = require('../conversation-context');
 
 const PREFIX = 'hengs-vc-choice:';
 const TTL = 90_000;
@@ -45,9 +45,12 @@ function samePlace(guild, member, roomId, botRoom) {
 // Only suggest a button. Ordinals refer to the choices actually shown, never
 // to an invisible action, another user's list, or the cancel button.
 function revisedOption(text, entry) {
-  if (!['repair', 'follow'].includes(turnKind(text)) || !/^[a-z0-9 ,.!?-]+$/.test(text)) return null;
+  const kind = dialogueKind(text);
+  if (!['repair', 'follow', 'change'].includes(kind) || !/^[a-z0-9 ,.!?-]+$/.test(text)) return null;
+  if (kind === 'change' && !entry.panel) return null;
   const plain = referenceText(text).replace(/[,.!?]+/g, ' ').replace(/\s+/g, ' ').trim()
     .replace(/^(?:(?:eh|nah|oke|btw|ralat|koreksi|bukan itu|maksud(?:ku|nya| (?:gw|gue|gua|aku|saya))) ){1,4}/, '')
+    .replace(/^(?:(?:gw|gue|gua|aku|saya) )?(?:berubah|ganti) pikiran /, '')
     .replace(/(?: (?:aja|dong|deh|ya|dulu)){1,3}$/, '');
   if (/^yang (?:pertama|ke[ -]?1)$/.test(plain)) return entry.options[0];
   if (/^yang (?:kedua|ke[ -]?2)$/.test(plain)) return entry.options[1] || 'unsure';
@@ -59,7 +62,7 @@ function revisedOption(text, entry) {
   if (/^(?:ngobrol|bicara|ngomong|unmute|buka mic|masuk (?:dan |sambil )?ngobrol)$/.test(goal)) return entry.botRoom ? 'talk' : 'join-talk';
   if (/^(?:masuk|join|temenin|nemenin|temani|diem|diam)(?: vc)?$/.test(goal) && !entry.botRoom) return 'join';
   if (/^(?:keluar|cabut|leave)(?: vc)?$/.test(goal) && entry.botRoom) return 'leave';
-  return entry.panel && turnKind(text) === 'repair'
+  return entry.panel && (kind === 'repair' || kind === 'change')
     ? adaptiveHint(plain, { together: Boolean(entry.botRoom), revising: true }) : null;
 }
 
@@ -100,6 +103,7 @@ function createChoices({ home, complete, quota, now = Date.now }, execute) {
     if (!current(entry, msg.guild, msg.member)) return null;
     const exact = entry.panel?.id && msg.reference?.channelId === entry.channel && msg.reference.messageId === entry.panel.id;
     if (!exact && (msg.reference || msg.mentions?.repliedUser)) return null;
+    if (dialogueKind(text) === 'retract') return { reply: 'Oke, pilihannya aku tutup.' };
     // An addressed retraction can also invalidate a pending inference. There
     // may be no message to edit yet. This never stops an active voice session.
     if (/^(?:eh[ ,]+)?(?:batal(?:in)?|cancel|jangan|(?:ga|gak|gk|ngga|nggak|tidak) ?(?:jadi|usah|perlu))(?: (?:aja|ya|deh|dulu)){0,3}[!.]*$/.test(text)) {

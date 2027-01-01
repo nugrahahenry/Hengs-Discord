@@ -5,6 +5,14 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.141.0] - 2027-01-02
+
+### Hengs Discord v1.141.0
+
+- Percakapan suara bisa kembali ke topik tertentu dan memakai revisi terakhir dalam tiga pasang tanya jawab per pembicara. Rujukan singkat setelah kembali ke topik lama mengikuti topik yang baru dilanjutkan, termasuk di chat.
+- Saat pengguna berubah pikiran atau menarik candaan, potongan ucapan lama tidak digabung ke permintaan baru. Mode mendengarkan tetap menunggu ajakan menjawab.
+- Perubahan pilihan hanya memperbarui usulan VC milik pemanggil yang masih berlaku. Menarik candaan dapat menutup usulan tersebut. Tindakan dan persetujuan suara tetap memerlukan konfirmasi yang berlaku.
+
 ## [1.140.0] - 2027-01-02
 
 ### Hengs Discord v1.140.0

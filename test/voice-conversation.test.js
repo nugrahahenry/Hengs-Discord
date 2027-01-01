@@ -67,6 +67,23 @@ test('only the invited speaker can release the short story and only in this sess
   }
 });
 
+test('changing a pending thought drops only unfinished words and never releases listening mode', () => {
+  const { say } = conversation();
+  assert.equal(say('Tadinya gue mau ngajak tapi').status, 'waitingMore');
+  const change = 'eh gw berubah pikiran, bahas latihan aja';
+  assert.equal(say(change).question, change);
+  say('gue nanya karena');
+  assert.equal(say('tadi gw cuma bercanda').status, 'acknowledged');
+  assert.equal(say('lanjut soal Orbit tadi').question, 'lanjut soal Orbit tadi');
+  say('dengerin dulu');
+  assert.equal(say('soalnya gue kepikiran').status, 'quiet');
+  assert.equal(say('gw berubah pikiran, soal ujian aja').status, 'quiet');
+  const result = say('sekarang jawab');
+  assert.doesNotMatch(result.question, /kepikiran/);
+  assert.match(result.question, /ujian/);
+  assert.equal(result.historyText, 'sekarang jawab');
+});
+
 test('expiry, reversed clock, explicit topic switch and cancellation discard fragments', () => {
   for (const end of ['ttl', 'clock', 'topic', 'cancel']) {
     const { say, tick, flow } = conversation();

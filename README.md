@@ -1,7 +1,11 @@
 # 🤖 Hengs Discord Bot — Henzzz
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.140.0** · Kembali ke topik lama dan ubah pilihan di tengah obrolan.
+**Hengs Discord v1.141.0** · Lanjutkan topik, koreksi rencana, atau tarik candaan di chat dan VC.
+
+Misalnya kamu membahas strategi scrim Orbit, mengubah formasinya, lalu sempat membahas hal lain. Coba bilang “lanjutin Orbit yang tadi”. Hengs mencari bahasan itu dari ucapanmu beserta revisinya. Kalau maksudmu bercanda, bilang “tadi gue cuma bercanda”. Ini tidak membatalkan aksi yang sudah dilakukan.
+
+Konteks VC terbatas pada tiga pasang tanya jawab per pembicara dalam sesi. Kalau topiknya sudah lewat, sebutkan lagi detail pentingnya. Mengubah pilihan di panel VC tetap perlu klik konfirmasi.
 
 ### Ngobrol saat VC ramai
 

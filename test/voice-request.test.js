@@ -365,6 +365,34 @@ test('an addressed retraction cancels only this actor and can beat a late classi
   assert.deepEqual(r.calls, []);
 });
 
+test('chat about returning to a topic and jokes cannot activate voice or become classifier inputs', async () => {
+  const r = rig();
+  for (const text of ['masuk vc, canda doang', 'gw cuma bercanda kok, masuk vc', 'balik ke topik masuk vc tadi']) {
+    await r.say(text);
+    assert.equal(await r.respond.suggestBurst(r.msg(text), text), false);
+    assert.ok(r.replies.every(p => !p.components), text);
+  }
+  assert.deepEqual([r.calls, r.inputs, r.spent], [[], [], []]);
+});
+
+test('changing your mind revises a pending choice, a retracted joke retires only that suggestion', async () => {
+  const r = rig();
+  await r.say('boleh ikutan nongkrong di vc?');
+  const first = r.button();
+  await r.say('eh gw berubah pikiran, pengen sekalian ngobrol bareng');
+  const second = r.button();
+  assert.match(second.customId, /:join-talk$/);
+  assert.notEqual(second.customId, first.customId);
+  await r.say('eh tadi gw cuma bercanda', { author: { id: 'b' }, member: { ...r.member, id: 'b' } });
+  await r.say('eh tadi gw cuma bercanda', { channelId: 'other', channel: { id: 'other', type: 0, name: 'bot-commands' } });
+  assert.equal(r.replies.length, 2);
+  await r.say('eh tadi gw cuma bercanda');
+  assert.match(r.replies.at(-1).content, /tutup/);
+  await r.respond.button(first);
+  await r.respond.button(second);
+  assert.deepEqual([r.calls, r.inputs, r.spent], [[], [], []]);
+});
+
 test('a voice correction replaces a model suggestion locally and still needs consent', async () => {
   const r = rig({ complete: async () => '{"intent":"join"}' });
   await r.say(ambiguous);

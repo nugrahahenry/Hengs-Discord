@@ -1,7 +1,7 @@
 'use strict';
 
 const { cueText } = require('../adaptive-persona');
-const { startsTopic } = require('./persona');
+const { dialogueKind } = require('../conversation-context');
 
 const HOLD_MS = 30_000;
 const MAX_TEXT = 600;
@@ -82,7 +82,12 @@ function createConversation({ speaker, now = Date.now }) {
       throw Error('VOICE_FLOW_INVALID');
     }
     if (pending && (now() < since || now() - since >= HOLD_MS)) clear();
-    if (startsTopic(text)) clear();
+    const goal = dialogueKind(text);
+    if (pending && goal === 'retract') {
+      clear();
+      return { status: listening ? 'quiet' : 'acknowledged' };
+    }
+    if (['switch', 'resume', 'change'].includes(goal)) clear();
     const { kind, rest, bare } = intent(text);
     if (kind === 'listen') {
       listening = true;
