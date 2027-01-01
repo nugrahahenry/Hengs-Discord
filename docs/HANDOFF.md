@@ -2,6 +2,12 @@
 
 Updated: 2027-01-02
 
+## Hengs Discord v1.140.0
+
+- `feat(chat): Hengs Discord v1.140.0 - resume named topics and distinguish jokes from revised decisions`. Local on aed1f97, Henry will push. No deployment.
+- Named returns focus on the matching chain of speaker turns in the existing context slice. Corrections survive intervening topics and changed decisions invalidate unfinished answers. Explicitly retracted jokes are omitted from subsequent model history, with sensitive concerns and feature receipts protected. No changes to the burst admission classifier, storage schema or permissions.
+- Reproduced topic confusion, tone and retraction failures before the patch. Node 22 focused suites passed 158/158 with simulated providers, including ten detours, ties, quotes, channel and user isolation, expiry, reset and slow responses. Next apply the same selection within the existing three-pair VC budget.
+
 ## Hengs Discord v1.139.0
 
 - `feat(chat): Hengs Discord v1.139.0 - match everyday questions to public feature guides`. Local on ce97b2e. Henry will push the batch. No server, live provider, Discord session or other service touched.

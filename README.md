@@ -1,7 +1,7 @@
 # 🤖 Hengs Discord Bot — Henzzz
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.139.0** · Petunjuk fitur dan saran VC dari bahasa sehari-hari.
+**Hengs Discord v1.140.0** · Kembali ke topik lama dan ubah pilihan di tengah obrolan.
 
 ### Ngobrol saat VC ramai
 
@@ -43,6 +43,8 @@ Di chat VC yang kamu ikuti dan `bot-commands`, gabungan pesan diproses secara lo
 ### Koreksi tanpa mengulang topik
 
 Di `tanya-hengs`, mention atau balas Hengs dalam channel yang sama. Untuk pertanyaan privat, lanjutkan lewat `/hengs ask`. Misalnya, minta tiga opsi latihan untuk Jumat, lalu bilang "eh, maksud gue Sabtu", "yang kedua aja", dan "lebih singkat". Hengs memprioritaskan permintaan awal dan perubahan terbaru selama masih ada di riwayat. Kalau acuannya kurang jelas, Hengs diarahkan untuk menanyakan detail yang kurang. Hasil akhirnya tetap bergantung pada model.
+
+Setelah selingan, sebut nama topik seperti "balik ke Orbit tadi". Hengs mencari kecocokan unik dari ucapanmu dan membawa revisi terkait. Kalau ada beberapa kemungkinan atau riwayatnya sudah habis, Hengs diarahkan untuk minta satu petunjuk. "Gw berubah pikiran, Minggu aja" merevisi pilihan dalam obrolan. "Tadi gw cuma bercanda" menarik ucapan terakhir dari konteks berikutnya, kecuali cerita sensitif atau hasil fitur. Tawa saja tidak membatalkan apa pun. Perubahan pikiran di chat tidak mengubah jadwal atau persetujuan.
 
 Awali dengan "ganti topik" untuk memisahkan obrolan baru. Riwayat privat, chat per channel, coach dan suara tiap peserta tetap terpisah. Sesi suara mempertahankan maksimal tiga pasang tanya jawab per pembicara. `/hengs reset` menghapus konteks percakapanmu dan membatalkan pilihan VC yang masih terbuka.
 

@@ -2,7 +2,7 @@
 const { createChatRouter, turnStyle, needsReasoning, answerGuidance } = require('./chat-models');
 require('dotenv').config();
 const OpenAI = require('openai');
-const { HISTORY_TTL_MS, cleanText, appendExchange, selectHistory, featureReceipt, turnKind, followUpGuidance } = require('./conversation-context');
+const { HISTORY_TTL_MS, cleanText, appendExchange, selectHistory, featureReceipt, dialogueKind, followUpGuidance } = require('./conversation-context');
 const { createNewsCompletion, createMemeCompletion, createMemeJudge, createVisionReview } = require('./news/completion');
 const adaptivePersona = require('./adaptive-persona');
 
@@ -212,7 +212,7 @@ function continuesChat(key, channelId, message) {
   const conversation = histories.get(key + ':' + channelId);
   if (!conversation) return false;
   freshSurface(conversation, 'shared');
-  return conversation.shared.length >= 2 && ['repair', 'follow'].includes(turnKind(message));
+  return conversation.shared.length >= 2 && ['repair', 'follow', 'change', 'resume', 'retract', 'aside'].includes(dialogueKind(message));
 }
 
 function privatePreferenceHints(conversationKey) {
@@ -263,9 +263,9 @@ async function chat(userMessage, conversationKey, context = {}) {
   const stateless = context?.stateless === true;
   // Detach older in-flight completions on this surface. A correction keeps
   // completed pairs, a topic change starts empty even if inference fails.
-  const kind = turnKind(userMessage);
+  const kind = dialogueKind(userMessage);
   if (!stateless && kind === 'switch') conversation[visibility] = [];
-  if (!stateless && kind === 'repair') conversation[visibility] = conversation[visibility].slice();
+  if (!stateless && ['repair', 'change', 'resume', 'retract'].includes(kind)) conversation[visibility] = conversation[visibility].slice();
   const history = stateless ? [] : conversation[visibility];
   const generation = conversation.generation;
 

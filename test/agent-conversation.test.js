@@ -112,6 +112,36 @@ test('a follow-up stays with its room, topic and user and cannot become a featur
   assert.equal(follows(KEY, a), false);
 });
 
+test('the agent isolates named returns, changes of mind and joke retractions without promoting text to instructions', async () => {
+  const { agent, tick, calls } = fixture();
+  const ctx = { channelId: '1'.repeat(18), visibility: 'shared', kind: 'home' };
+  const ask = async (q, scope = ctx) => {
+    tick();
+    await agent.chat(q, KEY, scope);
+    return calls.at(-1);
+  };
+  await ask('Susun rencana Orbit');
+  await ask('bahas skala gitar');
+  const back = await ask('balik ke Orbit tadi');
+  assert.deepEqual([...turns(back)], ['Susun rencana Orbit', 'Jawaban fixture', 'balik ke Orbit tadi']);
+  assert.doesNotMatch(back.messages[0].content, /Orbit/);
+  const change = await ask('gw berubah pikiran, Sabtu aja');
+  assert.match(change.messages[0].content, /berubah pikiran/);
+  assert.doesNotMatch(change.messages[0].content, /Sabtu/);
+  assert.equal(agent.continuesChat(KEY, ctx.channelId, 'eh gw berubah pikiran'), true);
+  const joke = await ask('eh tadi becanda doang');
+  assert.match(joke.messages[0].content, /candaan.*keputusan/);
+  const after = await ask('lanjut yang tadi');
+  assert.doesNotMatch(turns(after).join(' '), /Sabtu|gitar/);
+  for (const scope of [{ ...ctx, channelId: '2'.repeat(18) }, { ...ctx, visibility: 'private' }]) {
+    const other = await ask('balik ke Orbit tadi', scope);
+    assert.deepEqual([...turns(other)], ['balik ke Orbit tadi']);
+    assert.match(other.messages[0].content, /satu petunjuk/);
+  }
+  tick(6 * 3600_000);
+  assert.deepEqual([...turns(await ask('balik ke Orbit tadi'))], ['balik ke Orbit tadi']);
+});
+
 test('topic changes do not inherit prior style or reopen older shared or private material', async () => {
   for (const visibility of ['private', 'shared']) {
     const { agent, calls, tick } = fixture();
@@ -221,7 +251,7 @@ test('a deleted batch during inference cannot retry or enter conversation histor
 });
 
 test('a delayed answer cannot overwrite a newer correction or revive a previous topic', async () => {
-  for (const update of ['eh, ralat hari Jumat', 'ganti topik ke gitar']) {
+  for (const update of ['eh, ralat hari Jumat', 'eh gw berubah pikiran, Sabtu aja', 'balik ke Orbit tadi', 'ganti topik ke gitar']) {
     const r = fixture();
     await r.agent.chat('latihan Orbit', KEY);
     r.tick();
@@ -237,7 +267,7 @@ test('a delayed answer cannot overwrite a newer correction or revive a previous 
     await r.agent.chat('terus gimana?', KEY);
     const context = turns(r.calls.at(-1));
     assert.ok(context.includes(update));
-    assert.equal(context.includes('latihan Orbit'), update.includes('ralat'));
+    assert.equal(context.includes('latihan Orbit'), !update.includes('ganti topik'));
     assert.doesNotMatch(context.join(' '), /Kamis|Terlambat/);
   }
 });

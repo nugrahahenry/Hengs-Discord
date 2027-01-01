@@ -8,6 +8,18 @@ test('serious latest message wins over old casual slang', () => {
   assert.equal(state.tone, 'serious');
   assert.match(buildGuidance(state), /Jangan bercanda/);
 });
+test('an explicit joke is distinct from laughter, a denial, a quote or a serious follow-up', () => {
+  assert.equal(classify('wkwk, tadi cuma becanda kok').tone, 'banter');
+  assert.equal(classify('gue canda doang').tone, 'banter');
+  assert.equal(classify('tadi gw cuma becanda', [{ role: 'user', content: 'gw lagi panik' }]).tone, 'serious');
+  for (const text of ['gue ga bercanda', 'bukan bercanda', 'serius, jangan bercanda', 'haha aku panik']) {
+    assert.equal(classify(text).sober, true, text);
+  }
+  for (const text of ['wkwk', 'dia bilang “gw bercanda”', 'itu definisi bercanda apa?', 'dia cuma bercanda']) {
+    assert.notEqual(classify(text).tone, 'banter', text);
+  }
+});
+
 test('short follow-up inherits only a clear recent tone', () => {
   assert.equal(classify('terus gimana?', [{ role: 'user', text: 'gw lagi santai cuy' }]).style, 'casual');
   assert.equal(classify('terus gimana?', [{ role: 'user', text: 'saya khawatir soal penipuan' }]).tone, 'serious');

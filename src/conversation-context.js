@@ -1,6 +1,6 @@
 'use strict';
 
-const { cueText } = require('./adaptive-persona');
+const { cueText, classify, jokeKind } = require('./adaptive-persona');
 
 const HISTORY_TTL_MS = 6 * 60 * 60 * 1000;
 const ENTRY_LIMIT = 1200;
@@ -26,7 +26,7 @@ function referenceText(value) {
 }
 
 function turnKind(value) {
-  const text = referenceText(value).replace(/^(?:(?:oke|ok|nah|eh|iya|ya|tolong|coba)[ ,.!]+){1,4}/, '');
+  const text = opening(value);
   // "btw, yang kedua" still points back. "btw, belajar gitar" changes topics.
   const pointer = text.replace(/^(?:btw|ngomong[- ]ngomong)[ ,.!]+/, '');
   if (REPAIR.test(pointer) && !/^(?:salah satu|bukan kah|koreksi otomatis)\b/.test(pointer)) return 'repair';
@@ -35,8 +35,36 @@ function turnKind(value) {
   return 'new';
 }
 
+// Only for dialogue context. Do not use these to admit plain burst messages,
+// authorize a tool or infer consent.
+const RETURN = /^(?:(?:balik|kembali)(?: lagi)? ke|(?:lanjut(?:in|kan)?|sambung(?:in)?) (?:bahas|soal|tentang|topik)|bahas lagi)(?: (?:obrolan|topik|soal|bahasan))? (.+)$/;
+const CHANGE = /^(?:(?:gw|gue|gua|aku|saya) )?(?:berubah pikiran|ganti pikiran|(?:ga|gak|gk|ngga|nggak|enggak|tidak) ?jadi|batal(?:in)? yang tadi|mending(?:an)? .+ aja\b)/;
+
+function opening(value) {
+  return referenceText(value).replace(/^(?:(?:oke|ok|nah|eh|iya|ya|tolong|coba)[ ,.!]+){1,4}/, '');
+}
+
+function dialogueKind(value) {
+  const basic = turnKind(value);
+  if (basic === 'switch') return basic;
+  const joke = jokeKind(value);
+  if (joke) return joke;
+  const text = opening(value);
+  if (CHANGE.test(text) && !/\b(?:contoh|bilang|katanya|dia|mereka|kalau|misal)\b|\?$/.test(text)) return 'change';
+  if (RETURN.test(text) && !/^(?:balik|kembali)(?: lagi)? ke (?:rumah|kampus|kantor|lobi|lobby|sekolah|kos)\b/.test(text)) return 'resume';
+  return basic;
+}
+
 function followUpGuidance(message, history) {
-  const kind = turnKind(message);
+  const kind = dialogueKind(message);
+  if (kind === 'retract' || kind === 'aside') {
+    return (kind === 'retract' ? 'Pengguna menarik ucapan terakhir sebagai candaan.' : 'Pengguna menyelipkan candaan.')
+      + ' Jangan anggap candaan sebagai keputusan, fakta, atau izin. Tetap tanggapi masalah serius dengan hati-hati.';
+  }
+  if (kind === 'change') return 'Pengguna berubah pikiran. Utamakan pilihan baru dan tinggalkan bagian yang dibatalkan. '
+    + 'Kalau belum jelas, tanya satu detail. Jangan mengaku menjalankan atau membatalkan tindakan.';
+  if (kind === 'resume' && history.length) return 'Kembali ke topik yang dirujuk. Ikuti koreksi terbarunya dan abaikan selingan. Jangan menjalankan tindakan.';
+  if (kind === 'resume' && !history.length) return 'Topik lama tidak ditemukan atau ada lebih dari satu kemungkinan. Minta satu petunjuk tanpa menebak isi percakapan.';
   if (kind !== 'repair' && kind !== 'follow') return '';
   if (!history.length) return 'Jika acuannya tidak tersedia, minta satu petunjuk tentang topiknya. Jangan mengarang riwayat.';
   return (kind === 'repair'
@@ -75,7 +103,7 @@ function appendExchange(history, user, assistant, visibility) {
 function fitChain(entries, slots, remaining) {
   const kept = [];
   const last = entries.length - 2;
-  const revision = entries.findLastIndex((m, i) => i % 2 === 0 && turnKind(m.content) === 'repair');
+  const revision = entries.findLastIndex((m, i) => i % 2 === 0 && ['change', 'repair'].includes(dialogueKind(m.content)));
   const order = new Set([last, revision, 0]);
   for (let i = last - 2; i > 0; i -= 2) order.add(i);
   for (const i of order) {
@@ -103,6 +131,49 @@ function voiceHistory(history, text, reply) {
   return fitChain(entries, 6, Infinity);
 }
 
+// Resolve explicit references only from the speaker's own words. Do not use
+// answers, quoted examples, or recency to break a tie between two subjects.
+function referencedGroup(groups, message) {
+  const reference = RETURN.exec(opening(message))[1];
+  const subject = reference.split(/[,!?.]|\b(?:tadi|barusan|kemarin)\b/)[0];
+  const wanted = [...keywords(subject)].filter(w => !['topik', 'proyek', 'rencana', 'obrolan', 'bahasan'].includes(w));
+  if (!wanted.length) return /^(?:yang )?(?:tadi|barusan|sebelumnya)\b/.test(reference)
+    ? groups.at(-1) : null;
+  const matches = groups.filter(group => wanted.every(word => group.subject.has(word)));
+  return matches.length === 1 ? matches[0] : null;
+}
+
+function discussion(pairs, message) {
+  const turns = [];
+  for (const [index, pair] of pairs.entries()) {
+    const kind = dialogueKind(pair[0].content);
+    if (kind === 'retract') {
+      const prior = turns.at(-1);
+      const tone = prior && classify(prior.pair[0].content).tone;
+      if (prior?.index === index - 1 && !['listen', 'serious'].includes(tone) &&
+          !prior.pair[1].content.startsWith('Hasil fitur ')) turns.pop();
+    } else if (kind !== 'aside') turns.push({ index, pair, kind });
+  }
+  const groups = [];
+  let active;
+  for (const { index, pair, kind } of turns) {
+    if (kind === 'resume') active = referencedGroup(groups, pair[0].content);
+    else if (!['repair', 'follow', 'change'].includes(kind)) active = null;
+    if (!active) {
+      active = { entries: [], subject: new Set() };
+      groups.push(active);
+    }
+    if (kind === 'resume') active.resumed = true;
+    else for (const word of keywords(cueText(pair[0].content))) active.subject.add(word);
+    active.entries.push(...pair);
+    active.end = index;
+  }
+  const kind = dialogueKind(message);
+  if (kind === 'resume') return { groups, focus: referencedGroup(groups, message) ?? null };
+  if (active?.resumed && ['follow', 'repair', 'change'].includes(kind)) return { groups, focus: active };
+  return { groups };
+}
+
 function selectHistory(history, message, visibility) {
   const limits = Object.hasOwn(LIMITS, visibility) ? LIMITS[visibility] : null;
   if (!limits || turnKind(message) === 'switch') return [];
@@ -120,16 +191,10 @@ function selectHistory(history, message, visibility) {
   }
   // Rank a fact and its follow-up corrections as one exchange. Never spend the
   // last slot on an old value when the later correction would be dropped.
-  const groups = [];
+  const { groups, focus } = discussion(pairs, message);
+  if (focus !== undefined) return focus ? fitChain(focus.entries, limits.requestEntries, limits.requestChars) : [];
   const recentStart = Math.max(0, pairs.length - limits.recent / 2);
   const wanted = keywords(message);
-  for (const [index, pair] of pairs.entries()) {
-    const kind = turnKind(pair[0].content);
-    if (!groups.length || (kind !== 'repair' && kind !== 'follow')) groups.push({ start: index, entries: [] });
-    const group = groups.at(-1);
-    group.entries.push(...pair);
-    group.end = index;
-  }
   for (const group of groups) {
     group.recent = group.end >= recentStart;
     // Tokenize separately so a long first answer cannot hide a later correction.
@@ -140,7 +205,7 @@ function selectHistory(history, message, visibility) {
     || (a.recent ? 0 : b.score - a.score) || b.end - a.end);
   let remaining = limits.requestChars;
   let slots = limits.requestEntries;
-  const selected = [];
+  const included = new Set();
   for (const group of groups) {
     if (!group.recent && !group.score || slots < 2) break;
     let entries = group.entries;
@@ -150,12 +215,12 @@ function selectHistory(history, message, visibility) {
       entries = fitChain(entries, slots, remaining);
     }
     if (!entries.length) continue;
-    selected.push({ start: group.start, entries });
+    for (const entry of entries) included.add(entry);
     remaining -= size(entries);
     slots -= entries.length;
   }
-  const output = selected.sort((a, b) => a.start - b.start).flatMap(group => group.entries);
-  return output;
+  // Resumed groups can span other topics. Restore original pair order.
+  return pairs.flat().filter(entry => included.has(entry));
 }
 
 const FEATURE_LABELS = Object.freeze({ notes: 'catatan', reminders: 'pengingat', focus: 'mode fokus',
@@ -170,4 +235,4 @@ function featureReceipt(family, code = 'RESPONDED') {
 }
 
 module.exports = { HISTORY_TTL_MS, ENTRY_LIMIT, LIMITS, cleanText, appendExchange, selectHistory, featureReceipt,
-  turnKind, referenceText, followUpGuidance, voiceHistory };
+  turnKind, dialogueKind, referenceText, followUpGuidance, voiceHistory };

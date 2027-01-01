@@ -12,7 +12,20 @@ const SENSITIVE = /\b(?:serius|darurat|urgent|takut|cemas|panik|sedih|duka|berdu
 const REPAIR = /\b(?:kok (?:gitu|ga|nggak|dikit)|(?:ga|gak|nggak) (?:nyambung|jelas|paham)|salah (?:paham|tangkep|tangkap)|bukan itu|segitu doang|tadi katanya|gajelas|ngaco|ralat|koreksi|maksud gw)\b/;
 const SWITCH = /\b(?:ganti topik|btw|ngomong-ngomong|topik lain|bahas yang lain|moving on)\b/;
 const FOLLOW = /^(?:(?:gw|gue|gua|aku|saya|nah|iya|oke|ya|wkwk\w*)[ ,]+)*(?:terus|trus|kok|gimana|bagaimana|jadi|lanjut|yang tadi|itu|harus|masih|kenapa|lalu|what now|then)\b/;
-const BANTER = /\b(?:sombong (?:lu|lo|amat)|mang ea|lama lu ayam|bercanda|becanda|ngegas amat|lawak|receh|ngakak|kocak|roast)\b/;
+const BANTER = /\b(?:sombong (?:lu|lo|amat)|mang ea|lama lu ayam|ngegas amat|lawak|receh|ngakak|kocak|roast)\b/;
+const NOT_JOKING = /\b(?:bukan|jangan|ga|gak|gk|ngga|nggak|enggak|tidak|tanpa) (?:(?:lagi|usah|main|cuma) )?(?:(?:ber|be)?canda(?:an)?|ngelawak|ngejokes)\b/;
+
+// A laugh is never a withdrawal. Only a standalone first-person disclaimer
+// can refer back to the last statement. An inline aside affects itself only.
+function jokeKind(value) {
+  const text = cueText(value);
+  if (!text || SENSITIVE.test(text) || NOT_JOKING.test(text) || /["“”\x60]|^\s*>/m.test(value) ||
+      /\b(?:dia|mereka|katanya|bilang|arti\w*|definisi|contoh\w*|kalau|misal\w*|curhat)\b|\?/.test(text)) return null;
+  const plain = text.replace(/[,.!]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!/\b(?:ber|be)?canda\b/.test(plain) || /^(?:ber|be)?canda$/.test(plain)) return null;
+  if (/^(?:(?:eh|wkwk\w*|haha\w*|hehe\w*|yang|tadi|barusan|itu|gw|gue|gua|aku|saya|cuma|cuman|hanya) ){0,8}(?:ber|be)?canda(?: (?:doang|aja|kok|ya|bro|wkwk\w*|haha\w*|hehe\w*)){0,4}$/.test(plain)) return 'retract';
+  return /\b(?:(?:cuma|cuman|hanya) (?:ber|be)?canda|(?:ber|be)?canda (?:aja|doang|kok))\b/.test(plain) ? 'aside' : null;
+}
 const GOOD_NEWS = /\b(?:juara|menang|lolos|diterima|lulus|berhasil)\b/;
 const LAUGH = /\b(?:wkwk|wkkw|kwkw|awok|haha|hehe|hihi|xixi)\w*|😂|🤣|😆/i;
 
@@ -24,9 +37,10 @@ function register(text) {
 }
 
 function mood(text) {
-  if (SENSITIVE.test(text)) return 'serious';
+  if (SENSITIVE.test(text) || NOT_JOKING.test(text)) return 'serious';
   if (REPAIR.test(text)) return 'repair';
   if (/\b(?:curhat|capek banget|dengerin aja|jangan kasih solusi)\b/.test(text)) return 'listen';
+  if (jokeKind(text)) return 'banter';
   if (GOOD_NEWS.test(text) && !/[?]|\b(?:belum|gagal|ga|gak|nggak|tidak|kalau|andai|cara|siapa)\b/.test(text)) return 'celebrate';
   if (BANTER.test(text)) return 'banter';
   return 'neutral';
@@ -48,6 +62,10 @@ function classify(messageText, history = []) {
   }
   const detail = /\b(?:singkat|ringkas|intinya aja)\b/.test(text) ? 'brief'
     : /\b(?:jelasin lagi|per poin|lebih detail|lebih rinci|segitu doang|kok dikit)\b/.test(text) ? 'expand' : null;
+  if (tone === 'banter' && jokeKind(messageText) === 'retract' && turns.length) {
+    const prior = mood(turns[0]);
+    if (prior === 'serious' || prior === 'listen') tone = prior;
+  }
   const sober = ['serious', 'repair', 'listen'].includes(tone);
   if (tone === 'neutral' && LAUGH.test(text)) style ||= 'casual';
   return { tone, style, detail, sober };
@@ -105,4 +123,4 @@ function suggestPreferences(history) {
   return result;
 }
 
-module.exports = { classify, buildGuidance, hengsCharacter, polish, cueText, suggestPreferences };
+module.exports = { classify, buildGuidance, hengsCharacter, polish, cueText, suggestPreferences, jokeKind };

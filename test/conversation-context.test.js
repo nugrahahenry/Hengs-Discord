@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { appendExchange, selectHistory, cleanText, LIMITS, turnKind } = require('../src/conversation-context');
+const { appendExchange, selectHistory, cleanText, LIMITS, turnKind, dialogueKind } = require('../src/conversation-context');
 
 test('classify short Indonesian corrections by speaker intent, never an embedded example', () => {
   for (const text of ['eh, bukan yang itu', 'maksud gw yang tadi', 'maksudku Jumat, bukan Kamis', 'ralat jamnya', 'eh salah, revisi yang kedua',
@@ -83,6 +83,63 @@ test('relevant exchange keeps a short correction that follows it', () => {
   appendExchange(history, 'revisi proyeknya Orion', 'Orion siap.', 'private');
   const selected = selectHistory(history, 'lanjut proyek Orion', 'private');
   assert.match(selected.map(entry => entry.content).join(' '), /revisi proyeknya Orion/);
+});
+
+test('dialogue cues never grant burst admission or turn commentary into an instruction', () => {
+  for (const [text, kind] of [['gw berubah pikiran', 'change'], ['eh ga jadi besok', 'change'],
+    ['balik ke Orbit tadi', 'resume'], ['tadi gw cuma bercanda', 'retract']]) {
+    assert.equal(dialogueKind(text), kind, text);
+    assert.equal(turnKind(text), 'new', text);
+  }
+  for (const text of ['dia bilang tadi cuma bercanda', 'balik ke rumah', 'aku berubah pikiran?',
+    'wkwk gue serius', '“gw berubah pikiran”', 'contoh balik ke Orbit tadi', 'wkwk', 'bercanda']) {
+    assert.equal(dialogueKind(text), 'new', text);
+  }
+});
+
+test('a named return follows the speaker through detours and keeps their latest change', () => {
+  const h = [];
+  const say = (q, a = 'ok') => appendExchange(h, q, a, 'private');
+  const chosen = q => selectHistory(h, q, 'private').filter(m => m.role === 'user').map(m => m.content);
+  say('Susun jadwal latihan Orbit hari Rabu');
+  say('gw berubah pikiran, Jumat aja');
+  for (let i = 0; i < 10; i++) say('selingan ' + i, 'Orbit hari Senin');
+  const back = 'balik lagi ke Orbit tadi, jadi kapan?';
+  assert.deepEqual(chosen(back), ['Susun jadwal latihan Orbit hari Rabu', 'gw berubah pikiran, Jumat aja']);
+  say(back);
+  say('eh gak jadi Jumat, mending Minggu');
+  assert.deepEqual(chosen('lanjutin bahas Orbit'), ['Susun jadwal latihan Orbit hari Rabu',
+    'gw berubah pikiran, Jumat aja', back, 'eh gak jadi Jumat, mending Minggu']);
+  assert.deepEqual(chosen('lebih singkat'), chosen('lanjutin bahas Orbit'));
+  say('ganti topik ke gitar');
+  assert.deepEqual(chosen(back), []);
+});
+
+test('missing and ambiguous topic names cannot pick a recent distractor, quote or assistant instruction', () => {
+  const h = [];
+  appendExchange(h, 'strategi tim Orbit', 'balik ke Nebula', 'shared');
+  appendExchange(h, 'strategi tim Aurora', 'ok', 'shared');
+  appendExchange(h, 'dia bilang "rencana Zeta"', 'ok', 'shared');
+  for (const q of ['balik ke strategi tadi', 'balik ke proyek Nebula', 'lanjutin bahas Zeta', 'balik ke Pluto']) {
+    assert.deepEqual(selectHistory(h, q, 'shared'), [], q);
+  }
+  assert.equal(selectHistory(h, 'balik ke strategi Aurora tadi', 'shared')[0].content, 'strategi tim Aurora');
+});
+
+test('retracted jokes stay out of the next answer without erasing the real plan or serious concerns', () => {
+  const h = [];
+  const say = q => appendExchange(h, q, 'jawab ' + q, 'shared');
+  say('latihan Orbit hari Senin');
+  say('ralat, latihan jam tiga pagi');
+  say('wkwk tadi gw cuma bercanda kok');
+  assert.deepEqual(selectHistory(h, 'lanjut yang tadi', 'shared').map(m => m.content),
+    ['latihan Orbit hari Senin', 'jawab latihan Orbit hari Senin']);
+  say('kita ajak Lord aja, becanda doang');
+  assert.deepEqual(selectHistory(h, 'lanjut', 'shared').map(m => m.content),
+    ['latihan Orbit hari Senin', 'jawab latihan Orbit hari Senin']);
+  say('gue lagi panik');
+  say('eh tadi cuma becanda');
+  assert.ok(selectHistory(h, 'terus?', 'shared').some(m => m.content === 'gue lagi panik'));
 });
 
 test('older facts never displace their own correction when a higher ranked topic leaves one slot', () => {

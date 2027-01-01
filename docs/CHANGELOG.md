@@ -5,6 +5,13 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.140.0] - 2027-01-02
+
+### Hengs Discord v1.140.0
+
+- Permintaan kembali ke topik bernama memilih satu rangkaian ucapan pengguna beserta revisinya, tanpa menyertakan selingan. Jika ambigu, Hengs diminta menanyakan acuannya.
+- Perubahan pikiran dan penarikan candaan eksplisit memengaruhi konteks jawaban berikutnya. Topik baru, reset, batas waktu, kuota riwayat, dan pemisahan akses tetap berlaku.
+
 ## [1.139.0] - 2027-01-02
 
 ### Hengs Discord v1.139.0
