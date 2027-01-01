@@ -387,7 +387,6 @@ function createVoiceSessions({ home, voice, providers, localSpeech, chatQuota, h
       else await refresh(s);
       check();
       stage = 'CAPTURE';
-      void localSpeech?.prepare?.(signal);
       const audio = await io.capture(s.connection, id, signal);
       check();
       stage = 'STT';
@@ -529,6 +528,15 @@ function createVoiceSessions({ home, voice, providers, localSpeech, chatQuota, h
         s.active = true;
         s.status = s.auto ? 'arming' : 'ready';
         arm(s, SESSION_MS);
+        // A session may outlive several turns. Send only lifetime and local
+        // cooldown, never speaker identity, audio, text or provider secrets.
+        if (localSpeech?.prepare) {
+          const signal = s.controller.signal;
+          const cooldown = Math.max(0, speechPausedUntil - now());
+          void Promise.resolve().then(() => {
+            if (!signal.aborted) return localSpeech.prepare(signal, cooldown);
+          }).catch(() => { if (!signal.aborted) logger('LOCAL_TTS_PREPARE_FAILED'); });
+        }
         if (s.auto) return armAutomatic(s);
       }
       return refresh(s);

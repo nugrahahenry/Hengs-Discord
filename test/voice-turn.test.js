@@ -1097,7 +1097,7 @@ test('TTS throttling silences the bot, blocks both modes without spending attemp
   }
 });
 
-test('local model preparation starts only on a consenting speaker turn and never gets content', async t => {
+test('solo warmup starts at consent without content or capture and survives a completed Puck turn', async t => {
   const seen = [];
   const r = rig({ handsFreePolicy: fixturePolicy, localSpeech: {
     prepare(...args) { seen.push(args); },
@@ -1108,16 +1108,54 @@ test('local model preparation starts only on a consenting speaker turn and never
   await r.start('a', auto);
   await tap(r, 'Cuma aku');
   activity(r, 'a');
+  assert.equal(seen.length, 0);
   await tap(r, 'Setuju Hands-Free');
   activity(r, 'c');
-  assert.equal(seen.length, 0);
+  assert.equal(seen.length, 1);
+  assert.ok(seen[0][0] instanceof AbortSignal);
+  assert.deepEqual(seen[0], [seen[0][0], 0]);
+  assert.ok(!r.events.some(e => /capture|spent|stt|play/.test(e)));
   activity(r, 'a');
   await flush();
   assert.equal(seen.length, 1);
-  assert.equal(seen[0].length, 1);
-  assert.ok(seen[0][0] instanceof AbortSignal && seen[0][0].aborted);
+  assert.equal(seen[0][0].aborted, false);
   assert.deepEqual(r.logs, []);
   assert.ok(r.events.includes('play'));
+  await tap(r, 'Stop', 'c');
+  assert.equal(seen[0][0].aborted, true);
+});
+
+test('group warmup waits for every consent, ignores duplicate taps and stops on roster change', async t => {
+  for (const options of [auto, {}]) {
+    const seen = [];
+    const r = rig({ handsFreePolicy: fixturePolicy, localSpeech: {
+      prepare(signal) { seen.push(signal); }, close() {},
+    } });
+    t.after(() => r.sessions.cancel());
+    r.add('c');
+    await r.start('a', options);
+    const accept = options === auto ? 'Setuju Hands-Free' : 'Saya setuju';
+    await tap(r, accept);
+    await tap(r, accept);
+    await tap(r, accept, 'c', { channelId: 'other' });
+    assert.deepEqual(seen, []);
+    await tap(r, accept, 'c');
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0].aborted, false);
+    r.sessions.voiceState({ channelId: null }, r.add('other').voice);
+    assert.equal(seen[0].aborted, true);
+  }
+});
+
+test('a throwing or rejected warmup does not block Puck or log private errors', async t => {
+  for (const prepare of [() => { throw Error('secret'); }, async () => { throw Error('secret'); }]) {
+    const r = rig({ localSpeech: { prepare, close() {} } });
+    t.after(() => r.sessions.cancel());
+    await r.ready();
+    await r.click('talk');
+    assert.ok(r.events.includes('play'));
+    assert.deepEqual(r.logs, ['LOCAL_TTS_PREPARE_FAILED']);
+  }
 });
 
 test('one Gemini refusal switches solo Hands-Free to local speech, skips cooldown and returns to Puck', async t => {
@@ -1165,6 +1203,24 @@ test('one Gemini refusal switches solo Hands-Free to local speech, skips cooldow
   assert.doesNotMatch(r.panels.at(-1).content, /suara lokal/);
   await tap(r, 'Stop', 'c');
   assert.equal(closes, 1);
+});
+
+test('only the remaining backoff crosses sessions and preparing alone never spends a turn', async t => {
+  const delays = [];
+  const r = rig({ localSpeech: {
+    prepare(_, ms) { delays.push(ms); }, async speak() { return 'local'; }, close() {},
+  } });
+  t.after(() => r.sessions.cancel());
+  r.providers.stream = async () => { throw Object.assign(Error('VOICE_TTS_LIMIT'), { retryAfterMs: 60000 }); };
+  await r.ready();
+  await r.click('talk');
+  await tap(r, 'Stop');
+  r.tick(12000);
+  await r.start();
+  await tap(r, 'Saya setuju');
+  assert.deepEqual(delays, [0, 48000]);
+  assert.equal(r.events.filter(e => e === 'spent-a').length, 1);
+  assert.equal(r.events.filter(e => e === 'capture-a').length, 1);
 });
 
 test('no local replay for non-limit TTS failures, upstream limits or an interrupted Gemini stream', async t => {

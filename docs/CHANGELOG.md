@@ -5,6 +5,13 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.134.0] - 2027-01-01
+
+### Hengs Discord v1.134.0
+
+- Smart Voice Warmup membaca bobot Eco setelah persetujuan sesi lengkap. Saat Puck sudah dibatasi, Hengs dapat menyiapkan satu worker kosong selama maksimal 20 detik. Menutup sesi juga membatalkan persiapan.
+- Tetap opsional dan nonaktif secara default. Tidak ada perubahan penyedia, kuota, izin mic, penyimpanan atau perintah Discord.
+
 ## [1.133.0] - 2027-01-01
 
 ### Hengs Discord v1.133.0

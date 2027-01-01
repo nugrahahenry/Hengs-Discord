@@ -91,20 +91,41 @@ function createEcoSpeech({
   }
   let child, job, preparation;
 
-  function prepare(turn) {
-    if (turn.aborted || child || preparation) return;
+  function prepare(session, cooldown = 0) {
+    if (session.aborted || child || job || preparation) return;
     const controller = new AbortController();
-    const stop = AbortSignal.any([turn, controller.signal, AbortSignal.timeout(3500)]);
-    const task = prime(root, stop).catch(() => {
-      if (!stop.aborted) logger('LOCAL_TTS_READ_AHEAD_FAILED');
-    });
-    preparation = { controller, task };
-    return task;
+    const stop = AbortSignal.any([session, controller.signal, AbortSignal.timeout(3500)]);
+    const state = preparation = { controller, session };
+    session.addEventListener('abort', close, { once: true });
+    // Only reserve a worker when a previous turn already established a
+    // throttle. The idle budget starts at consent, including time spent on I/O.
+    if (Number.isSafeInteger(cooldown) && cooldown >= 5000) {
+      state.idle = setTimeout(() => {
+        state.idle = undefined;
+        if (preparation === state && child && !job) close();
+      }, Math.min(cooldown, 20000));
+      state.idle.unref?.();
+    }
+    const deadline = new Promise(resolve => stop.addEventListener('abort', resolve, { once: true }));
+    const read = (async () => {
+      try { await prime(root, stop); } catch {
+        if (!stop.aborted) logger('LOCAL_TTS_READ_AHEAD_FAILED');
+        return;
+      }
+      if (!state.idle || preparation !== state || stop.aborted || job || child) return;
+      try { open(); } catch { logger('LOCAL_TTS_PREPARE_FAILED'); }
+    })();
+    state.task = Promise.race([read, deadline]);
+    return state.task;
   }
 
   function close() {
-    preparation?.controller.abort();
-    preparation = undefined;
+    if (preparation) {
+      clearTimeout(preparation.idle);
+      preparation.session.removeEventListener('abort', close);
+      preparation.controller.abort();
+      preparation = undefined;
+    }
     const old = child;
     child = undefined;
     if (job) {
@@ -164,6 +185,10 @@ function createEcoSpeech({
     signal.throwIfAborted();
     if (job) throw failure();
     const bytes = encode(text);
+    if (preparation) {
+      clearTimeout(preparation.idle);
+      preparation.idle = undefined;
+    }
     return new Promise((resolve, reject) => {
       const audio = new LocalOpus();
       const current = job = { audio, signal, resolve, reject, frames: 0, tail: Buffer.alloc(0),

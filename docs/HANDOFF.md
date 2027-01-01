@@ -2,6 +2,12 @@
 
 Updated: 2027-01-01
 
+## Hengs Discord v1.134.0
+
+- `feat(voice): Hengs Discord v1.134.0 - prepare Eco speech after session consent`. Local checkpoint on main. Henry will push manually. Discord v1.130.0 `b7e1bea192c6` stays live. Eco is experimental and off. No runtime, WA, Canox, command or permission changes.
+- Prepare model files once at full session consent. Only a known Puck cooldown with at least five seconds remaining permits a speculative empty worker. Idle expiry at the earlier of 20 s and cooldown end. No user content, automatic microphone access, quota spend or inference during warmup. Stop and roster invalidation abort preparation.
+- Node 22 focused voice, media, local speech and release tests passed 97/97. Next measure cold file access and CPU pressure with synthetic input outside the live service. Keep lead time separate from time to playable audio.
+
 ## Hengs Discord v1.133.0
 
 - Post-lab verification: temporary server staging removed, two moving fresh heartbeats with one Discord process and zero restarts. Fallback disabled. WA remains inactive, Canox remains active, both service snapshots unchanged.
