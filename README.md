@@ -1,7 +1,7 @@
 # 🤖 Hengs Discord Bot — Henzzz
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.131.0** · Hengs menunggu 15 menit setelah orang terakhir keluar dari VC biasa.
+**Hengs Discord v1.132.0** · Suara Indonesia lokal opsional saat Gemini Puck membatasi permintaan di VC.
 
 ### Ngobrol saat VC ramai
 
@@ -16,7 +16,9 @@ Jika Hengs diam, baca status di panel. Setelah giliran manual, Hengs mematikan l
 
 **Sesi selesai, Hengs masih di VC.** Setelah 5 menit, 6 giliran atau Stop, sesi suara ditutup. Gunakan `/voice ngobrol` untuk memulai sesi baru. Di VC biasa, selama ada orang meskipun sedang mute, Hengs tidak keluar karena sepi. Setelah 15 menit tanpa manusia, Hengs keluar. Bot musik tidak dihitung. Begitu ada orang kembali, hitungan dibatalkan. Ruang sementara tetap mengikuti aturan penghapusan ruang. Perintah keluar, kick, koneksi putus dan kegagalan menutup audio dengan aman tetap bisa mengakhiri koneksi.
 
-**Gemini membatasi suara.** Sesi ditutup dan panel menampilkan waktu untuk mencoba lagi. Hengs mengikuti header Retry-After yang valid hingga 24 jam. Jika tidak tersedia, Hengs memberi jeda lokal satu menit. Ketersediaan layanan setelah jeda bergantung pada penyedia. Tidak ada pengiriman ulang otomatis atau penyalinan jawaban ke chat. Setelah jeda, mulai lagi dengan `/voice ngobrol` dan berikan persetujuan baru.
+**Gemini membatasi suara.** Jika operator sudah menyiapkan suara lokal, Hengs tetap membacakan jawaban saat Puck mengembalikan HTTP 429 sebelum mulai mengirim audio. Warna suara berubah dan giliran pertama bisa lebih lambat. Panel memberi tahu saat suara lokal dipakai. Hengs melewati Gemini selama jeda `Retry-After` (maksimal 24 jam, default satu menit), lalu mencoba Puck pada giliran baru. Tidak ada pengulangan audio yang terpotong, tambahan kuota giliran atau salinan teks di chat.
+
+Tanpa suara lokal atau bila pembuatan suara cadangan gagal, sesi ditutup dan panel menampilkan waktu untuk mencoba lagi. Setelah jeda, mulai lagi dengan `/voice ngobrol` dan berikan persetujuan baru.
 
 ### Satu pertanyaan dalam beberapa pesan
 
@@ -129,6 +131,15 @@ Pemilihan gaya memakai aturan lokal pada transkrip. Suara asli tidak dianalisis 
 Gemini menerima teks jawaban beserta arahan nada dari daftar tetap. Jawaban mengalir dari Gemini Flash TTS melalui FFmpeg. Saat sesi berhenti, Hengs membuang sisa audio. Kalimat yang sudah terdengar tidak bisa ditarik. Jika koneksi putus di tengah, Hengs tidak mengulangi permintaan dan tidak menambahkan jawaban terputus ke riwayat.
 
 Untuk operator, aktifkan hanya setelah memeriksa izin View Channel, Connect, Speak dan Send Messages, akses chat VC peserta, Discord Voice, FFmpeg dengan libopus, biaya dan kebijakan penyedia. Konfigurasi perlu `HENGS_VOICE_TURNS=1` dan `HENGS_VOICE_STT_MODEL` yang mendukung audio Ogg Opus melalui klien Groq yang sudah dikonfigurasi. Jawaban suara memakai Groq dan model TTS utama Gemini milik fitur caster. Tidak ada pengalihan transkrip ke OpenRouter. Perubahan slash command perlu sinkronisasi terpisah. Maksimal lima pembukaan per orang dan 12 upaya suara per server per hari WIB, ikut memakai kuota chat pemanggil. Batas lokal di RAM kembali kosong saat restart. Periksa juga batas biaya di penyedia.
+
+#### Suara lokal opsional untuk VC
+
+Default mati. Tetap perlu konfigurasi Gemini dan Groq di atas. Cadangan ini hanya untuk sesi ngobrol, tidak mengubah `/caster`. Proses CPU menerima teks jawaban tervalidasi maksimal 240 karakter, satu permintaan tiap saat. Model dimuat sesuai kebutuhan dan dilepas saat sesi ditutup. Batas pembuatan suara dan durasi audio masing-masing 15 detik. Hentikan dengan **Potong** atau **Stop** seperti biasa.
+
+1. Siapkan direktori terpisah dari rilis. Untuk lab gunakan `.cloud/evals/local-id-tts` di repo, untuk instalasi Linux gunakan `/opt/hengs/discord-tts` milik operator, hanya dapat dibaca oleh akun layanan. Pasang `sherpa-onnx-node@2.0.4` di `node_modules` direktori itu dengan dependensi opsional platform yang sesuai. Gunakan lockfile terpisah dan `npm ci --ignore-scripts` setelah meninjau dependensi.
+2. Periksa [lisensi model Supertonic 3](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE). Verifikasi [arsip INT8 sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2) dengan SHA-256 `82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427`. Ekstrak dengan nama folder aslinya di samping `node_modules`. Bot tidak mengunduh atau memasang apa pun.
+3. Dari repo, jalankan `node scripts/voice-fallback-lab.js --local` atau `--installed` untuk instalasi Linux. Periksa FFmpeg/libopus, waktu pertama, median dan p95 dari 10 giliran sintetis sampai paket Opus keenam. Uji CPU dan ruang memori bersama proses bot sebelum aktivasi. Lab tidak login Discord, merekam mic, atau memanggil API.
+4. Setelah lolos pemeriksaan host, pilih `HENGS_VOICE_FALLBACK=supertonic3` untuk mengaktifkan. Hapus opsi untuk menonaktifkan saat proses dimulai lagi. Jika aset tidak tersedia, periksa `LOCAL_TTS_UNAVAILABLE`. `TTS_LIMIT_LOCAL` menandai pengalihan, `TURN_LOCAL_TTS_PLAYED` menandai pemutaran selesai dan `TURN_LOCAL_TTS_FAILED` menandai kegagalan sintesis.
 
 ### Meninjau model chat
 

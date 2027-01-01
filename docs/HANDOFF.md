@@ -2,6 +2,14 @@
 
 Updated: 2027-01-01
 
+## Hengs Discord v1.132.0
+
+- `feat(voice): Hengs Discord v1.132.0 - add offline Indonesian speech fallback for Puck limits`. Source only. No deployment, slash changes, live AI requests, Discord login, host inspection, WA or Canox changes. Last verified live version remains v1.130.0.
+- Gemini Puck remains primary. Only a pre-stream HTTP 429 or its active backoff selects the opt-in local CPU worker. Same reply and quota, explicit consent, no new recipient, no transcript in chat. Stop, interruption, disconnect or roster change cancels pending work. Backoff and worker are memory-only. No new persistent state. Missing installation keeps v1.131.0 backoff behavior. Failed synthesis closes the session.
+- Windows lab, one CPU inference thread, Node 22, synthetic Indonesian only. Screened ten presets. Selected Supertonic 3 INT8 preset 8, five steps at 1.09 speed for conversational delivery and clarity. Warm p50/p95 to six Opus packets was 1,455/2,464 ms vs Piper news_tts medium 283/680 ms. Subjective listening, ten runs per profile, no cloud comparison. Native Piper INT8 failed on this host, so Piper numbers use its own runtime and medium model.
+- Integrated lab with IPC and FFmpeg measured 6,256 ms cold and 1,471/2,211 ms warm. Full offline tests passed 1,505/1,505 including non-limit failures, no replay, cooldown expiry, worker crashes, malformed PCM, cancellation and late results. The synthetic comparison page and model assets remain local only.
+- Next, before any authorized rollout, verify licensing, CPU and peak combined RSS under the unit's 1 GiB memory cap, then repeat the offline lab on the target. Instructions in README. Do not enable by default. A real VC session and a live rate-limit event remain untested for this version.
+
 ## Hengs Discord v1.131.0
 
 - `feat(voice): Hengs Discord v1.131.0 - wait for an empty room and back off on speech limits`. Source checkpoint. No deployment or external provider tests. The live release remains v1.130.0.

@@ -114,4 +114,4 @@ function createVoiceProviders({ groq, env = process.env, request = fetch }) {
   };
 }
 
-module.exports = { createVoiceProviders };
+module.exports = { createVoiceProviders, spokenText };

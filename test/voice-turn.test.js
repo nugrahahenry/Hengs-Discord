@@ -8,7 +8,7 @@ const { createVoiceSessions, SESSION_MS, CONSENT_MS } = require('../src/voice-tu
 const { handsFreePolicy } = require('../src/voice-turn/hands-free');
 const { createVoiceCalls, createVoiceResponder } = require('../src/voice-call');
 
-function rig({ disabled = false, handsFreePolicy, voicePreferences } = {}) {
+function rig({ disabled = false, handsFreePolicy, voicePreferences, localSpeech } = {}) {
   let now = 100;
   const events = [], panels = [], replies = [], logs = [];
   const panel = { id: 'panel', edit: async payload => { panels.push(payload); } };
@@ -48,7 +48,7 @@ function rig({ disabled = false, handsFreePolicy, voicePreferences } = {}) {
     async playStream() { events.push('play'); },
   };
   const quota = { allows: () => true, spend: id => events.push('spent-' + id) };
-  const sessions = createVoiceSessions({ home: 'home', providers: disabled ? null : providers,
+  const sessions = createVoiceSessions({ home: 'home', providers: disabled ? null : providers, localSpeech,
     voice, chatQuota: quota, handsFreePolicy, voicePreferences, now: () => now, io, logger: code => logs.push(code) });
   const start = (id = 'a', props = {}) => sessions.start({ guild, guildId: 'home', user: { id }, ...props });
   const click = (action, id = 'a', props = {}) => sessions.button({
@@ -1094,6 +1094,120 @@ test('TTS throttling silences the bot, blocks both modes without spending attemp
     activity(r, 'a');
     assert.deepEqual(r.events, before);
     assert.match(r.panels.at(-1).content, /0\/1 setuju/);
+  }
+});
+
+test('one Gemini refusal switches solo Hands-Free to local speech, skips cooldown and returns to Puck', async t => {
+  const played = [], requests = [];
+  let calls = 0, closes = 0;
+  const r = rig({ handsFreePolicy: fixturePolicy, localSpeech: {
+    async speak(text, signal) { signal.throwIfAborted(); requests.push(text); return 'local'; },
+    close() { closes++; },
+  } });
+  t.after(() => r.sessions.cancel());
+  r.add('c');
+  r.providers.stream = async () => {
+    if (++calls === 1) throw Object.assign(Error('VOICE_TTS_LIMIT'), { retryAfterMs: 125000 });
+    return 'puck';
+  };
+  r.io.playStream = async (_, conn, body, signal, check) => { check(); played.push(body); };
+  await r.start('a', auto);
+  assert.match(r.panels.at(-1).content, /suara lokal/);
+  assert.ok(r.panels.at(-1).content.length <= 400);
+  await tap(r, 'Cuma aku');
+  await tap(r, 'Detail');
+  assert.match(r.replies.at(-1).content, /server sendiri/);
+  activity(r, 'a');
+  await tap(r, 'Setuju Hands-Free');
+  activity(r, 'c');
+  assert.equal(calls, 0);
+  assert.deepEqual(requests, []);
+  activity(r, 'a');
+  await flush();
+  assert.match(r.panels.at(-1).content, /Balasan terakhir memakai suara lokal/);
+  r.tick(124999);
+  activity(r, 'a');
+  await flush();
+  assert.equal(calls, 1);
+  r.tick(1);
+  activity(r, 'a');
+  await flush();
+  assert.equal(calls, 2);
+  assert.deepEqual(played, ['local', 'local', 'puck']);
+  assert.deepEqual(requests, ['answer', 'answer']);
+  assert.deepEqual(r.logs, ['TTS_LIMIT_LOCAL', 'TURN_LOCAL_TTS_PLAYED', 'TURN_LOCAL_TTS_PLAYED']);
+  assert.deepEqual(r.events.filter(e => e.history).map(e => e.history.length), [0, 2, 4]);
+  assert.equal(r.events.filter(e => e === 'spent-a').length, 3);
+  assert.ok(!r.events.includes('capture-c'));
+  assert.doesNotMatch(r.panels.at(-1).content, /suara lokal/);
+  await tap(r, 'Stop', 'c');
+  assert.equal(closes, 1);
+});
+
+test('no local replay for non-limit TTS failures, upstream limits or an interrupted Gemini stream', async t => {
+  for (const [step, error, code] of [
+    ['transcribe', 'VOICE_TTS_LIMIT', 'STT'], ['answer', 'VOICE_TTS_LIMIT', 'ANSWER'],
+    ['stream', '429', 'TTS'], ['stream', 'VOICE_PROVIDER_FAILED', 'TTS'],
+    ['playStream', 'VOICE_TTS_LIMIT', 'PLAYBACK'],
+  ]) {
+    let calls = 0;
+    const r = rig({ localSpeech: { speak() { calls++; }, close() {} } });
+    t.after(() => r.sessions.cancel());
+    (step in r.io ? r.io : r.providers)[step] = async () => { throw Error(error); };
+    await r.ready();
+    await r.click('talk');
+    assert.equal(calls, 0);
+    assert.deepEqual(r.logs, ['TURN_' + code + '_FAILED']);
+  }
+});
+
+test('a local failure closes and mutes once, rejects new sessions until backoff, hides diagnostics', async t => {
+  const r = rig({ localSpeech: { speak() { throw Error('sensitive'); }, close() {} } });
+  t.after(() => r.sessions.cancel());
+  r.providers.stream = async () => { throw Error('VOICE_TTS_LIMIT'); };
+  await r.ready();
+  await r.click('talk');
+  await flush();
+  assert.deepEqual(r.logs, ['TTS_LIMIT_LOCAL', 'TURN_LOCAL_TTS_FAILED']);
+  assert.equal(r.conn.joinConfig.selfMute && r.conn.joinConfig.selfDeaf, true);
+  assert.ok(!r.events.includes('play'));
+  assert.doesNotMatch(JSON.stringify(r.panels), /sensitive|fixture-|answer/);
+  assert.match(r.panels.at(-1).content, /cadangan.*Gemini/);
+  r.tick(59999);
+  assert.match(await r.start(), /cadangan/);
+  r.tick(1);
+  assert.match(await r.start(), /Panel/);
+  assert.match(r.panels.at(-1).content, /0\/1 setuju/);
+});
+
+test('Stop, Potong, disconnect and roster changes invalidate late local speech before playback', async t => {
+  for (const action of ['Stop', 'Potong', 'disconnect', 'roster']) {
+    let finish, active;
+    const r = rig({ localSpeech: {
+      speak(text, signal) { active = signal; return new Promise(resolve => { finish = resolve; }); },
+      close() {},
+    } });
+    t.after(() => r.sessions.cancel());
+    r.providers.stream = async () => { throw Error('VOICE_TTS_LIMIT'); };
+    await r.ready();
+    const turn = r.click('talk');
+    await flush();
+    assert.equal(active.aborted, false);
+    if (action === 'roster') r.sessions.voiceState({ channelId: null }, r.add('c').voice);
+    else if (action === 'disconnect') r.conn.destroy();
+    else await tap(r, action);
+    assert.equal(active.aborted, true);
+    finish('late');
+    await turn;
+    assert.ok(!r.events.includes('play'));
+    assert.deepEqual(r.logs, ['TTS_LIMIT_LOCAL']);
+    if (action === 'Potong') {
+      assert.match(r.panels.at(-1).content, /dipotong/);
+      r.tick(60000);
+      r.providers.stream = async () => 'puck';
+      await r.click('talk');
+      assert.deepEqual(r.events.filter(e => e.history).at(-1).history, []);
+    }
   }
 });
 

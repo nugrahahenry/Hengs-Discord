@@ -20,6 +20,7 @@ const CONSENT_MS = 120_000;
 const SESSION_MS = 300_000;
 const EXPIRED = 'Sesi ini sudah ditutup. Mulai lagi dengan /voice ngobrol.';
 const STATUS = {
+  localSpeech: 'Puck lagi dibatasi. Aku pakai suara lokal untuk jawaban ini. Kamu tetap bisa menekan Potong.',
   ready: 'Tekan Bicara, tunggu tulisan “Silakan bicara”, lalu mulai. Hanya mic penekan tombol yang diproses.',
   listening: '🎙 Silakan bicara sekarang, maksimal 10 detik. Jeda 1 sampai 1,6 detik untuk selesai.',
   waitingMore: 'Aku tunggu lanjutannya. Tekan Bicara lagi kalau sudah siap.',
@@ -50,6 +51,7 @@ const FAILURES = Object.freeze({
   ANSWER: 'Transkripsi selesai, tapi aku belum bisa menyiapkan jawaban.',
   TTS: 'Jawabanku sudah siap, tapi suara Hengs gagal dibuat.',
   TTS_LIMIT: 'Layanan suara sedang membatasi permintaan. Coba lagi nanti.',
+  LOCAL_TTS: 'Suara cadangan juga belum siap.',
   PLAYBACK: 'Suara balasan gagal diproses atau diputar ke VC. Cek sambungan dan izin Speak.',
 });
 
@@ -116,7 +118,8 @@ function details(s) {
     s.solo ? soloNotice
       : s.auto ? s.auto.notice + ' Tanpa kata pemicu, percakapan biasa juga bisa terkirim. Semua peserta perlu setuju.'
         : 'Semua peserta perlu setuju. Hanya mic penekan Bicara yang diproses saat gilirannya.',
-    'Groq menerima hingga 10 detik audio tiap giliran untuk transkripsi dan jawaban. Gemini menerima teks jawaban dan arahan nada. Seluruh VC mendengar jawaban, termasuk bot lain.',
+    'Groq menerima hingga 10 detik audio tiap giliran untuk transkripsi dan jawaban. Gemini menerima teks jawaban dan arahan nada. Seluruh VC mendengar jawaban, termasuk bot lain.'
+      + (s.hasLocal ? ' Saat Gemini membatasi permintaan, Hengs membacakan jawaban di server sendiri. Suaranya bisa berubah.' : ''),
     'Gunakan headset. Suara sekitar bisa tertangkap oleh mic yang aktif. Hindari data pribadi.',
     '“Dengerin dulu” menahan jawaban, transkripsi tetap aktif. Cerita bisa disambung hingga 30 detik. Riwayat terpisah per pembicara. Preferensi /hengs memory hanya dipakai dengan izin suara.',
     'Tanda aktivitas suara Discord dari pembicara yang sama bisa memotong balasan. ' +
@@ -143,22 +146,24 @@ function render(s) {
     content: [
       '🎧 **' + mode(s) + '** · ' + progress + ' · ' + (s.active ? 'selesai' : 'batas') + ' <t:' + Math.floor(s.until / 1000) + ':R>',
       s.active ? statusText(s) : instructions(s),
+      s.active && s.status === 'ready' && s.lastLocal ? 'Balasan terakhir memakai suara lokal.' : '',
       s.active ? (s.solo ? 'Hanya mic pemanggil diproses. Semua bisa dengar dan menekan Stop.' : '')
-        : 'Audio ≤10 detik ke Groq · teks jawaban ke Gemini · seluruh VC bisa dengar.',
+        : 'Audio ≤10 detik ke Groq · teks jawaban ke Gemini' + (s.hasLocal ? ' atau suara lokal' : '') + ' · seluruh VC bisa dengar.',
     ].filter(Boolean).join('\n'),
     components: [{ type: 1, components: buttons }], allowedMentions: NO_PINGS,
   };
 }
 
-function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolicy, voicePreferences, now = Date.now, io = media,
+function createVoiceSessions({ home, voice, providers, localSpeech, chatQuota, handsFreePolicy, voicePreferences, now = Date.now, io = media,
   logger = code => console.warn('[voice-turn] ' + code) }) {
   const daily = createCoachQuota({ limit: 12, now });
   const openings = createCoachQuota({ limit: 5, now });
   let live;
   let speechPausedUntil = 0;
+  let localFailed = false;
 
   function pauseNotice() {
-    return 'Gemini sedang membatasi suara. Sesi ditutup. Coba lagi <t:' +
+    return (localFailed ? FAILURES.LOCAL_TTS + ' ' : '') + 'Gemini sedang membatasi suara. Sesi ditutup. Coba lagi <t:' +
       Math.ceil(speechPausedUntil / 1000) + ':R> dengan /voice ngobrol. Tidak ada percobaan otomatis.';
   }
 
@@ -193,6 +198,7 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
     clearTimeout(s.timer);
     s.connection.off('stateChange', s.stateChange);
     s.controller.abort();
+    localSpeech?.close();
     for (const flow of s.flows.values()) flow.clear();
     s.flows.clear();
     s.history.clear();
@@ -248,7 +254,7 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
 
   async function start(i, automatic = i.options?.getBoolean?.('handsfree') === true) {
     if (!home || i.guildId !== home || i.guild?.id !== home || i.user.bot || !providers) return 'Ngobrol suara belum aktif di sini.';
-    if (now() < speechPausedUntil) return pauseNotice();
+    if (now() < speechPausedUntil && (!localSpeech || localFailed)) return pauseNotice();
     if (automatic && !handsFreePolicy) return 'Hands-Free belum aktif. Buka sesi manual tanpa opsi handsfree.';
     if (live && valid(live)) {
       if (!live.ids.has(i.user.id)) return 'Aku lagi di sesi VC lain.';
@@ -274,6 +280,7 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
     openings.spend(i.user.id);
     const s = live = { guild: i.guild, room, connection, ids, consent: new Set(), nonce: randomBytes(12).toString('hex'),
       auto: automatic ? handsFreePolicy : null, opener: i.user.id, solo: false,
+      hasLocal: Boolean(localSpeech),
       active: false, closed: false, busy: false, turns: 0, status: 'waiting', history: new Map(),
       flows: new Map([...ids].map(speaker => [speaker, createConversation({ speaker, now })])),
       controller: new AbortController(), pending: Promise.resolve() };
@@ -410,11 +417,37 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
         { afterListening: decision.afterListening });
       check();
       stage = 'TTS';
-      const body = await providers.stream(answer, signal);
+      // Only a refusal before Gemini returns a stream is safe to replace.
+      // Playback errors can occur after audible speech and must never trigger a replay.
+      let body;
+      let useLocal = now() < speechPausedUntil;
+      if (!useLocal) {
+        try {
+          body = await providers.stream(answer, signal);
+        } catch (error) {
+          check();
+          if (error?.message !== 'VOICE_TTS_LIMIT') throw error;
+          const delay = error.retryAfterMs;
+          speechPausedUntil = now() + (Number.isSafeInteger(delay) && delay > 0 && delay <= 86_400_000 ? delay : 60_000);
+          localFailed = false;
+          if (!localSpeech) throw error;
+          logger('TTS_LIMIT_LOCAL');
+          useLocal = true;
+        }
+      }
+      if (useLocal) {
+        check();
+        stage = 'LOCAL_TTS';
+        s.status = 'localSpeech';
+        void refresh(s);
+        body = await localSpeech.speak(answer.text, signal);
+      }
       check();
       stage = 'PLAYBACK';
       await io.playStream(voice, s.connection, body, signal, check, control);
       check();
+      s.lastLocal = useLocal;
+      if (useLocal) logger('TURN_LOCAL_TTS_PLAYED');
       s.history.set(id, voiceHistory(history, decision.historyText, answer.text));
       s.status = 'ready';
     } catch (error) {
@@ -422,9 +455,8 @@ function createVoiceSessions({ home, voice, providers, chatQuota, handsFreePolic
       else if (!s.closed) {
         s.status = failureStage(stage, error);
         logger('TURN_' + s.status + '_FAILED');
-        if (s.status === 'TTS_LIMIT') {
-          const delay = error.retryAfterMs;
-          speechPausedUntil = now() + (Number.isSafeInteger(delay) && delay > 0 && delay <= 86_400_000 ? delay : 60_000);
+        if (s.status === 'TTS_LIMIT' || s.status === 'LOCAL_TTS') {
+          localFailed = s.status === 'LOCAL_TTS';
           stop(s, pauseNotice());
         }
       }

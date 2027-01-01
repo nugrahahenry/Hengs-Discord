@@ -5,6 +5,14 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.132.0] - 2027-01-01
+
+### Hengs Discord v1.132.0
+
+- Opsi suara lokal Supertonic 3 untuk sesi manual dan Hands-Free saat Gemini Puck mengembalikan 429 sebelum streaming. Tetap satu jawaban per giliran. Giliran baru kembali memakai Puck setelah jeda.
+- Proses CPU terpisah, persetujuan tetap berlaku dan **Potong** serta **Stop** membatalkan sintesis. Tak ada pengulangan audio parsial. Cadangan mati secara default.
+- Lab audio Indonesia offline mengukur pemakaian pertama dan sepuluh giliran setelah model dimuat, hingga paket Opus keenam.
+
 ## [1.131.0] - 2027-01-01
 
 ### Hengs Discord v1.131.0

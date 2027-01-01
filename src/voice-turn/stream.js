@@ -4,6 +4,7 @@ const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const { Readable } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
+const { LocalAudio } = require('./local-speech');
 
 function check(ok) { if (!ok) throw Error('VOICE_STREAM_INVALID'); }
 
@@ -41,15 +42,17 @@ async function withOpus(body, parentSignal, consume, firstAudio = () => {}) {
   parentSignal.throwIfAborted();
   const controller = new AbortController();
   const signal = AbortSignal.any([parentSignal, controller.signal, AbortSignal.timeout(22000)]);
-  // 24 kHz mono raw PCM. Flush one page per 20 ms so buffering is part of the measurement.
+  // Keep the two PCM formats distinct. Both use the same interruptible, consent-checked player.
+  const local = body instanceof LocalAudio;
   const proc = spawn('ffmpeg', ['-hide_banner', '-nostdin', '-loglevel', 'error', '-protocol_whitelist', 'pipe',
-    '-probesize', '32', '-analyzeduration', '0', '-f', 's16le', '-ar', '24000', '-ac', '1', '-i', 'pipe:0',
+    '-probesize', '32', '-analyzeduration', '0', '-f', local ? 'f32le' : 's16le',
+    '-ar', local ? '44100' : '24000', '-ac', '1', '-i', 'pipe:0',
     '-ac', '2', '-ar', '48000', '-c:a', 'libopus', '-b:a', '64k', '-f', 'ogg', '-page_duration', '20000',
     '-flush_packets', '1', 'pipe:1'], { windowsHide: true, signal, timeout: 22000, stdio: ['pipe', 'pipe', 'ignore'] });
   const exit = once(proc, 'close').then(([code]) => check(code === 0));
   async function* input() {
     let started = false;
-    for await (const pcm of audioChunks(body)) {
+    for await (const pcm of local ? [body.pcm] : audioChunks(body)) {
       signal.throwIfAborted();
       if (!started) { firstAudio(); started = true; }
       yield pcm;
