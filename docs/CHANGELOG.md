@@ -5,6 +5,13 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.138.0] - 2027-01-02
+
+### Hengs Discord v1.138.0
+
+- Koreksi santai dapat mengganti saran VC dalam batas waktu awal. Pembatalan saat menunggu mencegah munculnya tombol terlambat. Posisi dan akses anggota dicek lagi setelah Discord menerima klik.
+- Ajakan tidak langsung dalam beberapa pesan dapat menghasilkan saran lokal. Penggabungan pesan tidak menjalankan tindakan dan tidak memberikan persetujuan.
+
 ## [1.137.0] - 2027-01-02
 
 ### Hengs Discord v1.137.0

@@ -33,7 +33,7 @@ function possibleRequest(text) {
   return true;
 }
 
-function adaptiveHint(text, { ownVoiceChat = false, together = false } = {}) {
+function adaptiveHint(text, { ownVoiceChat = false, together = false, revising = false } = {}) {
   // Interrogative particles are local-only. Never sanitize user input to
   // qualify it for a model call or feed it back into the command parser.
   if (text.length > 180) return null;
@@ -43,11 +43,11 @@ function adaptiveHint(text, { ownVoiceChat = false, together = false } = {}) {
   if (!possibleRequest(question) || /\b(?:soal|tentang|bahas|atau|pernah|suka|rasanya|seandainya|masih|setuju)\b/.test(question)) return null;
   const line = question.replace(/([a-z])\1+/g, '$1')
     .replace(/\b(?:voice (?:chat|channel)|voice|vois|ruang suara|obrolan suara|dc|discord)\b/g, 'vc')
-    .replace(/\b(?:pengen|pengin|ingin|mau|bentar|sebentar|boleh|bisa|bareng|sekarang|dulu|kita|kamu|bantu|aja|bang|bro)\b/g, ' ')
+    .replace(/\b(?:pengen|pengin|ingin|mau|bentar|sebentar|boleh|bisa|bareng|sekarang|dulu|kita|kamu|bantu|aja|bang|bro|sekalian|cukup|cuma)\b/g, ' ')
     .replace(/\s+/g, ' ').trim();
   const room = /\bvc\b/.test(line);
-  if (!room && !ownVoiceChat) return null;
-  if (!room && !/\b(?:lu|lo|kamu|bisa|boleh|mohon|tolong|pengen|pengin|ingin|ayo|yuk|coba)\b/.test(question)) return null;
+  if (!room && !revising && !(ownVoiceChat &&
+      /\b(?:lu|lo|kamu|bisa|boleh|mohon|tolong|pengen|pengin|ingin|ayo|yuk|coba)\b/.test(question))) return null;
   const wantsTalk = speech.test(line), leaving = exit.test(line);
   if ((presence.test(line) && wantsTalk) || (leaving && !together)) return null;
   // A request to come over can include a purpose. Its speech cue takes

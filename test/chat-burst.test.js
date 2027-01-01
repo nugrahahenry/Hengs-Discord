@@ -323,6 +323,19 @@ test('voice phrases split across messages only offer local buttons, including in
   }
 });
 
+test('an indirect split invitation can suggest a conversation locally but cannot start one', async () => {
+  for (const label of ['vc', 'commands', 'chat']) {
+    const r = rig(), room = r[label];
+    const work = r.ask('bisa mampir ke vc', { room });
+    r.send('sekalian ngobrol bareng?', { room });
+    r.advance(QUIET_MS);
+    await work;
+    assert.equal(r.replies.length, 1);
+    assert.match(r.replies[0].components?.[0].components[0].custom_id || '', /:join-talk$/);
+    assert.deepEqual([r.calls, r.inputs, r.charges], [[], [], []]);
+  }
+});
+
 test('split DC means Discord, a retraction while waiting cannot trigger the earlier invitation', async () => {
   const r = rig();
   const opts = { room: r.vc };

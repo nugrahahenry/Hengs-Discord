@@ -2,7 +2,7 @@
 
 const { randomBytes } = require('node:crypto');
 const { MessageFlags, ChannelType, PermissionFlagsBits: P } = require('discord.js');
-const { possibleRequest } = require('./adaptive-intent');
+const { possibleRequest, adaptiveHint } = require('./adaptive-intent');
 const { statKind } = require('../utils/server-stats');
 const { doorType } = require('../voice-rooms/rules');
 const { occupants } = require('./roster');
@@ -52,11 +52,15 @@ function revisedOption(text, entry) {
   if (/^yang (?:pertama|ke[ -]?1)$/.test(plain)) return entry.options[0];
   if (/^yang (?:kedua|ke[ -]?2)$/.test(plain)) return entry.options[1] || 'unsure';
   if (/^(?:bukan itu|bukan yang itu|ga gitu|yang satunya|yang lain)$/.test(plain)) return 'unsure';
+  // Check the subject before removing informal prefixes. "Ralat, aku
+  // keluar" describes the author's movement, not a request for the bot.
+  if (!possibleRequest(plain)) return null;
   const goal = plain.replace(/^(?:(?:gw|gue|aku|lu|kamu|mau|maunya|pengen|cuma|sekadar|sekalian|sambil|yang) ){1,5}/, '');
   if (/^(?:ngobrol|bicara|ngomong|unmute|buka mic|masuk (?:dan |sambil )?ngobrol)$/.test(goal)) return entry.botRoom ? 'talk' : 'join-talk';
   if (/^(?:masuk|join|temenin|nemenin|temani|diem|diam)(?: vc)?$/.test(goal) && !entry.botRoom) return 'join';
   if (/^(?:keluar|cabut|leave)(?: vc)?$/.test(goal) && entry.botRoom) return 'leave';
-  return null;
+  return entry.panel && turnKind(text) === 'repair'
+    ? adaptiveHint(plain, { together: Boolean(entry.botRoom), revising: true }) : null;
 }
 
 function createChoices({ home, complete, quota, now = Date.now }, execute) {
@@ -93,18 +97,21 @@ function createChoices({ home, complete, quota, now = Date.now }, execute) {
         revisedOption(text, { botRoom: msg.channelId, options: [] }) === 'talk') return { cue: 'invite' };
     if (!entry || msg.guildId !== home || msg.channelId !== entry.channel) return null;
     if (turnKind(text) === 'switch') return { reset: true };
-    if (!entry.panel?.id || entry.claimed || !current(entry, msg.guild, msg.member)) return null;
-    const exact = msg.reference?.channelId === entry.channel && msg.reference.messageId === entry.panel.id;
+    if (!current(entry, msg.guild, msg.member)) return null;
+    const exact = entry.panel?.id && msg.reference?.channelId === entry.channel && msg.reference.messageId === entry.panel.id;
     if (!exact && (msg.reference || msg.mentions?.repliedUser)) return null;
+    // An addressed retraction can also invalidate a pending inference. There
+    // may be no message to edit yet. This never stops an active voice session.
+    if (/^(?:eh[ ,]+)?(?:batal(?:in)?|cancel|jangan|(?:ga|gak|gk|ngga|nggak|tidak) ?(?:jadi|usah|perlu))(?: (?:aja|ya|deh|dulu)){0,3}[!.]*$/.test(text)) {
+      return { reply: 'Oke, pilihannya aku tutup.' };
+    }
+    if (!entry.panel?.id || entry.claimed) return null;
     const hint = revisedOption(text, entry);
     if (hint) return { revision: { hint, until: entry.until } };
     if (!exact) return null;
     if (entry.options.length === 1 && entry.options[0] === 'talk' &&
         /^(?:ya|iya|oke|ok|gas|setuju|gw setuju|aku setuju)[?!.]*$/.test(text)) {
       return { reply: 'Klik **Mulai ngobrol** dulu. Di panel, pilih **Cuma aku** atau ajak semua klik **Setuju Hands-Free**.', keep: true };
-    }
-    if (/^(?:batal(?:in)?|cancel|(?:ga|gak|nggak|tidak) ?jadi)(?: deh)?[!.]*$/.test(text)) {
-      return { reply: 'Oke, pilihannya aku tutup.' };
     }
     if (/^(?:ya|iya|iyah|yap|oke|ok|boleh|lanjut|gas|yang (?:itu|tadi)|maksudnya|gimana)(?: (?:dong|deh|aja|tuh))?[?!.]*$/.test(text)) {
       return { reply: 'Tekan tombol di pesan yang kamu balas tadi ya. Aku tunggu pilihanmu di sana.', keep: true };
@@ -168,9 +175,10 @@ function createChoices({ home, complete, quota, now = Date.now }, execute) {
     entry.claimed = true;
     try {
       await i.deferUpdate();
-      if (!current(entry, i.guild, member)) { expire(entry); return; }
+      const live = i.guild.members.cache.get(i.user.id);
+      if (!current(entry, i.guild, live)) { expire(entry); return; }
       clear(entry);
-      const content = key === 'cancel' ? 'Oke, dibatalkan.' : await execute(i.guild, member, i.user, key);
+      const content = key === 'cancel' ? 'Oke, dibatalkan.' : await execute(i.guild, live, i.user, key);
       await i.editReply({ content, components: [], allowedMentions: NO_PINGS });
     } finally { clear(entry); }
   }

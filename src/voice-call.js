@@ -117,9 +117,10 @@ function createVoiceResponder(call, sessions, options) {
     const botRoom = msg.guild.members?.me?.voice?.channelId;
     const normalized = text.toLowerCase().replace(/\s+/g, ' ').trim();
     const voiceChat = msg.channel.type === ChannelType.GuildVoice;
-    const action = parseVoiceRequest(normalized, { together: Boolean(own && own === botRoom),
-      connected: Boolean(botRoom), ownVoiceChat: voiceChat && msg.channelId === own });
-    if (!action || !own || (voiceChat && msg.channelId !== own)) return false;
+    if (!own || (voiceChat && msg.channelId !== own)) return false;
+    const context = { together: own === botRoom, connected: Boolean(botRoom), ownVoiceChat: voiceChat };
+    const action = parseVoiceRequest(normalized, context) || adaptiveHint(normalized, context);
+    if (!action) return false;
     choices.cancel(msg.author.id);
     return choices.offer(msg, null, null, { hint: action });
   }

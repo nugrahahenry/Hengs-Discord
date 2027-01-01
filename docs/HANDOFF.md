@@ -2,6 +2,12 @@
 
 Updated: 2027-01-02
 
+## Hengs Discord v1.138.0
+
+- `feat(voice): Hengs Discord v1.138.0 - carry intent through corrections and split requests`. Local on 48f2662. Henry will push, no deploy.
+- Actor-bound revisions retain the proposal deadline, retractions can invalidate an unfinished model lookup and joined invitations use only local suggestions. Re-read member access after acknowledging a button. Self-reported exits cannot revise a pending proposal.
+- Four new regression groups failed before the patch. Focused offline checks passed 191/191 including late classification, corrections after expiry, replacement of the cached member, and indirect bursts on all three surfaces. Next verify public feature guidance and run integrated offline QA.
+
 ## Hengs Discord v1.137.0
 
 - `feat(voice): Hengs Discord v1.137.0 - infer conversational VC suggestions locally`. Local only, based on a996c33. Henry will push. No deployment.

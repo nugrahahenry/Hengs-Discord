@@ -299,6 +299,72 @@ test('after a silent join the same-room speaker can correct the purpose without 
   assert.deepEqual(r.calls, ['join', 'consent']);
 });
 
+test('a conversational repair reuses only the open proposal and its original deadline', async () => {
+  const r = rig();
+  await r.say('boleh ikutan nongkrong di vc?');
+  const first = r.button();
+  const deadline = r.replies[0].content.match(/<t:\d+:R>/)[0];
+  r.advance(40000);
+  for (const [content, expected] of [
+    ['eh maksud gw pengen denger suara lu', 'join-talk'],
+    ['ralat, cukup standby aja', 'join'],
+    ['maksudku pengen sekalian ngobrol bareng', 'join-talk'],
+    ['eh maksud gw temenin sambil diem aja', 'join'],
+  ]) {
+    const id = r.button().message.id;
+    assert.equal(await r.say('', { content, reference: { messageId: id, channelId: 'shared' },
+      mentions: { repliedUser: r.me } }), true, content);
+    assert.notEqual(r.button().message.id, id);
+    assert.equal(r.button().customId.split(':').at(-1), expected);
+    assert.ok(r.replies.at(-1).content.includes(deadline));
+  }
+  await r.respond.button(first);
+  r.advance(50001);
+  await r.respond.button(r.button());
+  assert.deepEqual([r.calls, r.inputs, r.spent], [[], [], []]);
+});
+
+test('a casual repair cannot borrow stale context or turn a self-report into a VC action', async () => {
+  for (const change of ['expired', 'actor', 'room', 'quote', 'negative', 'self', 'reference', 'topic', 'file']) {
+    const r = rig();
+    r.connected();
+    await r.say('boleh pamit dulu dari vc kita sekarang?');
+    const m = r.msg('maksud gw pengen denger suara lu');
+    if (change === 'expired') r.advance(91000);
+    if (change === 'actor') m.author = m.member = { id: 'other' };
+    if (change === 'room') r.member.voice.channelId = 'other';
+    if (change === 'quote') m.content = '<@123> ralat, "pengen denger suara lu"';
+    if (change === 'negative') m.content = '<@123> maksudku jangan nyalain mic';
+    if (change === 'self') m.content = '<@123> ralat aku keluar';
+    if (change === 'reference') m.reference = { channelId: m.channelId, messageId: 'unrelated' };
+    if (change === 'topic') await r.say('ganti topik, belajar yuk');
+    if (change === 'file') m.attachments = { size: 1 };
+    await r.respond(m, r.me.id);
+    assert.equal(r.replies.filter(body => body.components).length, 1, change);
+    assert.deepEqual([r.calls, r.inputs], [[], []], change);
+  }
+});
+
+test('an addressed retraction cancels only this actor and can beat a late classifier', async () => {
+  for (const text of ['eh gajadi deh', 'nggak usah dulu ya', 'batalin aja', 'jangan dulu']) {
+    const r = rig();
+    await r.say('boleh ikutan nongkrong di vc?');
+    const original = r.button();
+    assert.equal(await r.say(text), true);
+    assert.match(r.replies.at(-1).content, /tutup/);
+    await r.respond.button(original);
+    assert.deepEqual([r.calls, r.inputs], [[], []]);
+  }
+  const gate = Promise.withResolvers(), r = rig({ complete: () => gate.promise });
+  const waiting = r.say(ambiguous);
+  await r.say('eh gak jadi ya');
+  gate.resolve('{"intent":"join"}');
+  await waiting;
+  assert.equal(r.replies.length, 1);
+  assert.equal(r.replies[0].components, undefined);
+  assert.deepEqual(r.calls, []);
+});
+
 test('a voice correction replaces a model suggestion locally and still needs consent', async () => {
   const r = rig({ complete: async () => '{"intent":"join"}' });
   await r.say(ambiguous);
@@ -497,7 +563,7 @@ test('model sees one text and can propose only. Button belongs to actor, channel
 });
 
 test('cancel, supersession, expiry, moving and permission loss invalidate proposals even across acknowledgment', async () => {
-  for (const kind of ['cancel', 'new', 'expiry', 'move', 'permission', 'bot', 'ack']) {
+  for (const kind of ['cancel', 'new', 'expiry', 'move', 'permission', 'bot', 'ack', 'removed', 'replaced']) {
     const r = rig();
     await r.say(ambiguous);
     const btn = r.button();
@@ -508,6 +574,10 @@ test('cancel, supersession, expiry, moving and permission loss invalidate propos
     if (kind === 'permission') r.room.permissionsFor = () => null;
     if (kind === 'bot') r.connected();
     if (kind === 'ack') btn.deferUpdate = async () => { r.member.voice.channelId = null; };
+    if (kind === 'removed') btn.deferUpdate = async () => { r.guild.members.cache.delete(r.member.id); };
+    if (kind === 'replaced') btn.deferUpdate = async () => {
+      r.guild.members.cache.set(r.member.id, { ...r.member, voice: { channelId: null } });
+    };
     await r.respond.button(btn);
     assert.deepEqual(r.calls, [], kind);
   }

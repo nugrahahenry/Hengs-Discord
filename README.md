@@ -1,7 +1,7 @@
 # 🤖 Hengs Discord Bot — Henzzz
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.137.0** · Saran VC lokal untuk ajakan dan permintaan sehari-hari.
+**Hengs Discord v1.138.0** · Koreksi dan sambungan pesan untuk pilihan VC.
 
 ### Ngobrol saat VC ramai
 
@@ -55,6 +55,8 @@ Sapa dengan `@Hengs Bot oi` atau reply ke Hengs di chat VC, `bot-commands` atau 
 Saat kamu memanggil Hengs lewat chat VC, tombol **Mulai ngobrol** di balasan join diam berlaku 90 detik khusus pemanggil. Panel yang terbuka menawarkan **Cuma aku** atau Hands-Free untuk grup. Untuk Hands-Free grup, tiap peserta punya 2 menit untuk membaca dan menekan **Setuju Hands-Free** sendiri. Mengetik “setuju” tidak membuka mic. Kalau tombol terlewat, gunakan `/voice ngobrol handsfree:true`.
 
 Kalau Hengs diam, balas pesannya di chat VC dengan pertanyaan seperti "kok masih mute?". Hengs bisa menjelaskan langkah yang belum selesai, mulai dari persetujuan sampai giliran bicara. Pertanyaan ini tidak membuka mic. Untuk memilih tindakan, tekan tombolnya. Membalas "iya" ke pilihan hanya memberi petunjuk. Balas "gak jadi" untuk menutup pilihanmu.
+
+Selama tombol masih aktif, balas panel itu atau mention Hengs di channel yang sama untuk mengoreksi tujuan. Misalnya `eh maksud gw temenin sambil diem aja` atau `pengen sekalian ngobrol` dengan awalan `ralat`. Pilihan baru menggantikan yang lama tanpa menambah waktu. `Eh gajadi deh` menutup pilihan, termasuk saat Hengs masih menafsirkan permintaan. Untuk menghentikan sesi aktif, gunakan tombol **Stop**.
 
 Untuk ajakan santai seperti `@Hengs Bot boleh ga lu nimbrung bentar di VC kita?`, Hengs mencocokkan maksud dengan contoh lokal dan posisi VC. Kalau maksudnya cukup jelas, kamu dapat satu saran dan tombol batal. Hanya pemanggil yang bisa memilih selama 90 detik. Memilih ngobrol membuka panel persetujuan. Mic tetap mati sampai izin sesi lengkap. Permintaan ambigu yang memenuhi filter masih bisa memakai Groq untuk menyarankan pilihan.
 
