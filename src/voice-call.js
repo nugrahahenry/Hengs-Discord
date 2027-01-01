@@ -10,6 +10,7 @@ const { suggest } = require('./semantic/suggest');
 const { occupants } = require('./voice-turn/roster');
 const { parseVoiceRequest, hasVoiceDestination, localVoiceCue } = require('./voice-turn/request');
 const { createChoices, eligibleText } = require('./voice-turn/choices');
+const { adaptiveHint } = require('./voice-turn/adaptive-intent');
 
 const silentHint = 'Mic masih mati. Pakai `/voice ngobrol` lalu pilih **Cuma aku** untuk manual atau Hands-Free sendiri. Untuk grup otomatis, semua klik **Setuju Hands-Free**.';
 const talkHint = 'Aku udah di sini 🎧 Klik **Mulai ngobrol**, lalu **Cuma aku** untuk manual atau Hands-Free sendiri. Untuk grup, semua klik **Setuju Hands-Free**. Ketik “setuju” aja belum cukup.';
@@ -78,6 +79,8 @@ function voiceDecision(msg, botId, allowQuestion = false, choices) {
   }
   if (direct) return { action: direct };
   if (!allowQuestion) return null;
+  const hint = choices && cue !== 'invite' && adaptiveHint(text, { ownVoiceChat: voiceChat, together });
+  if (hint) return { proposal: hint };
   const classic = hasVoiceDestination(text) && /\b(?:join|masuk|gabung|temenin|temani|keluar|kluar|leave|cabut)\b/.test(text);
   if (classic && /\b(?:jangan|jgn|gausah|batal)\b/.test(text)) return { reply: 'Oke, aku nggak mengubah apa pun di VC.' };
   if (cue) return { cue };
@@ -122,8 +125,13 @@ function createVoiceResponder(call, sessions, options) {
   }
   async function respond(msg, botId) {
     if (msg.id && Date.now() - handled.get(msg.id) < 300_000) return true;
-    const local = options?.home && msg.guildId === options.home && msg.guild?.id === options.home &&
-      msg.author?.id && msg.author.id === msg.member?.id && msg.channelId === msg.channel?.id ? choices : null;
+    if (options?.home && (msg.guildId !== options.home || msg.guild?.id !== options.home ||
+        !msg.author?.id || msg.author.id !== msg.member?.id || !msg.channelId || msg.channelId !== msg.channel?.id ||
+        msg.webhookId || msg.system || msg.messageSnapshots?.size || msg.mentions?.roles?.size ||
+        msg.attachments?.size || msg.poll || msg.stickers?.size ||
+        (msg.reference && (msg.reference.channelId !== msg.channelId ||
+          (msg.mentions?.repliedUser && msg.mentions.repliedUser.id !== botId))))) return false;
+    const local = options?.home ? choices : null;
     const request = voiceDecision(msg, botId, true, local);
     if (request?.reset) {
       local.cancel(msg.author.id);
@@ -137,6 +145,12 @@ function createVoiceResponder(call, sessions, options) {
       if (handled.size > 256) handled.delete(handled.keys().next().value);
     }
     if (!request.keep && msg.guildId === options?.home && msg.author?.id) choices?.cancel(msg.author.id);
+    if (request.proposal) {
+      if (await local.offer(msg, null, null, { hint: request.proposal })) return true;
+      request.reply = msg.member.voice?.channelId
+        ? 'Aku belum bisa buka pilihan di VC kamu. Cek posisi kita dan izin VC dulu ya.'
+        : 'Masuk VC dulu ya, biar aku tahu kamu di mana.';
+    }
     if (request.revision) {
       if (await local.offer(msg, null, null, request.revision)) return true;
       request.reply = 'Pilihan VC tadi sudah tidak tersedia. Panggil aku lagi dari chat VC kamu ya.';

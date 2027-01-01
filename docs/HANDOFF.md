@@ -2,6 +2,12 @@
 
 Updated: 2027-01-02
 
+## Hengs Discord v1.137.0
+
+- `feat(voice): Hengs Discord v1.137.0 - infer conversational VC suggestions locally`. Local only, based on a996c33. Henry will push. No deployment.
+- Rank casual VC requests with the existing offline classifier and require independent room and action evidence. Suggestions use existing requester-only buttons and never grant permission. Stronger checks cover self reports, mixed intent, mismatched message origin and room changes. Keep eligible ambiguous requests on the existing confirmation-only model path with the original text.
+- Reproduced missing suggestions and a first-person report reaching classification. Focused offline suites passed 187/187, including forged origins, denied access at acknowledgment, exact commands, chat bursts, release metadata and old model behavior. Next carry inferred intent through corrections and split prompts.
+
 ## Hengs Discord v1.136.0
 
 - `feat(voice): Hengs Discord v1.136.0 - shape Indonesian speech and gaming pronunciation for Supertonic`. Local only on top of 0b81d5a. Henry will push both commits. No deploy, live VC, host benchmark, provider or bot process. Do not infer voice activation from this release.

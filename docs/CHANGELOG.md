@@ -5,6 +5,13 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.137.0] - 2027-01-02
+
+### Hengs Discord v1.137.0
+
+- Hengs mengenali ajakan santai dan pertanyaan tentang VC lewat contoh lokal, konteks ruang, dan tujuan pembicaraan. Hasil perkiraan hanya bisa menawarkan tombol untuk pemanggil.
+- Pemeriksaan asal pesan, identitas anggota dan perubahan posisi VC diperketat. Laporan perpindahan diri sendiri dan tujuan yang bertentangan disaring sebelum klasifikasi.
+
 ## [1.136.0] - 2027-01-02
 
 ### Hengs Discord v1.136.0
