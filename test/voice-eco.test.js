@@ -7,6 +7,7 @@ const { setImmediate: flush } = require('node:timers/promises');
 const { createLocalSpeech } = require('../src/voice-turn/local-speech');
 const { LocalOpus, phrases } = require('../src/voice-turn/eco-speech');
 const { playStream } = require('../src/voice-turn/stream');
+const { benchmark } = require('../scripts/voice-eco-lab');
 
 const signal = () => new AbortController().signal;
 const packet = Buffer.from([3, 0, 248, 255, 254]);
@@ -262,6 +263,57 @@ test('brief starvation only widens the local player window, never disables Stop 
   controller.abort();
   await assert.rejects(result);
   assert.ok(stopped && body.destroyed);
+});
+
+function lab({ latency = 1500, late = 0, count = 7 } = {}) {
+  let time = 0, closed = 0;
+  const sessions = [], output = [];
+  const engine = {
+    prepare(signal, cooldown) {
+      sessions.push({ signal, cooldown });
+      // A benchmark must never move a slow warmup outside its latency clock.
+      return new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+    },
+    async *speak() {
+      time += latency;
+      for (let i = 0; i < count; i++) {
+        if (i === 6) time += 120 + late;
+        yield packet.subarray(2);
+      }
+    },
+    close() { closed++; },
+  };
+  const clock = { wait: async ms => { time += ms; }, now: () => time, report: line => output.push(line) };
+  return { run: scenario => benchmark(engine, scenario, clock), sessions, output, closed: () => closed };
+}
+
+test('voice lab separates fixed consent lead, sixth packet and total elapsed from an immediate request', async () => {
+  for (const [scenario, lead] of [['--consent', 4000], ['--cooldown', 4000], ['--immediate', 0]]) {
+    const r = lab();
+    assert.equal(await r.run(scenario), 0);
+    assert.deepEqual(r.sessions.map(s => s.cooldown), scenario === '--cooldown' ? [60000, 0] : [0, 60000]);
+    assert.ok(r.output[0].includes('KNOWN=' + Number(scenario === '--cooldown')));
+    assert.ok(r.sessions.every(s => s.signal.aborted));
+    assert.notEqual(r.sessions[0].signal, r.sessions[1].signal);
+    assert.equal(r.closed(), 2);
+    for (let i = 0; i < 12; i++) {
+      const start = i % 6 ? 0 : lead;
+      assert.ok(r.output[i].includes('LEAD_MS=' + start + ' OPUS_MS=1500 TOTAL_MS=' + (start + 1500)));
+    }
+    assert.match(r.output[12], /WARM_N=10 P50_MS=1500 P95_MS=1500 MAX_LATE_MS=0$/);
+  }
+});
+
+test('lab fails at the exact latency or starvation threshold and releases interrupted sessions', async () => {
+  assert.equal(await lab({ latency: 2999, late: 399 }).run('--consent'), 0);
+  assert.equal(await lab({ latency: 3000 }).run('--immediate'), 2);
+  assert.equal(await lab({ late: 400 }).run('--short-turn'), 2);
+  const r = lab({ count: 5 });
+  await assert.rejects(r.run('--bogus'), /SCENARIO/);
+  assert.equal(r.sessions.length, 0);
+  await assert.rejects(r.run('--consent'), /INCOMPLETE/);
+  assert.ok(r.sessions[0].signal.aborted);
+  assert.equal(r.closed(), 1);
 });
 
 test('local packets reuse the Discord player and check current consent before each packet', async () => {
