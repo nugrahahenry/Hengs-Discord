@@ -56,6 +56,8 @@ function parseVoiceRequest(text, { together = false, connected = false, ownVoice
   const destination = words.some(word => join.has(word) || talk.has(word));
   if (destination) {
     for (const [i, word] of words.entries()) if (word === 'dc' || word === 'discord') words[i] = 'vc';
+  } else if (connected && words.some(word => leave.has(word)) && words.includes('dc')) {
+    words[words.indexOf('dc')] = 'vc';
   } else if (connected && /^(?:(?:tolong|coba|silakan|silahkan|hengs) )?dc(?: dari vc| vc)?(?: (?:dong|ya|dulu|aja|sekarang)){0,2}$/.test(words.join(' '))) {
     return 'leave';
   }

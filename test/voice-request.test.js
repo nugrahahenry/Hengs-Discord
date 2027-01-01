@@ -85,6 +85,48 @@ test('room context supplies a missing destination only for an addressed request 
   assert.deepEqual(r.calls, []);
 });
 
+function otherChat(r, text, variant) {
+  const m = inVoice(r, text, variant);
+  m.channel.id = m.channelId = 'other-chat';
+  if (m.reference) m.reference.channelId = m.channelId;
+  return m;
+}
+
+test('leave follows the shared live VC even when a different voice chat is open', async () => {
+  for (const [text, variant] of [['keluar', 'mention'], ['keluar dari voice', 'reply'],
+    ['keluar dari voice', 'cached'], ['tolong keluar dc dulu', 'mention']]) {
+    const r = rig();
+    r.connected();
+    const msg = otherChat(r, text, variant);
+    assert.equal(voiceIntent(msg, r.me.id), 'leave', text);
+    await Promise.all([r.respond(msg, r.me.id), r.respond(msg, r.me.id)]);
+    assert.deepEqual(r.calls, ['leave']);
+    assert.deepEqual([r.inputs, r.spent], [[], []]);
+    assert.equal(r.replies.length, 1);
+    assert.equal(r.replies[0].content, 'done');
+  }
+});
+
+test('another VC chat cannot redirect commands, claim membership or supply consent', async () => {
+  const r = rig();
+  r.connected();
+  for (const text of ['jangan keluar', 'gw keluar', 'keluar dari voice jangan', 'keluar server',
+    'keluar dari game', 'dia bilang keluar dc', 'keluar dc terus masuk', 'keluar dari sini',
+    'keluar dari vc ini', 'masuk vc', 'ngobrol', 'setuju', 'dc']) {
+    await r.respond(otherChat(r, text, 'mention'), r.me.id);
+  }
+  for (const patch of [{ content: 'keluar dari voice', mentions: {}, reference: null },
+    { mentions: { repliedUser: { id: 'other' } } }, { reference: { channelId: 'wrong', messageId: 'ref' } },
+    { author: { id: 'other' } }, { channelId: 'wrong' }, { guildId: 'other' }]) {
+    await r.respond({ ...otherChat(r, 'keluar', 'reply'), ...patch }, r.me.id);
+  }
+  for (const id of ['different', null]) {
+    r.member.voice.channelId = id;
+    await r.respond(otherChat(r, 'keluar dari voice', 'mention'), r.me.id);
+  }
+  assert.deepEqual([r.calls, r.inputs, r.spent], [[], [], []]);
+});
+
 test('DC as a destination never disconnects an active call, while a direct disconnect still works', async () => {
   const r = rig();
   r.connected();

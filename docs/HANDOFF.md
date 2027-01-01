@@ -1,6 +1,12 @@
 # Hengs Discord Bot - Handoff
 
-Updated: 2027-01-01
+Updated: 2027-01-02
+
+## Hengs Discord v1.135.1
+
+- `fix(voice): Hengs Discord v1.135.1 - follow the shared call for directed leave requests`. Local only on top of 9aa8eec. Henry will push. No deploy.
+- A different open voice chat previously discarded an otherwise clear exit. Use the shared live call for a directly addressed exit with matching actor and channel metadata. Keep the permission check in the executor, room restrictions for join/talk and confirmation for fragments.
+- Regression reproduced before the fix. Offline voice, burst and release tests passed 163/163. No real Discord session exercised. Next verify a mention and reply while viewing another VC chat after an authorized deployment.
 
 ## Hengs Discord v1.135.0
 

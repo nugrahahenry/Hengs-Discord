@@ -5,6 +5,12 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.135.1] - 2027-01-02
+
+### Hengs Discord v1.135.1
+
+- Perintah keluar lewat mention atau reply di chat VC lain kini mengikuti koneksi aktif saat pemanggil dan Hengs satu VC. Permintaan keluar DC dikenali saat terhubung. Izin tetap diperiksa saat eksekusi.
+
 ## [1.135.0] - 2027-01-01
 
 ### Hengs Discord v1.135.0

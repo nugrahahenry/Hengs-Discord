@@ -61,6 +61,16 @@ function voiceDecision(msg, botId, allowQuestion = false, choices) {
   if (cue === 'consent' && (!together || here.id !== own)) return null;
   if (voiceChat && here.id !== own) {
     if (direct === 'leave' && here.id === botRoom) return { action: direct };
+    // The open text pane is independent of the live VC. Only a directed,
+    // unambiguous exit can follow the shared call. The executor rechecks it.
+    if (direct === 'leave' && together && msg.guildId === msg.guild.id && msg.channelId === here.id &&
+        msg.author?.id && msg.author.id === msg.member?.id &&
+        (!ref || (ref.channelId === here.id && (cachedReply || msg.mentions?.repliedUser?.id === botId))) &&
+        /\b(?:keluar|kluar|leave|cabut|disconnect)\b/.test(text) &&
+        !/\b(?:ini|sini|disini|situ|sana|lain)\b/.test(text)) return { action: direct };
+    if (allowQuestion && direct === 'leave') {
+      return { reply: 'Untuk keluar, panggil aku di chat VC yang kita pakai atau gunakan `/voice leave`.' };
+    }
     if (allowQuestion && (direct === 'join' || direct === 'join-talk' || cue)) {
       return { reply: own ? 'Panggil aku di chat VC yang sedang kamu pakai ya.' : 'Masuk ke VC ini dulu, lalu panggil aku lagi ya.' };
     }
