@@ -7,7 +7,7 @@ const { setImmediate: flush } = require('node:timers/promises');
 const { createLocalSpeech } = require('../src/voice-turn/local-speech');
 const { LocalOpus, phrases } = require('../src/voice-turn/eco-speech');
 const { playStream } = require('../src/voice-turn/stream');
-const { benchmark } = require('../scripts/voice-eco-lab');
+const { benchmark, measureCold } = require('../scripts/voice-eco-lab');
 
 const signal = () => new AbortController().signal;
 const packet = Buffer.from([3, 0, 248, 255, 254]);
@@ -300,6 +300,34 @@ test('brief starvation only widens the local player window, never disables Stop 
   controller.abort();
   await assert.rejects(result);
   assert.ok(stopped && body.destroyed);
+});
+
+function limits(extra = {}) {
+  const counters = {
+    'memory.max': '262144000\n', 'memory.peak': '262144000', 'memory.swap.max': '0',
+    'memory.swap.current': '0', 'memory.events': 'oom 0\noom_kill 0\n',
+    'io.stat': '8:0 rbytes=700 wbytes=1000\n', ...extra,
+  };
+  const finish = measureCold(null, key => counters[key], () => 100);
+  return { counters, finish };
+}
+
+test('cold gate accepts the exact 250 MiB limit and counts only incremental reads', () => {
+  const { counters, finish } = limits();
+  counters['io.stat'] = '8:0 rbytes=1100 wbytes=1800\n';
+  assert.deepEqual(finish(), { bytes: 400, peak: 262144000 });
+});
+
+test('cold gate refuses warm cache, counter resets, swapped or uncapped groups and incomplete statistics', () => {
+  for (const override of [{ 'memory.max': 'max' }, { 'memory.max': '262144001' },
+    { 'memory.swap.max': '1' }, { 'memory.max': '' }]) assert.throws(() => limits(override));
+  for (const override of [{ 'io.stat': '8:0 rbytes=1099 wbytes=100000' }, { 'io.stat': '8:0 rbytes=0' },
+    { 'io.stat': '' }, { 'memory.peak': '262144001' }, { 'memory.peak': '0' },
+    { 'memory.events': 'oom_kill 1' }, { 'memory.swap.current': '1' }, { 'memory.events': '' }]) {
+    const { counters, finish } = limits();
+    Object.assign(counters, { 'io.stat': '8:0 rbytes=1200' }, override);
+    assert.throws(finish);
+  }
 });
 
 function lab({ latency = 1500, late = 0, count = 7, setup = 0, oversleep = 0 } = {}) {

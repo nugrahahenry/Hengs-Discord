@@ -2,6 +2,7 @@
 
 // No Discord client, microphone, user strings, provider or runtime download.
 const path = require('node:path');
+const fs = require('node:fs');
 const { setTimeout: pause } = require('node:timers/promises');
 const { createLocalSpeech } = require('../src/voice-turn/local-speech');
 
@@ -75,22 +76,60 @@ async function benchmark(engine, scenario, { wait = pause, now = () => performan
   return worst >= 3000 || maxLate >= 400 ? 2 : 0;
 }
 
+// Use a fresh, dedicated cgroup v2 per sample. No cache eviction, service
+// discovery or host configuration changes are performed by this CLI.
+function measureCold(root, read = file => fs.readFileSync('/sys/fs/cgroup/' + file, 'utf8'),
+  size = file => fs.statSync(path.join(root, file)).size) {
+  function number(raw) {
+    const value = Number(raw);
+    if (!/^\d+$/.test(raw.trim()) || !Number.isSafeInteger(value)) throw Error('METRICS');
+    return value;
+  }
+  function disk() {
+    const counts = [...read('io.stat').matchAll(/\brbytes=(\d+)(?=\s|$)/g)];
+    return counts.reduce((sum, m) => sum + number(m[1]), 0);
+  }
+  const limit = number(read('memory.max'));
+  if (!limit || limit > 250 * 1024 ** 2 || number(read('memory.swap.max')) !== 0) throw Error('LIMIT');
+  const weights = ['duration_predictor', 'text_encoder', 'vector_estimator', 'vocoder']
+    .reduce((sum, part) => sum + size(part + '.ort'), 0);
+  const before = disk();
+  return () => {
+    const bytes = disk() - before;
+    const peak = number(read('memory.peak'));
+    if (!Number.isSafeInteger(bytes) || bytes < weights || !Number.isSafeInteger(weights) || weights <= 0) {
+      throw Error('COLD_READ_UNVERIFIED');
+    }
+    if (!peak || peak > limit || !/^oom_kill 0$/m.test(read('memory.events')) ||
+        number(read('memory.swap.current')) !== 0) throw Error('MEMORY');
+    return { bytes, peak };
+  };
+}
+
 async function run() {
-  const [mode, scenario, sample] = process.argv.slice(2);
+  const [mode, scenario, sample, metrics] = process.argv.slice(2);
   const match = /^--first=([0-5])$/.exec(sample);
-  if (process.argv.length > 5 || (sample !== undefined && (!match || mode !== '--local')) ||
+  if (process.argv.length > 6 || (sample !== undefined && (!match || mode !== '--local')) ||
+      (metrics !== undefined && (metrics !== '--cgroup' || scenario !== '--immediate' || !match)) ||
       !['--local', '--installed'].includes(mode) ||
       (scenario !== undefined && !leads.has(scenario))) {
-    console.log('node scripts/voice-eco-lab.js --local | --installed [' + [...leads.keys()].join(' | ') + '] [--first=0..5 (local)]');
+    console.log('node scripts/voice-eco-lab.js --local | --installed [' + [...leads.keys()].join(' | ') + '] [--first=0..5 (local)] [--cgroup (immediate)]');
     process.exitCode = 1;
     return;
   }
   const root = mode === '--local' ? path.resolve(__dirname, '../.cloud/evals/local-id-tts/economy') : undefined;
   const engine = createLocalSpeech('supertonic3-eco', { root });
   if (!engine) throw Error('RUNTIME');
-  process.exitCode = await benchmark(engine, scenario, { first: match ? Number(match[1]) : undefined });
+  const finish = metrics && measureCold(root);
+  let result;
+  const report = finish ? line => { result = line; } : console.log;
+  process.exitCode = await benchmark(engine, scenario, { first: match ? Number(match[1]) : undefined, report });
+  if (finish) {
+    const { bytes, peak } = finish();
+    console.log(result + ' READ_KIB=' + Math.ceil(bytes / 1024) + ' PEAK_KIB=' + Math.ceil(peak / 1024));
+  }
 }
 
 if (require.main === module) run().catch(() => { console.error('LAB ECO_FAILED'); process.exitCode = 1; });
 
-module.exports = { benchmark };
+module.exports = { benchmark, measureCold };
