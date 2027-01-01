@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { Readable } = require('node:stream');
-const { spokenText } = require('./providers');
+const { phrases } = require('./speech-flow');
 
 const failure = () => Error('VOICE_LOCAL_TTS_FAILED');
 const MAX_FRAMES = 750;
@@ -24,25 +24,11 @@ function inspectRuntime(root) {
   }
 }
 
-
-// Prefer clause boundaries and never cut through a word. Keep joined text auditable.
-function phrases(value) {
-  let rest = spokenText(value, 240).replace(/\s+/gu, ' ');
-  const parts = [];
-  while (rest.length > 40 && parts.length < 7) {
-    const window = rest.slice(0, 41);
-    const cuts = [...window.matchAll(/[.!?,;:] /g)].map(m => m.index + 1).filter(i => i >= 14);
-    const end = cuts.at(-1) ?? window.lastIndexOf(' ', 34);
-    if (end < 1) break;
-    parts.push(rest.slice(0, end));
-    rest = rest.slice(end + 1);
-  }
-  parts.push(rest);
-  return parts;
-}
-
-function encode(value) {
-  const parts = phrases(value);
+function encode(value, delivery) {
+  // Otherwise the worker supplies a full stop even in the middle of a
+  // sentence. A soft break reuses the space between parts within 240 units.
+  const parts = phrases(value, delivery).map((part, i, all) =>
+    i < all.length - 1 && !/[.!?,;:]$/.test(part) ? part + ',' : part);
   const frame = Buffer.alloc(2 + parts.reduce((sum, p) => sum + 2 + p.length * 2, 0));
   let offset = frame.writeUInt16LE(parts.length);
   for (const part of parts) {
@@ -156,10 +142,10 @@ function createEcoSpeech({
     return proc;
   }
 
-  async function speak(text, signal) {
+  async function speak(text, signal, delivery) {
     signal.throwIfAborted();
     if (job) throw failure();
-    const bytes = encode(text);
+    const bytes = encode(text, delivery);
     if (preparation) {
       clearTimeout(preparation.idle);
       preparation.idle = undefined;

@@ -5,6 +5,13 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.136.0] - 2027-01-02
+
+### Hengs Discord v1.136.0
+
+- Natural Speech Flow untuk Supertonic Eco dan Compact menjaga akhir pertanyaan, memprioritaskan jeda antarklausa, dan membedakan sambungan kalimat dengan titik akhir.
+- Pelafalan istilah game disesuaikan hanya pada jalur sintesis suara lokal. Teks riwayat, persetujuan VC dan batas pemutaran tetap sama.
+
 ## [1.135.1] - 2027-01-02
 
 ### Hengs Discord v1.135.1

@@ -1,7 +1,7 @@
 # 🤖 Hengs Discord Bot — Henzzz
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.135.1** · Perintah keluar mengikuti VC yang sedang kamu pakai bersama Hengs.
+**Hengs Discord v1.136.0** · Natural Speech Flow untuk percakapan suara dengan Supertonic.
 
 ### Ngobrol saat VC ramai
 
@@ -137,6 +137,8 @@ Untuk operator, aktifkan hanya setelah memeriksa izin View Channel, Connect, Spe
 #### Suara lokal opsional untuk VC
 
 Pilihan **Eco** memakai worker Linux x64, empat langkah sintesis dan suara Indonesia preset 8. Jawaban panjang dipecah di batas kata atau klausa. Worker memeriksa durasi seluruh jawaban sebelum mengirim audio. Pemutar menerima paket Opus 20 ms langsung dan tetap mengecek persetujuan tiap paket.
+
+**Natural Speech Flow** berlaku untuk Eco dan Compact. Hengs menjaga pertanyaan pendek tetap utuh dan memberi jeda ringan saat kalimat panjang harus disambung. Dalam konteks game, ejaan khusus membantu pembacaan istilah seperti `MLBB`, `push rank` dan `jungler`. Hanya teks untuk sintesis lokal yang disesuaikan. Riwayat dan teks yang dikirim ke Puck tetap seperti semula. Kalau ejaan baru melewati 240 karakter, Hengs memakai ejaan asli secara utuh.
 
 **Smart Voice Warmup** membuka satu worker Eco kosong segera setelah semua izin sesi lengkap. Di Cuma aku, cukup pemanggil yang setuju. Di grup, semua peserta harus setuju. Worker memetakan bobot sendiri. Persiapan memakai RAM sementara meski Puck tersedia, tanpa menerima teks, audio, identitas peserta atau riwayat. Puck tetap menjadi pilihan pertama.
 

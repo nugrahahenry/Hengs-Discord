@@ -453,7 +453,7 @@ function createVoiceSessions({ home, voice, providers, localSpeech, chatQuota, h
         stage = 'LOCAL_TTS';
         s.status = 'localSpeech';
         void refresh(s);
-        body = await localSpeech.speak(answer.text, signal);
+        body = await localSpeech.speak(answer.text, signal, answer.delivery);
       }
       check();
       stage = 'PLAYBACK';

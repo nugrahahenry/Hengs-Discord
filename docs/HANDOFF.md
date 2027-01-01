@@ -2,6 +2,13 @@
 
 Updated: 2027-01-02
 
+## Hengs Discord v1.136.0
+
+- `feat(voice): Hengs Discord v1.136.0 - shape Indonesian speech and gaming pronunciation for Supertonic`. Local only on top of 0b81d5a. Henry will push both commits. No deploy, live VC, host benchmark, provider or bot process. Do not infer voice activation from this release.
+- Natural Speech Flow uses the Eco input adapter for standard and Compact weights. Rank breaks by sentence/clause and transition, keep short question tails and terms together, use a comma for continuations. Contextual gaming pronunciation affects only local speech. The native worker and its time, packet and text limits stay unchanged.
+- Offline Node 22 passed 1536/1536, including stale/wrong-channel leave, no consent via fragments, length, identifier and privacy counterexamples, worker framing and unchanged history. Checked the Compact manifest, then rendered four synthetic Indonesian pairs with the same model, preset, 1 CPU and 250 MiB Docker limit, offline. No decoded PCM clipping. In the greeting, a 780 ms gap before the last question word disappeared (10 ms windows below -45 dBFS). Durations include model silence and do not measure response latency.
+- On this workstation, ignored samples and the self-contained A/B player are in `docs/research/natural-speech-flow/`. Listen for the last question word, MLBB, jungler, cooldown and the break before kalau. Keep native gold lane after listening. Playback controls tested with mocked DOM and decoded audio. Next review with Henry, then recheck actual host headroom and latency before any separately authorized activation.
+
 ## Hengs Discord v1.135.1
 
 - `fix(voice): Hengs Discord v1.135.1 - follow the shared call for directed leave requests`. Local only on top of 9aa8eec. Henry will push. No deploy.

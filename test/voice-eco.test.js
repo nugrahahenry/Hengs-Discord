@@ -178,6 +178,51 @@ test('clause boundaries preserve Indonesian words, punctuation and counts even f
   }
 });
 
+test('short question tails stay attached and longer replies break at the thought', () => {
+  assert.deepEqual(phrases('Oi, gue Hengs. Suara gue kedengeran jelas di Discord, nggak?'),
+    ['Oi, gue Hengs.', 'Suara gue kedengeran jelas di Discord, nggak?']);
+  const question = 'Jam segini kamu masih mau main satu kali lagi, nggak?';
+  assert.deepEqual(phrases(question), [question]);
+  assert.deepEqual(phrases('Tunggu sampai darah musuh tinggal sedikit baru kita masuk bareng.'),
+    ['Tunggu sampai darah musuh tinggal sedikit', 'baru kita masuk bareng.']);
+  assert.deepEqual(phrases('Pakai 2,5 detik buat lihat peta, baru kita mulai team fight ya?'),
+    ['Pakai 2,5 detik buat lihat peta,', 'baru kita mulai team fight ya?']);
+});
+
+test('game spelling is contextual, bounded and applies only to standalone speech terms', () => {
+  assert.deepEqual(phrases('Tunggu cooldown dulu.', 'game'), ['Tunggu kuldaun dulu.']);
+  assert.deepEqual(phrases('Push rank di MLBB?', 'game'), ['push rengk di em el be be?']);
+  assert.deepEqual(phrases('Siapa yang jaga gold lane?', 'game'), ['Siapa yang jaga gold lane?']);
+  const groups = phrases('Teman kamu lagi main di MLBB sekarang dan sebentar lagi mau push rank.');
+  assert.ok(groups.some(part => part.includes('em el be be')));
+  assert.ok(groups.some(part => part.includes('push rengk')));
+  assert.deepEqual(phrases('Jungler lagi AFK di MLBB!', 'playful'), ['jangler lagi a ef ka di em el be be!']);
+  for (const value of ['Cooldown setelah olahraga.', 'Git push dan rank matriks.', 'Tulis GG lalu AFK.']) {
+    assert.equal(phrases(value, 'study').join(' '), value);
+  }
+  for (const value of ['GGWP SuperJungler id_AFk cooldown.js', 'docs/MLBB dan MLBB-42', 'tank push ranker junglers']) {
+    assert.equal(phrases(value, 'game').join(' '), value);
+  }
+  const max = 'MLBB '.repeat(47) + 'akhir';
+  assert.equal(phrases(max, 'game').join(' '), max);
+  for (const value of ['MLBB @everyone', '<id>MLBB', 'team fight https://example.org', 'otp AFK', max + '!']) {
+    assert.throws(() => phrases(value, 'game'));
+  }
+});
+
+test('a continuing clause receives a comma on the wire without losing the final question', async () => {
+  const { engine, children } = fixture();
+  const pending = engine.speak('Tunggu sampai darah musuh tinggal sedikit baru kita masuk bareng?', signal(), 'game');
+  const [{ input, stdout }] = children;
+  const length = input.readUInt16LE(2);
+  assert.equal(input.readUInt16LE(), 2);
+  assert.equal(input.toString('utf16le', 4, 4 + length * 2), 'Tunggu sampai darah musuh tinggal sedikit,');
+  assert.equal(input.toString('utf16le', 6 + length * 2), 'baru kita masuk bareng?');
+  stdout.emit('data', Buffer.concat([packets(6), end]));
+  assert.equal((await (await pending).toArray()).length, 6);
+  engine.close();
+});
+
 test('binary input contains only the reply, split packets wait for six frames and the same worker is reusable', async () => {
   const { engine, children } = fixture();
   const value = 'Santai, gue masih di sini. Mau lanjut main, atau istirahat dulu?';

@@ -1158,6 +1158,30 @@ test('a throwing or rejected warmup does not block Puck or log private errors', 
   }
 });
 
+test('game delivery reaches the local fallback while Puck and the next turn see original text', async t => {
+  const requests = [], history = [];
+  const answer = { text: 'Tunggu cooldown dulu.', delivery: 'game' };
+  const r = rig({ localSpeech: {
+    async speak(text, signal, delivery) {
+      signal.throwIfAborted();
+      requests.push([text, delivery]);
+      return 'local';
+    },
+    close() {},
+  } });
+  t.after(() => r.sessions.cancel());
+  r.providers.answer = async (_, prior) => { history.push(prior); return answer; };
+  r.providers.stream = async input => {
+    assert.deepEqual(input, answer);
+    throw Error('VOICE_TTS_LIMIT');
+  };
+  await r.ready();
+  await r.click('talk');
+  await r.click('talk');
+  assert.deepEqual(requests, [['Tunggu cooldown dulu.', 'game'], ['Tunggu cooldown dulu.', 'game']]);
+  assert.equal(history[1].at(-1).content, 'Tunggu cooldown dulu.');
+});
+
 test('one Gemini refusal switches solo Hands-Free to local speech, skips cooldown and returns to Puck', async t => {
   const played = [], requests = [];
   let calls = 0, closes = 0;
