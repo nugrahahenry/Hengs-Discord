@@ -38,6 +38,15 @@ test('resuming a VC goal across a detour keeps the latest decision, not the deto
   assert.deepEqual(plan(back, h).history, []);
 });
 
+test('calling Hengs by name keeps the actual topic, retraction and switch cues intact', () => {
+  const h = [user('strategi scrim Orbit'), bot('ok'), user('materi kuliah'), bot('sip')];
+  assert.deepEqual(plan('Eh Hengs, balik ke Orbit tadi', h).history, h.slice(0, 2));
+  assert.deepEqual(plan('Hengs ganti topik ke gitar', h).history, []);
+  assert.match(plan('tadi gw cuma becanda, Hengs', h).guidance, /menarik ucapan/);
+  assert.equal(plan('Hengs, gue berubah pikiran').delivery, 'repair');
+  assert.equal(plan('Hengs, mantap banget ya', [user('kalah lagi'), bot('ok')]).delivery, 'playful');
+});
+
 test('a second return tracks the most recently resumed subject instead of the newest detour', () => {
   let h = voiceHistory([], 'susun strategi scrim Orbit', 'ok');
   h = voiceHistory(h, 'jelasin materi kuliah', 'ok');

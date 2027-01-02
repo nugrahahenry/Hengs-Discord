@@ -97,6 +97,7 @@ test('voice panel fits a short message and keeps provider notice visible before 
     assert.match(detail.content, /tidak bisa ditarik/);
     assert.match(detail.content, /5 menit.*6 giliran/);
     assert.match(detail.content, /bot lain/);
+    if (options === auto) assert.match(detail.content, /setelah transkripsi.*giliran tetap dihitung/);
     assert.equal(r.panels.length, 1);
     await tap(r, 'Detail', 'stranger');
     assert.doesNotMatch(r.replies.at(-1).content, /Groq/);
@@ -553,6 +554,9 @@ test('two to five humans each consent once, one at a time, with isolated history
       return { voice: id === 'a', preference: id };
     } });
     const ids = ['a', ...Array.from({ length: count - 1 }, (_, n) => r.add('person' + n).id)];
+    // Group Hands-Free needs evidence that the speaker is addressing Hengs.
+    const transcribe = r.providers.transcribe;
+    if (automatic) r.providers.transcribe = async id => 'Hengs, ' + await transcribe(id);
     const agree = automatic ? 'autoagree' : 'agree';
     await r.start('a', automatic ? auto : {});
     for (const id of ids.slice(0, -1)) await r.click(agree, id);
@@ -581,6 +585,72 @@ test('two to five humans each consent once, one at a time, with isolated history
     assert.ok(r.panels.every(p => p.content.length <= 2000 && !p.content.includes('fixture-')));
     r.sessions.cancel();
   }
+});
+
+async function groupConversation(t) {
+  const reads = [];
+  const r = rig({ handsFreePolicy: fixturePolicy, voicePreferences: (_, id) => reads.push(id) });
+  t.after(() => r.sessions.cancel());
+  r.add('peer');
+  await r.start('a', auto);
+  await r.click('autoagree');
+  await r.click('autoagree', 'peer');
+  const say = async (id, text) => {
+    r.providers.transcribe = async () => { r.events.push('stt'); return text; };
+    activity(r, id);
+    await flush();
+  };
+  return { r, say, reads };
+}
+
+test('group side talk stops at STT, costs one attempt, cannot enter history or open a follow-up', async t => {
+  const { r, say, reads } = await groupConversation(t);
+  await say('a', 'guys ayo push mid PRIVATE');
+  assert.match(r.panels.at(-1).content, /Panggil.*Hengs/);
+  assert.deepEqual(reads, []);
+  assert.deepEqual(r.events.slice(-3), ['spent-a', 'capture-a', 'stt']);
+  await say('a', 'Hengs, jelasin roam dong');
+  r.tick(29_999);
+  await say('a', 'terus?');
+  await say('peer', 'terus?');
+  await say('a', 'contohnya?');
+  await say('peer', 'wkwk');
+  assert.deepEqual(reads, ['a', 'a']);
+  const chats = r.events.filter(e => e.q);
+  assert.deepEqual(chats.map(e => e.q), ['Hengs, jelasin roam dong', 'terus?']);
+  assert.deepEqual(chats[0].history, []);
+  assert.deepEqual(chats[1].history.map(m => m.content), ['jelasin roam dong', 'answer']);
+  assert.equal(r.events.filter(e => e === 'play').length, 2);
+  assert.equal(r.events.filter(e => e === 'tts').length, 2);
+  assert.equal(r.events.filter(e => e === 'stt').length, 6);
+  assert.match(r.panels.at(-1).content, /6 giliran/);
+  assert.deepEqual(r.panels.at(-1).components, []);
+  assert.doesNotMatch(JSON.stringify([r.panels, r.logs]), /PRIVATE|push mid|jelasin roam/);
+});
+
+test('group topic switch by name clears earlier speech', async t => {
+  const { r, say } = await groupConversation(t);
+  await say('a', 'Hengs, bahas scrim Orbit');
+  await say('a', 'Eh Hengs, ganti topik ke gitar');
+  await say('a', 'contohnya?');
+  const chats = r.events.filter(e => e.q);
+  assert.deepEqual(chats.at(-1).history.map(m => m.content), ['ganti topik ke gitar', 'answer']);
+});
+
+test('only successful playback opens a short follow-up window, with exact expiry and no clock rewind', async t => {
+  const { r, say, reads } = await groupConversation(t);
+  await say('a', 'Hengs, kabar lu gimana?');
+  r.tick(30_000);
+  await say('a', 'terus?');
+  await say('a', 'Hengs, kasih contoh dong');
+  r.tick(-1);
+  await say('a', 'terus?');
+  r.io.playStream = async () => { throw Error('fixture'); };
+  await say('a', 'Hengs, lanjut');
+  await say('a', 'terus?');
+  assert.deepEqual(reads, ['a', 'a', 'a']);
+  assert.equal(r.events.filter(e => e.q).length, 3);
+  assert.equal(r.events.filter(e => e === 'play').length, 2);
 });
 
 test('group hands-free isolates pending stories, ignores overlapping starts and aborts on departure', async () => {

@@ -1,7 +1,7 @@
 # 🤖 Hengs Discord Bot — Henzzz
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.142.0** · Nada obrolan mengikuti maksud pujian, sindiran, dan humor ringan.
+**Hengs Discord v1.143.0** · Hands-Free bisa menunggu saat kamu sedang bicara dengan teman.
 
 Di chat dan VC, “mantap banget, kalah lagi” bisa dibalas dengan humor tentang situasinya. Kalau kamu protes karena jawaban Hengs meleset, ia diarahkan untuk memeriksa jawabannya. Kata “mantap” saja tetap bisa berarti pujian. Hengs memakai petunjuk dari teks dan transkripsi, tanpa menganalisis nada suara.
 
@@ -10,6 +10,10 @@ Misalnya kamu membahas strategi scrim Orbit, mengubah formasinya, lalu sempat me
 Konteks VC terbatas pada tiga pasang tanya jawab per pembicara dalam sesi. Kalau topiknya sudah lewat, sebutkan lagi detail pentingnya. Mengubah pilihan di panel VC tetap perlu klik konfirmasi.
 
 ### Ngobrol saat VC ramai
+
+Di Hands-Free grup, panggil “Hengs” atau langsung minta bantuan, misalnya “tolong jelasin bedanya roam sama jungler”. Setelah jawaban selesai diputar, pembicara yang sama bisa langsung menyambung dengan “terus?” dalam 30 detik, selama belum ada giliran lain. Untuk obrolan antarteman, instruksi tim seperti “ayo push mid”, atau tawa saja, Hengs bisa memilih diam.
+
+Keputusan diam dibuat **setelah audio dikirim untuk transkripsi**. Giliran tetap dihitung. Ucapan yang dikenali sebagai obrolan sampingan tidak masuk ke riwayat, model penjawab, atau pembacaan suara. Jika panel menunjukkan Hengs sedang diam, panggil namanya untuk memperjelas tujuan. Gunakan **Stop** untuk menghentikan sesi.
 
 1. Panggil `/voice join` kalau Hengs belum ada di VC. Jalankan `/voice ngobrol` atau klik **Mulai ngobrol** di balasan Hengs.
 2. Sebelum sesi aktif, pilih **Cuma aku**. Hanya pemanggil yang bisa memilih mode ini. Pada panel baru, klik **Setuju Hands-Free** sekali lalu tunggu **🎙 Siap**. Setelah itu, langsung bicara tiap giliran. Obrolan biasa juga bisa terkirim tanpa kata pemicu.

@@ -21,4 +21,4 @@ function impliedHumor(text, previous) {
   return PERSONIFIED.test(text) ? 'absurd' : null;
 }
 
-module.exports = { impliedHumor };
+module.exports = { impliedHumor, isDryReply: text => DRY_REPLY.test(text) };

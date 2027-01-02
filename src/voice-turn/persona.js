@@ -3,6 +3,7 @@
 const { cueText, buildGuidance, hengsCharacter, polish } = require('../adaptive-persona');
 const { guidance: preferenceGuidance, validPreferences } = require('../smart-memory/preferences');
 const { startsTopic, voiceCues } = require('./cues');
+const { spokenContent } = require('./audience');
 const { cleanText, dialogueKind, followUpGuidance, selectHistory } = require('../conversation-context');
 
 // Never interpolate a transcript, member name or model output into speech instructions.
@@ -65,7 +66,8 @@ function structure(text, { cues, topic, hint, noAdvice }, saved) {
   return lines.filter(Boolean).join(' ');
 }
 
-function voicePlan(question, recent, preferences, { afterListening = false } = {}) {
+function voicePlan(transcript, recent, preferences, { afterListening = false } = {}) {
+  const question = spokenContent(transcript);
   const text = cueText(question);
   const pairs = recent.slice(-6);
   // The answer adapter also accepts a final speaker cue without a reply.

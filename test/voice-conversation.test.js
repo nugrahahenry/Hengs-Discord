@@ -122,3 +122,69 @@ test('an oversize combined question is never truncated into a different prompt o
   assert.throws(() => say('ini panjang'), /FLOW_TOO_LONG/);
   assert.equal(say('lagi').question, 'lagi');
 });
+
+test('automatic group turns distinguish a call, a clear task and a follow-up from room chatter', () => {
+  const { flow } = conversation();
+  const say = (line, continuing = false) => flow.decide('a', line, { automatic: true, group: true, continuing });
+  for (const line of ['Hengs', 'Eh Hengs, lagi apa?', 'Apa pendapatmu, Hengs?', 'menurut Hengs enaknya gimana?',
+    'Tolong jelasin kenapa ping naik', 'Berapa dua tambah dua?', 'Bantu susun jadwal latihan',
+    'Hengs, aim gue lagi cuti', 'Hengs boleh nimbrung kok', 'apa bedanya roam sama jungler?']) {
+    assert.equal(say(line).question, line, line);
+  }
+  for (const line of ['gue beli makan dulu', 'kok dia diem aja ya', 'lagi main apa lu?', 'gue tadi bilang Hengs',
+    'dia bilang “Hengs, jawab”', 'menurut kalian mending apa?', 'guys, siapa yang bisa mid?',
+    'kita ngomongin Hengs aja', 'lu mau makan apa, bro?', 'Hengs itu nama bot di sini',
+    'aku lagi ngomong sama temen', 'ya kali kita menang?', 'roam cover gold dulu',
+    'wkwkwk', 'wah mantap banget ya', 'jawab dong, guys', 'kalian dengerin Hengs', 'ayo mabar sama Hengs',
+    'jelasin dong, Dika', 'ha'.repeat(295) + ' ya']) {
+    assert.equal(say(line).status, 'standby', line);
+  }
+  for (const line of ['terus?', 'eh maksud gw yang kedua', 'kenapa begitu?', 'lanjutin Orbit yang tadi',
+    'mantap banget ya', 'contohnya?', 'tadi gue cuma bercanda']) {
+    assert.equal(say(line).status, 'standby', line);
+    assert.equal(say(line, true).question, line, line);
+  }
+  for (const line of ['kalian siap?', 'terus lu ke mana, bro?', 'ayo push mid', 'gimana menurut kalian?', 'haha']) {
+    assert.equal(say(line, true).status, 'standby', line);
+  }
+});
+
+test('side talk cannot release listening or become part of a held story or question', () => {
+  const { flow } = conversation();
+  const say = line => flow.decide('a', line, { automatic: true, group: true });
+  assert.equal(say('Hengs dengerin dulu, kita kalah lagi').status, 'quiet');
+  for (const line of ['sekarang jawab dong, guys', 'menurut lu gimana, bro?', 'menurut lu gimana, Dit?',
+    'sekarang jawab Dika', 'ayo push mid', 'haha']) {
+    assert.equal(say(line).status, 'quiet', line);
+  }
+  assert.equal(say('sekarang jawab').question, 'kita kalah lagi sekarang jawab');
+  assert.equal(say('Hengs gue mau nanya').status, 'waitingMore');
+  assert.equal(say('guys jangan lupa makan').status, 'waitingMore');
+  assert.equal(say('bedanya roam sama mid apa').question, 'Hengs gue mau nanya bedanya roam sama mid apa');
+  assert.equal(say('gw belum selesai ngomong').status, 'waitingMore');
+  assert.equal(say('Hengs ga usah nimbrung').status, 'acknowledged');
+  assert.equal(say('Hengs, boleh jawab sekarang?').status, 'answer');
+  assert.equal(say('Hengs, gue mau nanya').status, 'waitingMore');
+  assert.equal(say('Hengs, gue berubah pikiran, bahas bola').question, 'Hengs, gue berubah pikiran, bahas bola');
+  assert.equal(say('Hengs, gue mau nanya').status, 'waitingMore');
+  assert.equal(say('Hengs, tadi gw cuma bercanda').status, 'acknowledged');
+  assert.equal(say('dengerin dulu, latihan').status, 'quiet');
+  assert.equal(say('sekarang jawab').question, 'latihan sekarang jawab');
+});
+
+test('manual and solo preserve direct conversation but silence and address boundaries still win', () => {
+  for (const automatic of [false, true]) {
+    const { flow } = conversation();
+    const say = line => flow.decide('a', line, { automatic, group: !automatic });
+    for (const text of ['gue lagi bingung banget', 'kenapa?', 'lanjut', 'Hengs, jelasin arti push mid',
+      'apa arti “jangan nimbrung”', 'wkwk terus jawabannya apa?']) {
+      assert.equal(say(text).question, text, text);
+    }
+    for (const text of ['Hengs jangan ikut nimbrung', 'ga usah ditanggapi', 'Hengs, diem dulu ya',
+      'oi Hengs, jangan dijawab', 'diem dulu, Hengs']) {
+      assert.notEqual(say(text).status, 'answer', text);
+    }
+    assert.equal(say('guys, cover gue').status, automatic ? 'standby' : 'answer');
+    assert.equal(say('bro, kok bisa gitu?').status, 'answer');
+  }
+});

@@ -2,6 +2,13 @@
 
 Updated: 2027-01-02
 
+## Hengs Discord v1.143.0
+
+- `feat(voice): Hengs Discord v1.143.0 - yield to side conversations and follow the active speaker`. Local on 0446286. Henry will push the batch. No deployment, live provider calls, Discord session, WA or Canox changes.
+- Automatic audience filtering runs only after authorized transcription. A skipped turn spends the existing attempt but never reaches preferences, answer generation, voice history or synthesis. A visible standby status explains deliberate silence. Short group continuations last less than 30 seconds from completed playback to the next attempt by the same speaker only. Manual and solo remain conversational.
+- Reproduced false responses to teammates, accidental release of held speech and missed topic changes after a vocative. Scope the local rules to speaker input and existing session facts. Never infer consent or allow pending stories to leak across speakers. No changes to storage, provider selection, quota or access.
+- Node 22 offline suites passed 157/157 focused and 1568/1568 full after integration, including counterexamples for quotes, game instructions, side talk, expiry, interrupted or failed playback, speaker changes and voice history. After authorized deployment check spoken Indonesian transcription, deliberate silence, natural follow-ups and ambiguous addressees with consenting participants. The text heuristic does not evaluate vocal intonation.
+
 ## Hengs Discord v1.142.0
 
 - `feat(persona): Hengs Discord v1.142.0 - interpret ironic praise and understated humor`. Local on 92f383b. Henry will push. No deployment.

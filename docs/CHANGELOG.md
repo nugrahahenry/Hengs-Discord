@@ -5,6 +5,14 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.143.0] - 2027-01-02
+
+### Hengs Discord v1.143.0
+
+- Hands-Free grup membedakan panggilan langsung, permintaan bantuan, arahan tim, tawa, dan percakapan sampingan. Panel menunjukkan saat Hengs memilih diam. Transkripsi dan batas giliran tetap berlaku.
+- Selama 30 detik setelah jawaban diputar, pembicara yang sama bisa menyambung singkat pada giliran berikutnya. Giliran peserta lain, interupsi, atau kegagalan memutus kesempatan ini.
+- Menyebut nama Hengs tetap memungkinkan koreksi dan pindah topik. Obrolan sampingan yang dikenali tidak ikut digabung ke cerita yang sedang ditahan. Persetujuan, Stop dan isolasi riwayat per pembicara tetap berlaku.
+
 ## [1.142.0] - 2027-01-02
 
 ### Hengs Discord v1.142.0

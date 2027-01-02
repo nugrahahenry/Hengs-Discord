@@ -10,6 +10,7 @@ const media = require('./media');
 const { watchStarts } = require('./hands-free');
 const { occupants } = require('./roster');
 const { createConversation } = require('./conversation');
+const { spokenContent } = require('./audience');
 const { voiceHistory } = require('../conversation-context');
 const { watchSpeaker } = require('./stream');
 
@@ -18,6 +19,7 @@ const NO_PINGS = { parse: [] };
 const MAX_TURNS = 6;
 const CONSENT_MS = 120_000;
 const SESSION_MS = 300_000;
+const FOLLOW_UP_MS = 30_000;
 const EXPIRED = 'Sesi ini sudah ditutup. Mulai lagi dengan /voice ngobrol.';
 const STATUS = {
   localSpeech: 'Puck lagi dibatasi. Aku pakai suara lokal untuk jawaban ini. Kamu tetap bisa menekan Potong.',
@@ -37,6 +39,7 @@ const AUTO_STATUS = {
   waitingMore: '🎙 Aku tunggu lanjutannya. Silakan sambung kalimatmu.',
   quiet: '🎙 Aku dengerin dulu. Bilang “sekarang jawab” untuk minta tanggapan.',
   acknowledged: '🎙 Lanjut kalau sudah siap.',
+  standby: '🎙 Aku diam dulu. Panggil “Hengs” kalau mau aku jawab.',
   repeat: '🎙 Aku sudah siap menjawab. Ceritanya belum ada atau sudah lewat. Ulangi intinya ya.',
   interrupted: 'Jawaban dipotong. 🎙 Beri jeda lalu mulai bicara lagi.',
 };
@@ -83,6 +86,7 @@ function roster(guild, room, connection, voice) {
 
 function statusText(s) {
   if (s.solo && s.auto && s.status === 'ready') return '🎙 Siap. Langsung bicara, lalu beri jeda saat selesai.';
+  if (s.auto && s.ids.size > 1 && s.status === 'ready') return '🎙 Siap. Panggil “Hengs” atau tanya langsung, satu per satu.';
   if (s.solo && s.auto && s.status === 'listening') return '🎙 Aku mendengarkan mic pemanggil, maksimal 10 detik.';
   if (Object.hasOwn(FAILURES, s.status)) {
     return FAILURES[s.status] + (s.auto ? ' 🎙 Siap lagi.' : ' Tekan Bicara untuk mencoba lagi.');
@@ -123,6 +127,7 @@ function details(s) {
       + (s.hasLocal ? ' Saat Gemini membatasi permintaan, Hengs membacakan jawaban di server sendiri. Suaranya bisa berubah.' : ''),
     'Gunakan headset. Suara sekitar bisa tertangkap oleh mic yang aktif. Hindari data pribadi.',
     '“Dengerin dulu” menahan jawaban, transkripsi tetap aktif. Cerita bisa disambung hingga 30 detik. Riwayat terpisah per pembicara. Preferensi /hengs memory hanya dipakai dengan izin suara.',
+    ...(s.auto || (s.solo && s.offerAuto) ? ['Hands-Free menilai obrolan setelah transkripsi. Kalau aku diam, giliran tetap dihitung. Panggil “Hengs” agar jelas.'] : []),
     'Tanda aktivitas suara Discord dari pembicara yang sama bisa memotong balasan. ' +
       (s.auto || (s.solo && !s.active && s.offerAuto) ? 'Tunggu tanda 🎙 untuk lanjut.' : 'Tekan Bicara lagi untuk giliran berikutnya.'),
     'Sesi berakhir saat peserta berubah atau siapa pun menekan Stop. Data yang sudah terkirim mengikuti kebijakan penyedia dan tidak bisa ditarik.',
@@ -203,6 +208,7 @@ function createVoiceSessions({ home, voice, providers, localSpeech, chatQuota, h
     for (const flow of s.flows.values()) flow.clear();
     s.flows.clear();
     s.history.clear();
+    s.lastReply = null;
     silence(s);
     void refresh(s);
   }
@@ -284,6 +290,7 @@ function createVoiceSessions({ home, voice, providers, localSpeech, chatQuota, h
       hasLocal: Boolean(localSpeech),
       active: false, closed: false, busy: false, turns: 0, status: 'waiting', history: new Map(),
       flows: new Map([...ids].map(speaker => [speaker, createConversation({ speaker, now })])),
+      lastReply: null,
       controller: new AbortController(), pending: Promise.resolve() };
     s.stateChange = (_, state) => { if (state.status !== voice.VoiceConnectionStatus.Ready) stop(s); };
     connection.on('stateChange', s.stateChange);
@@ -370,6 +377,12 @@ function createVoiceSessions({ home, voice, providers, localSpeech, chatQuota, h
   }
 
   async function turn(s, id) {
+    // A different speaker, silence, interruption or failure closes this window.
+    const group = Boolean(s.auto && !s.solo && s.ids.size > 1);
+    const age = s.lastReply?.id === id ? now() - s.lastReply.at : Infinity;
+    const audience = { automatic: Boolean(s.auto), group, others: s.ids.size > 1,
+      continuing: age >= 0 && age < FOLLOW_UP_MS };
+    s.lastReply = null;
     const turnController = new AbortController();
     const signal = AbortSignal.any([s.controller.signal, turnController.signal, AbortSignal.timeout(65_000)]);
     let interrupted = false;
@@ -418,7 +431,7 @@ function createVoiceSessions({ home, voice, providers, localSpeech, chatQuota, h
       const text = await providers.transcribe(audio, signal);
       check();
       stage = 'ANSWER';
-      const decision = s.flows.get(id).decide(id, text);
+      const decision = s.flows.get(id).decide(id, text, audience);
       if (decision.status !== 'answer') {
         s.status = decision.status;
         return;
@@ -461,7 +474,8 @@ function createVoiceSessions({ home, voice, providers, localSpeech, chatQuota, h
       check();
       s.lastLocal = useLocal;
       if (useLocal) logger('TURN_LOCAL_TTS_PLAYED');
-      s.history.set(id, voiceHistory(history, decision.historyText, answer.text));
+      s.history.set(id, voiceHistory(history, spokenContent(decision.historyText), answer.text));
+      if (group) s.lastReply = { id, at: now() };
       s.status = 'ready';
     } catch (error) {
       if (!s.closed && interrupted) s.status = 'interrupted';

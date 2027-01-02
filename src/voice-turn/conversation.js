@@ -2,6 +2,7 @@
 
 const { cueText } = require('../adaptive-persona');
 const { dialogueKind } = require('../conversation-context');
+const { shouldStandBy, spokenContent } = require('./audience');
 
 const HOLD_MS = 30_000;
 const MAX_TEXT = 600;
@@ -14,7 +15,7 @@ const LISTEN = [
   /^(?:(?:lu|lo|kamu) )?(?:jangan|belum usah|(?:ga|gak|nggak|enggak|tidak) (?:usah|perlu)) (?:langsung )?(?:di)?(?:jawab|balas|tanggapi|respon)(?:in)? dulu\b/,
   /^(?:gw|gue|gua|aku|saya) (?:cuma |hanya )?(?:mau|pengen|ingin) (?:curhat|cerita|didengerin|didengarkan) (?:aja|saja|dulu)\b/,
 ];
-const NO_REPLY = /^(?:(?:lu|lo|kamu) )?(?:(?:ga|gak|nggak|enggak|tidak) (?:usah|perlu)|jangan) (?:langsung )?(?:di)?(?:jawab|balas|tanggapi|respon)(?:in)?\b/;
+const NO_REPLY = /^(?:(?:lu|lo|kamu) )?(?:(?:ga|gak|gk|ngga|nggak|enggak|tidak) (?:usah|perlu)|jangan) (?:langsung )?(?:di)?(?:jawab|balas|tanggapi|respon|(?:ikut )?nimbrung|nyaut|nyela)(?:in)?\b/;
 const RELEASE = [
   /^(?:(?:lu|lo|kamu) )?(?:boleh |bisa |silakan |coba )?(?:jawab(?:in)?|tanggapi|(?:kasih|beri) (?:saran|pendapat|solusi))\b/,
   /^(?:gimana |bagaimana |kalau )?menurut (?:lu|lo|kamu|anda)\b/,
@@ -40,7 +41,8 @@ function intent(text) {
       return { kind: 'listen', rest: rest.replace(/^(?:[ ,.!?]+(?:ya|dong|aja|dulu)\b)*[ ,.!?]*/i, '') };
     }
   }
-  if (NO_REPLY.test(command)) return { kind: 'discard' };
+  const request = spokenContent(plain).replace(PREFIX, '');
+  if (NO_REPLY.test(request) || /^(?:diem|diam)(?: (?:aja|dulu|ya|dong)){0,3}$/.test(request)) return { kind: 'discard' };
   if (PAUSE.test(command)) return { kind: 'wait' };
   const words = plain.replace(/\b(?:terima kasih|thank you|oh+ gitu)\b/g, 'ok').split(/[ ,]+/);
   if (!cue.endsWith('?') && plain !== 'hengs' && words.every(word => ACK.test(word))) return { kind: 'skip' };
@@ -77,18 +79,21 @@ function createConversation({ speaker, now = Date.now }) {
     pending = joined;
   }
 
-  function decide(id, text) {
+  function decide(id, text, audience = {}) {
     if (id !== speaker || typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT) {
       throw Error('VOICE_FLOW_INVALID');
     }
     if (pending && (now() < since || now() - since >= HOLD_MS)) clear();
-    const goal = dialogueKind(text);
+    const goal = dialogueKind(spokenContent(text));
+    const { kind, rest, bare } = intent(text);
+    if (audience.automatic && shouldStandBy(text, audience, { kind, goal, bare, listening, pending: Boolean(pending) })) {
+      return { status: listening ? 'quiet' : pending ? 'waitingMore' : 'standby' };
+    }
     if (pending && goal === 'retract') {
       clear();
       return { status: listening ? 'quiet' : 'acknowledged' };
     }
     if (['switch', 'resume', 'change'].includes(goal)) clear();
-    const { kind, rest, bare } = intent(text);
     if (kind === 'listen') {
       listening = true;
       hold(rest);
