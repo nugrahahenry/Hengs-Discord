@@ -1,7 +1,9 @@
 # 🤖 Hengs Discord Bot — Henzzz
 > Bot komunitas serba-bisa untuk server Discord: AI chat, mode fokus, welcome card custom, reaction roles, dan auto-setup struktur server.
 
-**Hengs Discord v1.141.0** · Lanjutkan topik, koreksi rencana, atau tarik candaan di chat dan VC.
+**Hengs Discord v1.142.0** · Nada obrolan mengikuti maksud pujian, sindiran, dan humor ringan.
+
+Di chat dan VC, “mantap banget, kalah lagi” bisa dibalas dengan humor tentang situasinya. Kalau kamu protes karena jawaban Hengs meleset, ia diarahkan untuk memeriksa jawabannya. Kata “mantap” saja tetap bisa berarti pujian. Hengs memakai petunjuk dari teks dan transkripsi, tanpa menganalisis nada suara.
 
 Misalnya kamu membahas strategi scrim Orbit, mengubah formasinya, lalu sempat membahas hal lain. Coba bilang “lanjutin Orbit yang tadi”. Hengs mencari bahasan itu dari ucapanmu beserta revisinya. Kalau maksudmu bercanda, bilang “tadi gue cuma bercanda”. Ini tidak membatalkan aksi yang sudah dilakukan.
 

@@ -2,6 +2,12 @@
 
 Updated: 2027-01-02
 
+## Hengs Discord v1.142.0
+
+- `feat(persona): Hengs Discord v1.142.0 - interpret ironic praise and understated humor`. Local on 92f383b. Henry will push. No deployment.
+- Infer possible irony from praise in conflict with an outcome, or a short dry reply to this speaker's preceding setback. Light personification can invite banter. Missed questions prompt a repair. Stronger serious cues, listening and advice override implied humor. No change to permissions, retrieval, providers or actions.
+- Reproduced three failing cases first. Node 22 offline focused tests passed 98/98 including persona, voice, adapter, chat context and release metadata. Next make Hands-Free selective about replying to side conversations after transcription.
+
 ## Hengs Discord v1.141.0
 
 - `feat(voice): Hengs Discord v1.141.0 - preserve speaker goals across detours and retractions`. Local on 6c43f4c. Henry will push. No deployment, provider calls, live VC, WA or Canox changes.

@@ -22,8 +22,9 @@ function startsTopic(text) {
 }
 
 // Keep voice-specific Indonesian ASR variants out of the text chat classifier.
-function readTurn(text) {
-  const cues = classify(text);
+function readTurn(text, history) {
+  // Voice inherits topic and tone below. Only use history here for subtext.
+  const cues = classify(text, history, { inherit: false });
   const hint = WITHHOLD.test(text) || (HINT.test(text) && !END_HINT.test(text));
   const noAdvice = NO_ADVICE.test(text);
   const study = STUDY.test(text) || CONFUSED.test(text) || hint;
@@ -51,7 +52,7 @@ function readTurn(text) {
 }
 
 function voiceCues(text, history, afterListening) {
-  const current = readTurn(text);
+  const current = readTurn(text, history);
   const { cues } = current;
   const kind = dialogueKind(text);
   if (kind === 'retract') {
@@ -72,7 +73,7 @@ function voiceCues(text, history, afterListening) {
       if (!prior.topic && ['neutral', 'repair'].includes(prior.cues.tone) &&
           ['resume', 'repair', 'change'].includes(dialogueKind(earlier))) continue;
       if (prior.cues.tone !== 'neutral' || prior.topic || !FOLLOW_UP.test(earlier)) {
-        if (['serious', 'listen', 'discussion', 'repair', 'banter'].includes(prior.cues.tone)) {
+        if (!prior.cues.subtext && ['serious', 'listen', 'discussion', 'repair', 'banter'].includes(prior.cues.tone)) {
           cues.tone = prior.cues.tone;
         }
         current.topic = prior.topic;

@@ -5,6 +5,13 @@ Lihat aturan lengkap di `../../../../KONVENSI-VERSI.md`.
 
 ## [Unreleased]
 
+## [1.142.0] - 2027-01-02
+
+### Hengs Discord v1.142.0
+
+- Pujian yang bertentangan dengan kejadian dan kiasan ringan bisa mengubah nada jawaban chat dan VC. Petunjuk singkat hanya melihat ucapan terakhir pembicara yang sama.
+- Keluhan atas jawaban Hengs diarahkan ke koreksi. Permintaan bantuan, kutipan, dan cerita sensitif mendapat perlakuan terpisah. Tafsiran humor tidak mengubah keputusan, izin, atau perintah.
+
 ## [1.141.0] - 2027-01-02
 
 ### Hengs Discord v1.141.0

@@ -148,6 +148,24 @@ test('friendly banter is short, keeps the target safe and yields to a serious tu
   }
 });
 
+test('voice catches understated humor but complaint, advice and consent to listen have priority', () => {
+  const past = [user('kita kalah lagi di ranked'), bot('ok')];
+  const p = plan('wah mantap banget ya', past);
+  assert.equal(p.delivery, 'playful');
+  assert.match(p.guidance, /sindiran/);
+  assert.doesNotMatch(p.guidance, /ranked|kalah lagi/);
+  assert.equal(plan('aim gue lagi cuti').delivery, 'playful');
+  assert.equal(plan('pinter banget Hengs, gue nanya A malah dijawab B').delivery, 'repair');
+  for (const line of ['mantap, kalah lagi. bantu analisis dong', 'aim gue lagi cuti, minta saran dong',
+    'lancar banget, lag lagi, gue lagi panik', 'dia bilang aim gue lagi cuti', 'wah pinter banget dia']) {
+    assert.notEqual(plan(line).delivery, 'playful', line);
+  }
+  const release = voicePlan('aim gue lagi cuti', past, undefined, { afterListening: true });
+  assert.equal(release.delivery, 'calm');
+  assert.doesNotMatch(release.guidance, /celetukan|sindiran/);
+  assert.notEqual(plan('terus?', [user('aim gue lagi cuti'), bot('ok')]).delivery, 'playful');
+});
+
 test('support respects requests to withhold advice and responds to an explicit request for help', () => {
   const quiet = plan('gue lagi capek, jangan kasih saran');
   assert.equal(quiet.delivery, 'calm');

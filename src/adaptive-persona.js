@@ -1,5 +1,7 @@
 'use strict';
 
+const { impliedHumor } = require('./conversation-humor');
+
 // Tone is a hint, never an intent or permission. Only read the current speaker's
 // recent turns. Quoted messages, examples and model output don't set the tone.
 function cueText(value) {
@@ -46,13 +48,13 @@ function mood(text) {
   return 'neutral';
 }
 
-function classify(messageText, history = []) {
+function classify(messageText, history = [], { inherit = true } = {}) {
   const text = cueText(messageText);
   const turns = (Array.isArray(history) ? history.slice(-8) : [])
     .filter(row => row?.role === 'user').slice(-3).reverse().map(row => cueText(row.content ?? row.text));
   let style = register(text);
   let tone = mood(text);
-  if (!SWITCH.test(text) && (FOLLOW.test(text) || text.split(' ').length <= 6)) {
+  if (inherit && !SWITCH.test(text) && (FOLLOW.test(text) || text.split(' ').length <= 6)) {
     for (const prior of turns) {
       style ||= register(prior);
       const last = mood(prior);
@@ -65,6 +67,13 @@ function classify(messageText, history = []) {
   if (tone === 'banter' && jokeKind(messageText) === 'retract' && turns.length) {
     const prior = mood(turns[0]);
     if (prior === 'serious' || prior === 'listen') tone = prior;
+  }
+  if (tone === 'neutral') {
+    const last = turns[0];
+    const prior = last && !SWITCH.test(text) && mood(last) === 'neutral' ? last : '';
+    const subtext = impliedHumor(text, prior);
+    if (subtext === 'feedback') tone = 'repair';
+    else if (subtext) return { tone: 'banter', style, detail, sober: false, subtext };
   }
   const sober = ['serious', 'repair', 'listen'].includes(tone);
   if (tone === 'neutral' && LAUGH.test(text)) style ||= 'casual';
@@ -80,7 +89,7 @@ function hengsCharacter({ tone, style, sober }) {
   return core + ' Kalau dia bercanda, boleh balas dengan humor tipis dari situasinya. Hindari jargon game di luar topik, slogan berulang, dan penutup ala layanan pelanggan.';
 }
 
-function buildGuidance({ tone, style, detail, sober }, { proxy = false, fixedStyle = false } = {}) {
+function buildGuidance({ tone, style, detail, sober, subtext }, { proxy = false, fixedStyle = false } = {}) {
   const lines = ['Gunakan koreksi terbaru untuk topik yang sama. Jawaban lama bukan bukti.'];
   if (tone === 'serious') lines.push('Jangan bercanda. Tanggapi masalahnya dengan empati, tanpa candaan atau tawa meski pengirim tertawa.');
   if (tone === 'repair') lines.push('Cek bagian yang diprotes. Kalau keliru, betulkan langsung, tanpa candaan atau meminta seluruh konteks lagi.');
@@ -89,7 +98,11 @@ function buildGuidance({ tone, style, detail, sober }, { proxy = false, fixedSty
     if (style === 'polite') lines.push(proxy ? 'Ikuti kesopanan pengirim, hindari slang.' : 'Gunakan bahasa sopan, tanpa slang.');
     else if (!sober && style === 'casual') lines.push(proxy ? 'Boleh gue/lu bila sesuai bahasa pengirim.' : 'Balas seperti teman, tanpa memaksakan slang.');
     else if (proxy) lines.push('Ikuti kesopanan pengirim tanpa menebak umur atau kedekatan.');
-    if (tone === 'banter' && style !== 'polite') lines.push('Tanggapi ledekannya dengan satu celetukan ramah yang nyambung, bukan titipan atau serangan balik.');
+    if (tone === 'banter' && style !== 'polite') {
+      if (subtext === 'irony') lines.push('Pujiannya mungkin sindiran. Tanggapi situasi yang bikin kesal dengan ringan. Jangan ikut merayakan, menuduh, atau mengejek pemain.');
+      else if (subtext === 'absurd') lines.push('Ikuti kelucuan situasinya sebentar tanpa mengartikan kiasan secara harfiah atau merendahkan orang.');
+      else lines.push('Tanggapi ledekannya dengan satu celetukan ramah yang nyambung, bukan titipan atau serangan balik.');
+    }
     if (tone === 'celebrate') lines.push('Kalau ini kabar baik dari pengirim, ikut senang dan sebut pencapaiannya tanpa menambah fakta.');
     if (detail === 'brief') lines.push('Cukup inti jawabannya dalam satu atau dua kalimat.');
     if (detail === 'expand') lines.push('Uraikan per poin dari konteks yang tersedia. Kalau datanya terbatas, jelaskan batasnya.');
